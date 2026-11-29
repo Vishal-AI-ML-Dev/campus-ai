@@ -1,6 +1,6 @@
 # CampusAI — Project State (product level)
 
-**Last updated:** 2026-11-29 (CA-03 implementation session; local, uncommitted — see `docs/SESSION_HANDOFF_CA-03.md`).
+**Last updated:** 2026-11-29 (CA-03 closed by the owner; local commits only — see `docs/SESSION_HANDOFF_CA-03.md` §18).
 
 This file records the **phase execution status** of the master roadmap (`docs/ROADMAP.md`). It does not repeat other
 documents:
@@ -22,24 +22,26 @@ scheme and is not renamed; **`CA-10` = Analytics, Communication & Platform Optim
 | CA-00 — Project Foundation & Documentation | Existing baseline and documentation audit available (two read-only audits, 2026-11-29) |
 | CA-01 — Multi-Tenant Security & Isolation | **Deferred by owner** (uncommitted work preserved in `D:\Campus_Ai-tenant-hardening`) |
 | CA-02 — Pilot Readiness & Release Acceptance | **Deferred by owner** |
-| CA-03 — Account & Password Management | **READY FOR OWNER APPROVAL** — CA-03.1–CA-03.6 implemented on the local branch `feature/ca-03-account-password` (uncommitted, flags off). Verified 2026-11-29: full backend suite 871 passed / 0 failed / 34 skipped (opt-in Postgres RLS suites); Alembic upgrade/downgrade on a disposable PostgreSQL 16; browser workflows A–D (flags ON) 40/40 and E (flags OFF) 12/12; frontend tsc/lint/unit (230/230) clean. CA-03.7–CA-03.9 deferred. Security correction 2026-11-29: refresh rotation now serializes with password change / admin reset on the `users` row lock (re-check after lock); re-verified: full backend suite 878 passed / 0 failed / 34 skipped, `tests_pg_api` 247 passed / 2 skipped (Redis), Postgres RLS 34 passed, frontend unit 230/230. Login-vs-reset race also fixed (same lock + hash re-check); targeted regression only (full suite not re-run): 85 passed (auth, refresh, password, race, GUC, RBAC, tenant isolation) and Postgres lock tests 5 passed. Evidence: `docs/SESSION_HANDOFF_CA-03.md` §15–§17 |
-| CA-04 … CA-11 | Future planned phases |
+| CA-03 — Account & Password Management | **CLOSED (Owner Accepted with Documented Limitations)**, 2026-11-29. CA-03.1–CA-03.6 accepted; CA-03.7 lockout, CA-03.8 forgot-password email (pending an email provider), CA-03.9 session management / logout everywhere DEFERRED. Flags default off. Committed locally on `feature/ca-03-account-password` (`8155947` backend, `ffaf9c7` tests, `3b78b4b` frontend, `a5fb4fc` docs, plus a docs-only closure commit); not pushed, no PR, not merged, not deployed. Evidence (chronology): full backend suite 878 passed / 0 failed / 34 skipped, `tests_pg_api` 247 passed / 2 skipped, Postgres RLS 34 passed — all **before** the final login-vs-reset fix; **after** it: targeted backend regression 85 passed, SQLite concurrency 11 passed, Postgres lock 5 passed. Migration up/down/up on disposable PostgreSQL 16 passed; frontend unit 230 passed, tsc passed, lint 0 errors (2 existing warnings); browser workflows A–D 40/40 and E 12/12 before the final fixes. Not rerun after the final fix: full backend / Postgres API / RLS suites, browser workflows; Playwright smoke not run; 2 Redis tests skipped — accepted by the owner. `docs/SESSION_HANDOFF_CA-03.md` §18 |
+| CA-04 — Institute Administration & Academic Structure | **PLANNED — NOT STARTED** (next planned phase) |
+| CA-05 … CA-11 | Future planned phases |
 
 ## Next-session starting point
-**CA-03 owner approval** of the local branch `feature/ca-03-account-password` in `D:\Campus_Ai-mock-interview`
-(`docs/SESSION_HANDOFF_CA-03.md` §14–§17): review, commit decision (explicit paths), flag decision per environment.
-No release action and no CA-04 without explicit authorization.
+**CA-04 — Institute Administration & Academic Structure** is the next planned phase — **PLANNED, NOT STARTED**. Start it
+only with explicit owner authorization in a new session. Separately, the CA-03 release (push of
+`feature/ca-03-account-password`, PR, merge, per-environment flag decision, migration on real databases) awaits owner
+approval; nothing has been pushed.
 
 ## Baseline (inspected 2026-11-29)
 - **Release baseline:** `origin/main` = `9a11af7` (merge of PR #3, `fix/frontend-ui-stability`; PRs #1–#3 merged
   2026-11-26 … 2026-11-28). GitHub CI results not verified locally (`gh` CLI unavailable).
 - **Worktrees (all preserved):**
   - `D:\Campus_Ai-mock-interview` — was `fix/frontend-ui-stability` @ `e9a34de`; since the CA-03 session on
-    **`feature/ca-03-account-password`** from `origin/main` `9a11af7` (same tree; uncommitted CA-03 work + owner files). Owner
+    **`feature/ca-03-account-password`** from `origin/main` `9a11af7` (CA-03 committed locally in 5 commits, no upstream; owner files uncommitted). Owner
     changes: modified `backend/scripts/reset_password.py`; untracked `.claude/`, `docker-compose.override.yml`,
-    `docs/mock-interview/PHASE_7/8/9_MASTER_HANDOFF.md`, `frontend/AGENTS.md`. Uncommitted documentation from
-    2026-11-29: `docs/ROADMAP.md`, `docs/PROJECT_STATE.md`, `docs/KNOWN_ISSUES.md`, `docs/SESSION_HANDOFF_CA-03.md`,
-    edit to `CLAUDE.md`.
+    `docs/mock-interview/PHASE_7/8/9_MASTER_HANDOFF.md`, `frontend/AGENTS.md`. The 2026-11-29 docs (`docs/ROADMAP.md`,
+    `docs/PROJECT_STATE.md`, `docs/KNOWN_ISSUES.md`, `docs/SESSION_HANDOFF_CA-03.md`) are now committed on the CA-03
+    branch; the `CLAUDE.md` edit stays uncommitted.
   - `D:\Campus_Ai-tenant-hardening` — `fix/tenant-section-hardening` @ `9a11af7`, uncommitted CA-01 work.
   - `D:\Campus_Ai` — original protected checkout, `feature/student-approval` @ `7f99e0b`.
 - **Alembic:** 62 revisions, head `f3a5c7e9b1d2` on `origin/main`. CA-03 branch (local): 63 revisions, head

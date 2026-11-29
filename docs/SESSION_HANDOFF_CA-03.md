@@ -1,8 +1,9 @@
 # Session Handoff — CA-03 — Account & Password Management
 
 **Official name:** CA-03 — Account & Password Management (previous ID: Phase 12).
-**Status:** **READY FOR OWNER APPROVAL — first package (CA-03.1–CA-03.6) implemented and verified locally (§15); refresh-vs-password-change/reset race fixed and re-verified (§16); login-vs-reset race fixed with targeted regression tests (§17).** Not
-committed, not pushed, no PR, not deployed. CA-03.7–CA-03.9 deferred. The phase is closed only by the owner.
+**Status:** **CA-03 — CLOSED (Owner Accepted with Documented Limitations)**, 2026-11-29 (§18). CA-03.1–CA-03.6
+accepted as implemented; CA-03.7, CA-03.8 and CA-03.9 DEFERRED. Committed locally on `feature/ca-03-account-password`
+(`8155947` backend, `ffaf9c7` tests, `3b78b4b` frontend, `a5fb4fc` docs); not pushed, no PR, not merged, not deployed. Flags default off.
 **Written:** 2026-11-29 (planning); **implementation session:** 2026-11-29 (see §10–§14).
 
 > Do not silently continue into CA-04 (or CA-01/CA-02) from a CA-03 session.
@@ -528,3 +529,59 @@ browser workflows after §16/§17 (no frontend change).
 ### 17.4 Inventory
 Unchanged counts from §16.5 (`auth.py` and both race test files were already in the CA-03 set): 20 tracked modified
 (18 CA-03 + 2 owner), 20 untracked (10 CA-03 + 4 updated owner docs + 6 untouched owner files), 0 staged.
+
+## 18. Official closure (2026-11-29)
+
+### 18.1 Decision
+**CA-03 — CLOSED (Owner Accepted with Documented Limitations).** Closed by the project owner on 2026-11-29.
+- **Accepted as implemented:** CA-03.1 self-service password change, CA-03.2 admin password reset, CA-03.3 temporary
+  password and forced change, CA-03.4 password policy (12 characters .. 72 UTF-8 bytes, rejected not truncated),
+  CA-03.5 session invalidation (`users.token_version` / `tv` claim), CA-03.6 password audit events (no secrets), with
+  their CA-03.10 automated tests.
+- **DEFERRED:** CA-03.7 Account Lockout Improvements; CA-03.8 Forgot Password via Email (pending an email provider);
+  CA-03.9 Active Session Management / Logout Everywhere.
+- Not every possible password-management feature is implemented; see §13 and `docs/KNOWN_ISSUES.md`.
+
+### 18.2 Implementation summary
+Backend and frontend behind `PASSWORD_MANAGEMENT_ENABLED` / `NEXT_PUBLIC_PASSWORD_MANAGEMENT_ENABLED` (both default
+off); additive migration `b8d4f6a2c1e3` (three `users` columns). Existing passwords keep working; existing users are
+not forced to change; admin-created and bulk-imported users are (flag on). Details: §10–§14.
+
+### 18.3 Final security fixes
+- §16: refresh-token rotation serializes with password change / admin reset on the `users` row lock
+  (`lock_user_row`, `SELECT … FOR NO KEY UPDATE`) and re-checks token and session version after the lock.
+- §17: login takes the same lock after bcrypt and re-checks that the verified hash is still current (generic 401,
+  no session otherwise).
+
+### 18.4 Test evidence — chronology (do not read earlier results as post-fix runs)
+| When | Check | Result |
+|---|---|---|
+| Before the §16 refresh fix | Browser workflows A–D (flags ON) | 40/40 passed |
+| Before the §16 refresh fix | Browser workflow E (flags OFF) | 12/12 passed |
+| Before the §16 refresh fix | Alembic upgrade → downgrade → re-upgrade, disposable PostgreSQL 16 | passed |
+| After §16, **before** the §17 login fix | Full SQLite backend suite | 878 passed, 0 failed, 34 skipped |
+| After §16, **before** §17 | Full PostgreSQL API suite (`tests_pg_api`) | 247 passed, 2 skipped (Redis) |
+| After §16, **before** §17 | PostgreSQL RLS suite | 34 passed |
+| After §16 (no frontend change since) | Frontend unit / TypeScript / lint | 230 passed / passed / 0 errors, 2 existing warnings |
+| **After** the §17 login fix | Targeted backend regression (auth, refresh, password, race, GUC, RBAC, tenant isolation) | 85 passed, 0 failed |
+| **After** §17 | SQLite concurrency tests (`test_password_session_race.py`) | 11 passed |
+| **After** §17 | PostgreSQL concurrency lock tests (`test_password_session_lock_pg.py`) | 5 passed |
+
+### 18.5 Verification limitations (accepted by the owner for closure; keep documented)
+- The full backend suite was **not** rerun after the final login-vs-reset fix (§17).
+- The full PostgreSQL API and RLS suites were **not** rerun after that fix.
+- The repository's general Playwright smoke test (`frontend/e2e/smoke.spec.ts`) was not run.
+- Two Redis queue tests were skipped (`RQ_TEST_REDIS_URL` not set).
+- Browser workflows were not repeated after the final backend-only concurrency fixes.
+
+### 18.6 Git state
+Branch `feature/ca-03-account-password` (from `origin/main` `9a11af7`), local only — no upstream, not pushed, no PR,
+not merged, not deployed. Implementation commits (unchanged): `8155947` feat(auth) backend, `ffaf9c7` test(auth),
+`3b78b4b` feat(frontend), `a5fb4fc` docs; closure: one documentation-only commit `docs: close CA-03 with verification
+evidence`. Owner files remain uncommitted and untouched: `CLAUDE.md` edit, `backend/scripts/reset_password.py`,
+`.claude/`, `docker-compose.override.yml`, `frontend/AGENTS.md`, `docs/mock-interview/PHASE_7/8/9_MASTER_HANDOFF.md`.
+Release (push, PR, merge, flag enablement per environment, migration on real databases) needs separate owner approval.
+
+### 18.7 Next phase
+**CA-04 — Institute Administration & Academic Structure: PLANNED — NOT STARTED.** It starts only with explicit owner
+authorization in a new session.

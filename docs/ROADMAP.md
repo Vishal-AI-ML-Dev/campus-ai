@@ -21,8 +21,8 @@ a `CA-` identifier. The earlier "Phase 0 / 10–20" numbers below are recorded o
 | CA-00 | Project Foundation & Documentation | Phase 0 | Existing baseline and documentation audit available |
 | CA-01 | Multi-Tenant Security & Isolation | Phase 10 | **DEFERRED BY OWNER** (scope preserved; not cancelled, not completed) |
 | CA-02 | Pilot Readiness & Release Acceptance | Phase 11 | **DEFERRED BY OWNER** (scope preserved; not cancelled, not completed) |
-| CA-03 | Account & Password Management | Phase 12 | **READY FOR OWNER APPROVAL** — CA-03.1–.6 implemented and verified locally |
-| CA-04 | Institute Administration & Academic Structure | Phase 13 | Future planned |
+| CA-03 | Account & Password Management | Phase 12 | **CLOSED (Owner Accepted with Documented Limitations)** — CA-03.1–.6 accepted; CA-03.7–.9 deferred |
+| CA-04 | Institute Administration & Academic Structure | Phase 13 | **PLANNED — NOT STARTED** (next planned phase) |
 | CA-05 | Teaching & Classroom Management | Phase 14 | Future planned |
 | CA-06 | Student Experience & Lifecycle | Phase 15 | Future planned |
 | CA-07 | Placement & Recruitment Management | Phase 16 | Future planned |
@@ -80,10 +80,13 @@ gap discovery audit, 2026-11-29; summarized in `docs/PROJECT_STATE.md` and `docs
 - CA-03.9 Logout everywhere and account session management.
 - CA-03.10 Complete API, frontend, integration and security testing.
 
-**STATUS: READY FOR OWNER APPROVAL (2026-11-29; verification evidence in the handoff §15; refresh/password race fix and re-verification in §16; login/reset race fix with targeted regression in §17).** CA-03.1–CA-03.6 implemented on the local branch `feature/ca-03-account-password`
-(uncommitted; flags `PASSWORD_MANAGEMENT_ENABLED` / `NEXT_PUBLIC_PASSWORD_MANAGEMENT_ENABLED` default off) with their
-CA-03.10 automated tests. **Deferred:** CA-03.7 account lockout, CA-03.8 forgot-password email (no email provider),
-CA-03.9 session list / logout everywhere. Closed only by the owner. Record: `docs/SESSION_HANDOFF_CA-03.md` §10–§17.
+**STATUS: CLOSED (Owner Accepted with Documented Limitations), 2026-11-29.** CA-03.1–CA-03.6 accepted as
+implemented with their CA-03.10 automated tests (flags `PASSWORD_MANAGEMENT_ENABLED` /
+`NEXT_PUBLIC_PASSWORD_MANAGEMENT_ENABLED` default off), including the refresh and login concurrency fixes.
+**DEFERRED:** CA-03.7 Account Lockout Improvements; CA-03.8 Forgot Password via Email (pending an email provider);
+CA-03.9 Active Session Management / Logout Everywhere. Committed locally on `feature/ca-03-account-password`; not
+pushed, not merged, not deployed. The full backend / PostgreSQL suites were last run before the final login-vs-reset
+fix (targeted regression after it) — accepted limitation. Record: `docs/SESSION_HANDOFF_CA-03.md` §18.
 
 ## CA-04 — Institute Administration & Academic Structure
 - User name/email correction
@@ -93,6 +96,8 @@ CA-03.9 session list / logout everywhere. Closed only by the owner. Record: `doc
 - Department, section and subject management
 - Faculty-to-subject and section mapping
 - Institute reports and exports
+
+**STATUS: PLANNED — NOT STARTED.** Next planned phase; begins only with explicit owner authorization.
 
 ## CA-05 — Teaching & Classroom Management
 - Assigned subject/section permissions

@@ -1,6 +1,6 @@
 # CampusAI — Known Issues (product gaps)
 
-**Last updated:** 2026-11-29 (CA-03 status notes added). Source: read-only product gap discovery audit of the release
+**Last updated:** 2026-11-29 (CA-03 closed by the owner; notes below). Source: read-only product gap discovery audit of the release
 baseline (`origin/main` `9a11af7`), checked against source code. Nothing listed here has been fixed on `main`; CA-03 branch notes are marked inline.
 
 **Release blockers, pilot limitations and risks** (AI caps, dependency advisories, CI, staging, email alerts, backups,
@@ -11,8 +11,8 @@ repeated here. Phase IDs below use the official CampusAI `CA-` scheme (`docs/ROA
 
 | ID | Gap | Evidence | CA phase |
 |---|---|---|---|
-| M1 | No self-service password change; no forced change after a temporary password — **addressed on the CA-03 branch (local, flag off, awaiting review)** | `backend/app/routers/auth.py` (register, login, refresh, logout, me only) | CA-03 |
-| M2 | No admin "reset password" action (only the CLI `backend/scripts/reset_password.py`, which needs DB access and does not end sessions) — **addressed on the CA-03 branch (local, flag off, awaiting review); the CLI still does not end sessions** | `backend/app/routers/admin.py` | CA-03 |
+| M1 | No self-service password change; no forced change after a temporary password — **addressed by CA-03 (closed; committed locally on `feature/ca-03-account-password`, flag off, not on `main`)** | `backend/app/routers/auth.py` (register, login, refresh, logout, me only) | CA-03 |
+| M2 | No admin "reset password" action (only the CLI `backend/scripts/reset_password.py`, which needs DB access and does not end sessions) — **addressed by CA-03 (closed; committed locally, flag off, not on `main`); the CLI still does not end sessions** | `backend/app/routers/admin.py` | CA-03 |
 | M3 | Admin cannot correct a user's name or login email | `admin.py` has only role/status/section/approve updates | CA-04 |
 | M4 | Lists silently stop at 50 rows: Users page, attendance and gradebook rosters, other lists (API pages at 50 by default; these pages send no `limit` and ignore `X-Total-Count`) | `backend/pagination.py`; `frontend/src/app/dashboard/users/page.tsx`, `attendance/page.tsx`, `gradebook/page.tsx` | CA-04 / CA-05 |
 | M5 | Resubmitting an assignment after grading erases marks and feedback; deadlines not enforced or flagged | `backend/app/routers/assignments.py` `submit_assignment` | CA-05 |
@@ -27,6 +27,12 @@ repeated here. Phase IDs below use the official CampusAI `CA-` scheme (`docs/ROA
 - CA-03 branch: refresh-token rotation now serializes with password change / admin reset on the user's row
   (race found in the final review, fixed and tested — `docs/SESSION_HANDOFF_CA-03.md` §16). Login now takes the
   same lock and re-checks the verified hash (§17); no residual known race between login, refresh, change and reset.
+- CA-03 closure verification limitations (accepted by the owner, `docs/SESSION_HANDOFF_CA-03.md` §18.5): the full
+  backend, PostgreSQL API and RLS suites were not rerun after the final login-vs-reset fix (targeted regression only);
+  Playwright smoke test not run; 2 Redis queue tests skipped; browser workflows not repeated after the final
+  backend-only concurrency fixes.
+- CA-03 deferred: CA-03.7 account lockout, CA-03.8 forgot-password email (no email provider), CA-03.9 session list /
+  logout everywhere.
 - `Tenant.is_active` is checked at registration/invite only, not at login or per request; public institute sign-up
   is open. → CA-04 / owner decision OQ-1
 - Recruiter `suspended` status is enforced but no API sets it; offer `expires_on` is stored but not enforced. → CA-07
