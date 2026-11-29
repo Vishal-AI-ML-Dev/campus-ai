@@ -44,6 +44,12 @@ LEGACY_REFRESH_COOKIE_PATH = "/auth"
 
 _BCRYPT_MAX_BYTES = 72  # bcrypt only hashes the first 72 bytes of input
 
+# CA-03.4 new-password policy (PASSWORD_MANAGEMENT_ENABLED). Applies to newly
+# chosen passwords only; existing (possibly shorter) passwords keep working.
+PASSWORD_MIN_CHARS = 12
+PASSWORD_MAX_BYTES = _BCRYPT_MAX_BYTES
+PASSWORD_CHANGE_REQUIRED = "password_change_required"
+
 
 def hash_password(password: str) -> str:
     """Return a salted bcrypt hash of the given plaintext password."""
@@ -57,21 +63,72 @@ def verify_password(plain: str, hashed: str) -> bool:
     return bcrypt.checkpw(pw, hashed.encode("utf-8"))
 
 
-def create_access_token(subject: str) -> str:
-    """Create a signed JWT whose `sub` claim identifies the user."""
+def password_policy_error(password: str) -> str | None:
+    """Return why ``password`` breaks the new-password policy, or None.
+
+    Minimum 12 characters, maximum 72 UTF-8 bytes (bcrypt's input limit:
+    longer values are rejected, never truncated). No composition rules; the
+    value is never trimmed or altered.
+    """
+    if len(password) < PASSWORD_MIN_CHARS:
+        return f"Password must be at least {PASSWORD_MIN_CHARS} characters"
+    if len(password.encode("utf-8")) > PASSWORD_MAX_BYTES:
+        return f"Password must be at most {PASSWORD_MAX_BYTES} bytes (UTF-8)"
+    return None
+
+
+def enforce_new_password_policy(password: str) -> None:
+    """422 when the flag is on and ``password`` breaks the policy (no-op when off)."""
+    if not settings.PASSWORD_MANAGEMENT_ENABLED:
+        return
+    problem = password_policy_error(password)
+    if problem is not None:
+        raise HTTPException(
+            status_code=422, detail=problem
+        )
+
+
+def generate_temporary_password() -> str:
+    """A cryptographically random temporary password that meets the policy.
+
+    16 URL-safe characters (~96 bits), always ASCII, so 12 <= length <= 72 bytes.
+    """
+    password = secrets.token_urlsafe(12)
+    assert password_policy_error(password) is None
+    return password
+
+
+def password_management_enabled(current_user: User | None = None) -> bool:
+    """True when CA-03 is switched on (kept as a function for future scoping)."""
+    return bool(settings.PASSWORD_MANAGEMENT_ENABLED)
+
+
+def create_access_token(subject: str, token_version: int = 0) -> str:
+    """Create a signed JWT: ``sub`` = user id, ``tv`` = the user's session version."""
     expire = datetime.now(timezone.utc) + timedelta(
         minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES
     )
-    payload = {"sub": subject, "exp": expire}
+    payload = {"sub": subject, "exp": expire, "tv": int(token_version or 0)}
     return jwt.encode(payload, settings.SECRET_KEY, algorithm=settings.ALGORITHM)
 
 
-def get_current_user(
+def access_token_for(user: User) -> str:
+    """Mint an access token for ``user`` carrying its current session version."""
+    return create_access_token(str(user.id), user.token_version or 0)
+
+
+def get_authenticated_user(
     request: Request,
     token: str | None = Depends(oauth2_scheme),
     db: Session = Depends(get_db),
 ) -> User:
-    """Resolve the logged-in user from the Bearer header OR the access cookie."""
+    """Resolve the logged-in user WITHOUT the forced password-change gate.
+
+    Only the routes a user with a pending forced change must still reach
+    (``/auth/me``, ``/auth/change-password``) depend on this directly; every
+    other route uses ``get_current_user``. ``/auth/refresh`` and
+    ``/auth/logout`` take no access token at all.
+    """
     credentials_exception = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
         detail="Could not validate credentials",
@@ -90,11 +147,19 @@ def get_current_user(
         subject = payload.get("sub")
         if subject is None:
             raise credentials_exception
-    except JWTError:
+        # CA-03.5: tokens minted before session versions existed have no
+        # ``tv`` claim and count as version 0 (every user's starting version).
+        token_version = int(payload.get("tv", 0))
+        user_id = int(subject)
+    except (JWTError, TypeError, ValueError):
         raise credentials_exception
 
-    user = db.get(User, int(subject))
+    user = db.get(User, user_id)
     if user is None or not user.is_active:
+        raise credentials_exception
+    # A password change or admin reset bumps users.token_version, which makes
+    # every access token issued before it invalid at once.
+    if token_version != (user.token_version or 0):
         raise credentials_exception
 
     # Phase 4 (Postgres RLS): stamp the caller's institute onto THIS request's
@@ -106,6 +171,27 @@ def get_current_user(
     # dashboard) satisfies FORCE ROW LEVEL SECURITY policies. No-op on
     # non-Postgres backends, and public/unauthenticated routes never reach here.
     set_current_tenant(db, user.tenant_id)
+    return user
+
+
+def get_current_user(
+    request: Request,
+    token: str | None = Depends(oauth2_scheme),
+    db: Session = Depends(get_db),
+) -> User:
+    """Resolve the logged-in user from the Bearer header OR the access cookie.
+
+    Same signature as before CA-03 (it is also called directly, not only as a
+    dependency). CA-03.3: while PASSWORD_MANAGEMENT_ENABLED is on, an account
+    that must change its password gets 403 ``password_change_required`` on
+    every route that depends on this (i.e. all authenticated application
+    APIs). Off = no gate, exactly as before.
+    """
+    user = get_authenticated_user(request, token=token, db=db)
+    if user.must_change_password and password_management_enabled(user):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, detail=PASSWORD_CHANGE_REQUIRED
+        )
     return user
 
 
@@ -268,10 +354,31 @@ def _revoke_family(db: Session, family_id: str) -> None:
     db.commit()
 
 
-def rotate_refresh_token(
+def lock_user_row(db: Session, user_id: int) -> User | None:
+    """Lock one ``users`` row for this transaction and return it freshly loaded.
+
+    CA-03.5: refresh-token rotation, self-service password change and admin
+    password reset all take this lock first, so for any ONE user they run one
+    at a time (other users are never blocked). ``SELECT ... FOR NO KEY UPDATE``
+    (Postgres) conflicts with itself and with ``FOR UPDATE`` / ``UPDATE`` of the
+    row, but not with the ``KEY SHARE`` locks taken by inserts that merely
+    reference the user (audit rows, notifications, ...). ``populate_existing``
+    replaces any stale copy in the session, so callers re-check the CURRENT
+    token_version / hash / flags after the lock. The lock is released by the
+    caller's commit or rollback. No-op lock on SQLite (single writer).
+    """
+    return db.scalar(
+        select(User)
+        .where(User.id == user_id)
+        .with_for_update(key_share=True)
+        .execution_options(populate_existing=True)
+    )
+
+
+def rotate_refresh_session(
     db: Session, raw_token: str | None, *, user_agent: str | None = None
-) -> tuple[User, str]:
-    """Validate a refresh token, rotate it, return (user, new_raw_token).
+) -> tuple[User, str, int]:
+    """Validate a refresh token, rotate it; return (user, new_raw_token, token_version).
 
     Rotation rules (single-use tokens):
       * unknown hash     -> 401
@@ -279,15 +386,34 @@ def rotate_refresh_token(
       * expired          -> 401
       * inactive user    -> 401
       * otherwise        -> consume this row, mint a successor in-family
+
+    CA-03.5 (race fix): the user's row is locked (``lock_user_row``) BEFORE any
+    decision, and the token row is re-read after the lock. A password change or
+    admin reset that committed while this request waited has revoked the token,
+    so it is refused here (reuse path) instead of minting a successor. The
+    returned ``token_version`` is the one read under the lock; the caller must
+    mint the access token from it (never from a later re-read of the user).
     """
     if not raw_token:
         raise _refresh_error
-    row = db.scalar(
+    found = db.scalar(
         select(RefreshToken).where(
             RefreshToken.token_hash == _hash_refresh_token(raw_token)
         )
     )
+    if found is None:
+        raise _refresh_error
+
+    # Serialize with password change / admin reset for this user, then re-read
+    # the token row: everything below sees the state after any such commit.
+    user = lock_user_row(db, found.user_id)
+    row = db.scalar(
+        select(RefreshToken)
+        .where(RefreshToken.id == found.id)
+        .execution_options(populate_existing=True)
+    )
     if row is None:
+        db.rollback()
         raise _refresh_error
 
     now = datetime.now(timezone.utc)
@@ -298,11 +424,13 @@ def rotate_refresh_token(
         raise _refresh_error
 
     if _aware(row.expires_at) <= now:
+        db.rollback()
         raise _refresh_error
 
-    user = db.get(User, row.user_id)
     if user is None or not user.is_active:
+        db.rollback()
         raise _refresh_error
+    token_version = user.token_version or 0
 
     # Consume this token and mint its successor within the same family.
     new_raw = secrets.token_urlsafe(48)
@@ -319,7 +447,33 @@ def rotate_refresh_token(
     row.revoked_at = now
     row.replaced_by_id = successor.id
     db.commit()
+    return user, new_raw, token_version
+
+
+def rotate_refresh_token(
+    db: Session, raw_token: str | None, *, user_agent: str | None = None
+) -> tuple[User, str]:
+    """Backward-compatible wrapper: (user, new_raw_token). See rotate_refresh_session."""
+    user, new_raw, _version = rotate_refresh_session(db, raw_token, user_agent=user_agent)
     return user, new_raw
+
+
+def revoke_all_refresh_tokens(db: Session, user_id: int) -> int:
+    """Revoke every still-active refresh token of a user (all sessions).
+
+    Adds the changes to the caller's transaction (the caller commits). Returns
+    how many sessions were revoked.
+    """
+    now = datetime.now(timezone.utc)
+    rows = db.scalars(
+        select(RefreshToken).where(
+            RefreshToken.user_id == user_id,
+            RefreshToken.revoked_at.is_(None),
+        )
+    ).all()
+    for row in rows:
+        row.revoked_at = now
+    return len(rows)
 
 
 def revoke_refresh_token(db: Session, raw_token: str | None) -> None:

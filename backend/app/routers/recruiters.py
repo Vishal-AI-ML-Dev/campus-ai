@@ -67,7 +67,8 @@ from app.schemas import (
     UserOut,
 )
 from app.core.security import (
-    create_access_token,
+    access_token_for,
+    enforce_new_password_policy,
     hash_invite_token,
     get_current_user,
     get_scoped_user,
@@ -207,6 +208,7 @@ def accept_invite(
     institute is read FROM that row - never from the client - and becomes the
     request's tenant for every following read/write; the token GUC is cleared.
     """
+    enforce_new_password_policy(payload.password)  # CA-03.4 (flag-gated)
     invite = _lookup_pending_invite(db, payload.token)
     if invite is None or invite.status != InviteStatus.pending:
         raise HTTPException(
@@ -261,7 +263,7 @@ def accept_invite(
 
     db.commit()
     db.refresh(user)
-    return Token(access_token=create_access_token(subject=str(user.id)))
+    return Token(access_token=access_token_for(user))
 
 
 @router.get("", response_model=list[RecruiterOut])

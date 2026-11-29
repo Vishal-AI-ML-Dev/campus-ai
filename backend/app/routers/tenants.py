@@ -38,7 +38,8 @@ from app.schemas import (
 )
 from app.core.security import (
     hash_invite_token,
-    create_access_token,
+    access_token_for,
+    enforce_new_password_policy,
     get_current_user,
     hash_password,
     issue_refresh_token,
@@ -96,6 +97,7 @@ def signup_tenant(
     and every later user joins through roster import, invite links, or
     tenant-scoped student signup.
     """
+    enforce_new_password_policy(payload.admin_password)  # CA-03.4 (flag-gated)
     slug = payload.institution_slug.lower().strip()
     admin_email = payload.admin_email.lower().strip()
 
@@ -124,7 +126,7 @@ def signup_tenant(
     db.add(admin)
     db.commit()
     db.refresh(admin)
-    access_token = create_access_token(subject=str(admin.id))
+    access_token = access_token_for(admin)
     # Auto-login: set httpOnly access + rotating refresh cookies (like /auth/login).
     refresh_token = issue_refresh_token(
         db, admin, user_agent=request.headers.get("user-agent")
@@ -267,6 +269,7 @@ def accept_invite(
     db: Session = Depends(get_db),
 ) -> Token:
     """Accept a tenant invite: create the account & auto-login (public)."""
+    enforce_new_password_policy(payload.password)  # CA-03.4 (flag-gated)
     invite = db.scalar(
         select(TenantInvite).where(
             TenantInvite.token_hash == hash_invite_token(payload.token)
@@ -309,7 +312,7 @@ def accept_invite(
     invite.accepted_at = now
     db.commit()
     db.refresh(user)
-    access_token = create_access_token(subject=str(user.id))
+    access_token = access_token_for(user)
     # Auto-login: set httpOnly access + rotating refresh cookies (like /auth/login).
     refresh_token = issue_refresh_token(
         db, user, user_agent=request.headers.get("user-agent")

@@ -92,6 +92,8 @@ x-backend-env: &backend_env
   PLACEMENT_MANAGEMENT_ENABLED: ${PLACEMENT_MANAGEMENT_ENABLED:-false}
   PLACEMENT_MANAGEMENT_TENANT_IDS: ${PLACEMENT_MANAGEMENT_TENANT_IDS:-}
   CLIENT_ERROR_REPORTING_ENABLED: ${CLIENT_ERROR_REPORTING_ENABLED:-false}
+  # CA-03 account & password management (off until approved).
+  PASSWORD_MANAGEMENT_ENABLED: ${PASSWORD_MANAGEMENT_ENABLED:-false}
   # Git commit of the release (shown by /version; gate G10).
   BUILD_COMMIT: ${BUILD_COMMIT:-}
 

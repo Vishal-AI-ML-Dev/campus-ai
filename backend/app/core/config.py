@@ -289,6 +289,16 @@ class Settings(BaseSettings):
     PLACEMENT_MANAGEMENT_ENABLED: bool = False
     PLACEMENT_MANAGEMENT_TENANT_IDS: str = ""
 
+    # --- Account & password management (CA-03, feature flag, OFF by default) -
+    # On: POST /auth/change-password and POST /admin/users/{id}/reset-password,
+    # the new-password policy (12 characters .. 72 UTF-8 bytes) on every
+    # password-creation route, admin-created / bulk-imported accounts flagged
+    # must_change_password, and the forced-change gate in get_current_user.
+    # Off: both routes 404, no policy change, no forced change - behaviour is
+    # exactly as before. Access-token session versions (``tv``) are checked
+    # either way; they only change through the flag-gated routes.
+    PASSWORD_MANAGEMENT_ENABLED: bool = False
+
     @property
     def docs_enabled(self) -> bool:
         """Swagger UI, ReDoc and /openapi.json (Phase 7).

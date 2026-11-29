@@ -14,6 +14,7 @@ academics routes. All write operations here are admin-only via
 import csv
 import io
 import secrets
+from datetime import datetime, timezone
 
 from fastapi import (
     APIRouter,
@@ -34,6 +35,7 @@ from app.models import Department, Section, User, UserRole
 from pagination import Pagination, paginate, pagination_params
 from uploads import read_csv_upload
 from app.schemas import (
+    AdminPasswordResetOut,
     AdminUserCreate,
     BulkImportResult,
     BulkImportRowResult,
@@ -47,10 +49,16 @@ from app.schemas import (
     UserStatusUpdate,
 )
 from app.core.security import (
+    enforce_new_password_policy,
+    generate_temporary_password,
     get_current_user,
     get_scoped_user,
     hash_password,
+    lock_user_row,
+    password_management_enabled,
+    password_policy_error,
     require_roles,
+    revoke_all_refresh_tokens,
 )
 
 router = APIRouter(prefix="/admin", tags=["admin"])
@@ -110,8 +118,13 @@ def create_user(
     db: Session = Depends(get_db),
     admin: User = Depends(admin_only),
 ) -> User:
-    """Create an account with an explicit role. Email must be unique."""
+    """Create an account with an explicit role. Email must be unique.
+
+    CA-03 (flag on): the admin-chosen password must meet the new-password
+    policy and the account must change it at first login.
+    """
     _require_assignable(payload.role)
+    enforce_new_password_policy(payload.password)
     exists = db.scalar(select(User).where(User.email == payload.email))
     if exists is not None:
         raise HTTPException(
@@ -124,6 +137,7 @@ def create_user(
         full_name=payload.full_name,
         hashed_password=hash_password(payload.password),
         role=payload.role,
+        must_change_password=password_management_enabled(admin),
     )
     db.add(user)
     db.flush()
@@ -271,6 +285,88 @@ def approve_registration(
     db.commit()
     db.refresh(user)
     return user
+
+
+@router.post(
+    "/users/{user_id}/reset-password", response_model=AdminPasswordResetOut
+)
+def reset_user_password(
+    user_id: int,
+    db: Session = Depends(get_db),
+    admin: User = Depends(admin_only),
+) -> AdminPasswordResetOut:
+    """CA-03.2: issue a temporary password for an account in the admin's institute.
+
+    404 while PASSWORD_MANAGEMENT_ENABLED is off. Another institute's account
+    is a 404 (same as an unknown id); the admin's own account is a 400 (use
+    /auth/change-password); a pending sign-up request is a 409.
+
+    A cryptographically random temporary password meeting the policy replaces
+    the old one (only its bcrypt hash is stored), ``must_change_password`` is
+    set, ``token_version`` is bumped (every access token dies) and every
+    refresh-token session is revoked. The temporary password is in this
+    response ONCE; it is never stored in plain text and never audited.
+    """
+    if not password_management_enabled(admin):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not Found")
+    if user_id == admin.id:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="You cannot reset your own password here; use Change password",
+        )
+    user = get_scoped_user(db, user_id, admin.tenant_id)
+    if user is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="User not found"
+        )
+    if user.approval_pending:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="This sign-up request is pending; approve or decline it first",
+        )
+
+    temporary = generate_temporary_password()
+    new_hash = hash_password(temporary)  # bcrypt work before taking the lock
+
+    # CA-03.5: lock the target's users row so a concurrent refresh rotation or
+    # password change for this user runs strictly before or after the reset;
+    # re-check scope and state on the freshly locked row.
+    user = lock_user_row(db, user.id)
+    if user is None or user.tenant_id != admin.tenant_id:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="User not found"
+        )
+    if user.approval_pending:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="This sign-up request is pending; approve or decline it first",
+        )
+    user.hashed_password = new_hash
+    user.must_change_password = True
+    user.password_changed_at = datetime.now(timezone.utc)
+    user.token_version = (user.token_version or 0) + 1
+    revoked = revoke_all_refresh_tokens(db, user.id)
+    record_audit(
+        db,
+        admin,
+        action="user.password_reset",
+        summary=(
+            f"Reset the password of {user.email} (temporary password issued; "
+            f"{revoked} session(s) revoked)"
+        ),
+        target_type="user",
+        target_id=user.id,
+    )
+    db.commit()
+    db.refresh(user)
+    return AdminPasswordResetOut(
+        user=UserOut.model_validate(user),
+        temporary_password=temporary,
+        must_change_password=True,
+        sessions_revoked=revoked,
+    )
 
 
 @router.patch("/users/{user_id}/section", response_model=UserOut)
@@ -446,10 +542,14 @@ _MAX_BULK_ROWS = 1000
 @router.get("/users/bulk-template")
 def bulk_user_template(_admin: User = Depends(admin_only)) -> Response:
     """Download a sample CSV showing the columns expected by bulk import."""
+    # CA-03.4: with the flag on the sample password meets the new policy.
+    sample_password = (
+        "Change-me-2026" if password_management_enabled(_admin) else "Secret123"
+    )
     sample = (
         "full_name,email,role,password,section_id\n"
         "Asha Verma,asha.verma@campus.ai,student,,1\n"
-        "Ravi Kumar,ravi.kumar@campus.ai,student,Secret123,1\n"
+        f"Ravi Kumar,ravi.kumar@campus.ai,student,{sample_password},1\n"
         "Prof Iyer,prof.iyer@campus.ai,teacher,,\n"
     )
     return Response(
@@ -608,9 +708,23 @@ async def bulk_import_users(
             section_id = int(section_raw)
 
         generated: str | None = None
+        policy_on = password_management_enabled(admin)
         if not password:
-            password = secrets.token_urlsafe(9)
+            # CA-03.4: with the flag on the generated password meets the policy.
+            password = (
+                generate_temporary_password() if policy_on else secrets.token_urlsafe(9)
+            )
             generated = password
+        elif policy_on and (problem := password_policy_error(password)):
+            results.append(
+                BulkImportRowResult(
+                    row=i,
+                    email=email,
+                    status="skipped",
+                    detail=problem,
+                )
+            )
+            continue
         elif len(password) < 6:
             results.append(
                 BulkImportRowResult(
@@ -633,6 +747,8 @@ async def bulk_import_users(
                     hashed_password=hash_password(password),
                     role=UserRole(role_raw),
                     section_id=section_id,
+                    # CA-03.3: imported accounts change their password at first login.
+                    must_change_password=policy_on,
                 ),
                 generated,
             )

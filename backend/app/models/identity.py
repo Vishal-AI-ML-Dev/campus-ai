@@ -6,10 +6,12 @@ from sqlalchemy import (
     DateTime,
     Enum,
     ForeignKey,
+    Integer,
     String,
     UniqueConstraint,
     false,
     func,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -85,6 +87,24 @@ class User(Base):
     )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    # CA-03 (PASSWORD_MANAGEMENT_ENABLED): True while the account holds a
+    # password someone else chose (admin-created, bulk-imported, admin reset).
+    # Enforced by get_current_user only while the flag is on. Every
+    # pre-existing row is False (migration b8d4f6a2c1e3).
+    must_change_password: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=false(), nullable=False
+    )
+    # When the password was last changed or reset (None = never, pre-CA-03).
+    password_changed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    # Session version: copied into every access token as the ``tv`` claim and
+    # compared on each request. A password change/reset increments it, so all
+    # earlier access tokens stop working at once (no timestamp comparison).
+    # Tokens minted before CA-03 carry no claim and count as version 0.
+    token_version: Mapped[int] = mapped_column(
+        Integer, default=0, server_default=text("0"), nullable=False
     )
 
     def __repr__(self) -> str:
