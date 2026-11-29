@@ -1,0 +1,195 @@
+# CampusAI — Master Roadmap (CA phases)
+
+**Saved:** 2026-11-29 (documentation only), as approved by the project owner.
+**Current authorization:** documentation only. No phase is in execution. Nothing is committed, pushed, merged or
+deployed without the owner's explicit approval.
+
+## Official naming convention
+Every CampusAI-wide phase uses the permanent **`CA-` prefix** (`CA-00` … `CA-11`). New project-wide phases always get
+a `CA-` identifier. The earlier "Phase 0 / 10–20" numbers below are recorded only for traceability.
+
+> **Numbering collision.** The AI Mock Interview subsystem has its own historical numbering in `docs/mock-interview/`
+> (Phases 1–10, where *its* "Phase 10" = Production Readiness, `docs/mock-interview/specs/phase-10-production-readiness.md`).
+> That track is a separate, subsystem-specific scheme and is not renamed. **`CA-10` always means CampusAI Analytics,
+> Communication & Platform Optimization**, never Mock Interview Phase 10. Release blockers, gates and the release step
+> list remain in `docs/CAMPUSAI_UNIFIED_RELEASE_HANDOFF.md` (§6–§8).
+
+## Phases, mapping and status
+
+| Official ID | Official phase name | Previous ID | Status |
+|---|---|---|---|
+| CA-00 | Project Foundation & Documentation | Phase 0 | Existing baseline and documentation audit available |
+| CA-01 | Multi-Tenant Security & Isolation | Phase 10 | **DEFERRED BY OWNER** (scope preserved; not cancelled, not completed) |
+| CA-02 | Pilot Readiness & Release Acceptance | Phase 11 | **DEFERRED BY OWNER** (scope preserved; not cancelled, not completed) |
+| CA-03 | Account & Password Management | Phase 12 | **READY FOR OWNER APPROVAL** — CA-03.1–.6 implemented and verified locally |
+| CA-04 | Institute Administration & Academic Structure | Phase 13 | Future planned |
+| CA-05 | Teaching & Classroom Management | Phase 14 | Future planned |
+| CA-06 | Student Experience & Lifecycle | Phase 15 | Future planned |
+| CA-07 | Placement & Recruitment Management | Phase 16 | Future planned |
+| CA-08 | AI Career Intelligence & RAG Engineering | Phase 17 | Future planned |
+| CA-09 | AI Mock Interview & Assessment Platform | Phase 18 | Future planned |
+| CA-10 | Analytics, Communication & Platform Optimization | Phase 19 | Future planned |
+| CA-11 | Extended College Department Management | Phase 20 | Future planned |
+
+---
+
+## CA-00 — Project Foundation & Documentation
+- Project inventory
+- Git and worktree baseline
+- API and database inventory
+- Feature status audit
+- Test evidence
+- Known issues and protected resources
+- Documentation source of truth
+
+**Status:** existing baseline and documentation audit available (feature inventory & test-coverage audit and product
+gap discovery audit, 2026-11-29; summarized in `docs/PROJECT_STATE.md` and `docs/KNOWN_ISSUES.md`).
+
+## CA-01 — Multi-Tenant Security & Isolation
+- Section-level tenant isolation
+- Scoped section access
+- Cross-tenant API tests
+- PostgreSQL catalog-wide RLS verification
+- SQLite/PostgreSQL test evidence
+- Review, approval, merge and handoff
+
+**STATUS: DEFERRED BY OWNER.** Existing work is uncommitted in the `D:\Campus_Ai-tenant-hardening` worktree (branch
+`fix/tenant-section-hardening`) and must be preserved. Do not start or modify it until the owner resumes CA-01.
+
+## CA-02 — Pilot Readiness & Release Acceptance
+- AI provider limits
+- Email alerts
+- Backup and restore
+- Controlled onboarding up to 100 students
+- Load testing for 3 concurrent AI interviews
+- Security dependency review
+- Real microphone and camera verification
+- Documentation and pilot acceptance
+
+**STATUS: DEFERRED BY OWNER.** Preserve this agreed scope. Do not begin it until the owner resumes CA-02.
+
+## CA-03 — Account & Password Management
+- CA-03.1 Self-service password change.
+- CA-03.2 Admin password reset.
+- CA-03.3 Temporary password and forced first-login change.
+- CA-03.4 Password strength and validation.
+- CA-03.5 Old access/refresh session invalidation.
+- CA-03.6 Password security audit events.
+- CA-03.7 Account lockout and login security improvements.
+- CA-03.8 Forgot-password through email, dependent on an email provider.
+- CA-03.9 Logout everywhere and account session management.
+- CA-03.10 Complete API, frontend, integration and security testing.
+
+**STATUS: READY FOR OWNER APPROVAL (2026-11-29; verification evidence in the handoff §15; refresh/password race fix and re-verification in §16; login/reset race fix with targeted regression in §17).** CA-03.1–CA-03.6 implemented on the local branch `feature/ca-03-account-password`
+(uncommitted; flags `PASSWORD_MANAGEMENT_ENABLED` / `NEXT_PUBLIC_PASSWORD_MANAGEMENT_ENABLED` default off) with their
+CA-03.10 automated tests. **Deferred:** CA-03.7 account lockout, CA-03.8 forgot-password email (no email provider),
+CA-03.9 session list / logout everywhere. Closed only by the owner. Record: `docs/SESSION_HANDOFF_CA-03.md` §10–§17.
+
+## CA-04 — Institute Administration & Academic Structure
+- User name/email correction
+- Institute settings
+- Academic years and semesters
+- Batches and promotion
+- Department, section and subject management
+- Faculty-to-subject and section mapping
+- Institute reports and exports
+
+## CA-05 — Teaching & Classroom Management
+- Assigned subject/section permissions
+- Attendance correction and audit
+- Complete assignment lifecycle
+- Deadlines and late submissions
+- Submission attachments
+- Grade correction and protection
+- Result publication
+- Teacher announcements
+
+## CA-06 — Student Experience & Lifecycle
+- Profile editing
+- Attendance and academic progress
+- Assignment reminders
+- Notifications
+- Verified student portfolio
+- Placement tracking
+- Resume PDF export
+- Student data export
+
+## CA-07 — Placement & Recruitment Management
+- Company verification
+- Recruiter management
+- Placement drives
+- Eligibility validation
+- Applications and shortlisting
+- Interview rounds and scheduling
+- Feedback and selection
+- Offers and expiry enforcement
+- Final placement records and reports
+
+## CA-08 — AI Career Intelligence & RAG Engineering
+- AI Career Mentor
+- Document ingestion
+- Chunking and embeddings
+- Qdrant retrieval
+- Institute-scoped retrieval
+- Grounded answers and citations
+- Hallucination handling
+- Evaluation dataset and metrics
+- Resume, ATS and Proof Score quality
+- AI consent, provider failures, latency and cost
+
+## CA-09 — AI Mock Interview & Assessment Platform
+- Text interview
+- Question generation
+- Evaluation
+- Voice workflow
+- Video workflow
+- Microphone/camera verification
+- Coding review workflow
+- Company profiles
+- Feedback and interview history
+- Operations and concurrency tests
+
+## CA-10 — Analytics, Communication & Platform Optimization
+- Principal dashboard
+- HOD dashboard
+- Department analytics
+- Attendance/performance reports
+- Placement analytics
+- Audit history
+- Missing notifications
+- Search and filtering
+- Legacy and duplicate workflow cleanup
+- Regression testing
+
+## CA-11 — Extended College Department Management
+- Admissions
+- Fees and finance
+- Examination management
+- Grievance/helpdesk
+- Library
+- Hostel
+- Transport
+- Parent/guardian portal
+
+These are future expansion modules. Do not start them during CA-03.
+
+---
+
+## New-session startup procedure (every CA phase session)
+1. Read `CLAUDE.md`.
+2. Read `docs/PROJECT_STATE.md`.
+3. Read `docs/ROADMAP.md` (this file).
+4. Read the relevant phase handoff (`docs/SESSION_HANDOFF_CA-xx.md` or `docs/phases/`).
+5. Inspect Git branch, worktree list, `git status` and latest commit.
+6. Confirm the exact authorized phase and scope with the owner.
+7. Work on only one approved phase per session.
+8. Update the documentation and the handoff before ending the session.
+
+One dedicated session focuses on one phase. Never silently start the following phase.
+
+## Rules that apply to every phase
+- One phase at a time, only after explicit owner approval, in an isolated worktree/branch based on the verified
+  release baseline (never on unmerged work of another phase).
+- No commit, push, PR, merge or deployment without explicit owner authorization; never push `main` (Vercel deploys it).
+- New behaviour behind a flag that defaults OFF; migrations additive only, run only against throwaway databases.
+- A phase closes only with recorded evidence (exact commands and results) and the owner's approval.

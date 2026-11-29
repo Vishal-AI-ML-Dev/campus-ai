@@ -308,6 +308,7 @@ Status words: **Active** (in the code path with no flag) · **Flagged off**
 |---|---|
 | Academics, departments, timetable, calendar, announcements, assignments, gradebook, attendance, study materials, doubts, ECA, leave/OD, internships, notifications, people/users, institute, tenants, audit, analytics | Active |
 | Bulk CSV user import, invitations (hashed invite tokens), student self-registration with admin approval | Active |
+| Account & password management (CA-03: self-service change, admin reset with one-time temporary password, forced first-login change, 12-char / 72-byte policy, `token_version` session invalidation, audit) | **Flagged off**: `PASSWORD_MANAGEMENT_ENABLED` + `NEXT_PUBLIC_PASSWORD_MANAGEMENT_ENABLED`; branch `feature/ca-03-account-password`, not on `main` yet (`docs/SESSION_HANDOFF_CA-03.md`) |
 | Face attendance (`face`, `face-attendance`, `face-enroll`) | **Disabled**: worker `FACE_ENABLED` defaults to `false` (fail-closed); disabled for this release; untested |
 
 ### AI career tools
