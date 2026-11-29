@@ -29,6 +29,10 @@ import { useCompanyProfilesNavItem } from "@/components/interview-company-profil
 import { usePlacementHubNavItem } from "@/components/placement-hub/placementApi"
 import { Skeleton } from "@/components/ui/states"
 import { FACE_ENABLED } from "@/components/face/FaceUnavailableNotice"
+import { ACCOUNT_PASSWORD_PATH, passwordManagementEnabled } from "@/components/account/passwordPolicy"
+
+// CA-03 build flag (NEXT_PUBLIC_PASSWORD_MANAGEMENT_ENABLED, default off).
+const PASSWORD_MANAGEMENT_UI = passwordManagementEnabled()
 
 const FACE_NAV_HREFS = new Set(["/dashboard/face-enroll", "/dashboard/face-attendance"])
 
@@ -173,9 +177,17 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 	const baseNav = (NAV_BY_ROLE[user.role] ?? []).filter(
 		(item) => FACE_ENABLED || !FACE_NAV_HREFS.has(item.href),
 	)
-	const nav = [...baseNav, placementHubNavItem, mockInterviewNavItem, interviewOpsNavItem, companyProfilesNavItem].filter(
-		(item): item is NonNullable<typeof item> => item !== null,
-	)
+	// CA-03: "Change password" for every role, only in builds with the flag on.
+	// While a forced change is pending it is the ONLY entry (the backend refuses
+	// every other API with 403 until the password is changed).
+	const passwordNavItem: NavItem | null = PASSWORD_MANAGEMENT_UI
+		? { label: "Change password", href: ACCOUNT_PASSWORD_PATH, icon: "\u{1F511}" }
+		: null
+	const nav = (
+		passwordNavItem && user.must_change_password
+			? [passwordNavItem]
+			: [...baseNav, placementHubNavItem, mockInterviewNavItem, interviewOpsNavItem, companyProfilesNavItem, passwordNavItem]
+	).filter((item): item is NonNullable<typeof item> => item !== null)
 
 	const isActive = (href: string) => isNavItemActive(href, pathname)
 
@@ -277,7 +289,8 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 						<h1 className="truncate text-lg font-semibold">{ROLE_LABEL[user.role] ?? user.role} Dashboard</h1>
 					</div>
 					<div className="flex shrink-0 items-center gap-2 sm:gap-3">
-						<NotificationBell />
+						{/* CA-03: no notification polling while a forced change is pending (it would 403). */}
+						{!(passwordNavItem && user.must_change_password) && <NotificationBell />}
 						<ThemeToggle />
 						<span className="hidden rounded-full border border-slate-300 dark:border-white/15 bg-white dark:bg-slate-900 px-3 py-1 text-xs text-slate-600 dark:text-slate-300 sm:inline">
 							{ROLE_LABEL[user.role] ?? user.role}

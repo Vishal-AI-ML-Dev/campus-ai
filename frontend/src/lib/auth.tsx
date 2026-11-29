@@ -16,13 +16,18 @@
 
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useState,
   type ReactNode,
 } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { api, clearToken, ApiError } from "@/lib/api";
+import {
+  forcedChangeRedirect,
+  passwordManagementEnabled,
+} from "@/components/account/passwordPolicy";
 
 export type Role = "student" | "teacher" | "tpo" | "admin" | "recruiter";
 
@@ -34,15 +39,33 @@ export type CurrentUser = {
   is_active: boolean;
   /** A student's class/section (null for staff); part of the /auth/me response. */
   section_id?: number | null;
+  /**
+   * CA-03: true while the account must change its password before using the
+   * dashboard (only ever true when the backend flag is on).
+   */
+  must_change_password?: boolean;
 };
 
-type AuthState = { user: CurrentUser | null; loading: boolean };
+type AuthState = {
+  user: CurrentUser | null;
+  loading: boolean;
+  /** Re-read /auth/me (e.g. after a password change); resolves to the new user. */
+  reload: () => Promise<CurrentUser | null>;
+};
 
-const AuthContext = createContext<AuthState>({ user: null, loading: true });
+const AuthContext = createContext<AuthState>({
+  user: null,
+  loading: true,
+  reload: async () => null,
+});
+
+// CA-03 build flag (NEXT_PUBLIC_PASSWORD_MANAGEMENT_ENABLED, default off).
+const PASSWORD_MANAGEMENT_ENABLED = passwordManagementEnabled();
 
 /** Loads the signed-in user once and shares it with the whole dashboard tree. */
 export function AuthProvider({ children }: { children: ReactNode }) {
   const router = useRouter();
+  const pathname = usePathname();
   const [user, setUser] = useState<CurrentUser | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -69,7 +92,39 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, [router]);
 
-  const value: AuthState = { user, loading };
+  const reload = useCallback(async () => {
+    try {
+      const u = await api.get<CurrentUser>("/auth/me");
+      setUser(u);
+      return u;
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        clearToken();
+        router.replace("/login");
+      }
+      return null;
+    }
+  }, [router]);
+
+  // CA-03.3: a pending forced password change sends every dashboard route to
+  // the password page (never loops: the password page itself is exempt). The
+  // backend refuses all other APIs with 403 password_change_required anyway.
+  const forcedTarget = forcedChangeRedirect(
+    pathname ?? "",
+    user?.must_change_password,
+    PASSWORD_MANAGEMENT_ENABLED,
+  );
+  useEffect(() => {
+    if (forcedTarget) router.replace(forcedTarget);
+  }, [forcedTarget, router]);
+
+  const value: AuthState = {
+    user,
+    // Keep the shell skeleton up while a forced redirect is on its way, so the
+    // blocked page never renders (and never fires its own API calls).
+    loading: loading || forcedTarget !== null,
+    reload,
+  };
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 

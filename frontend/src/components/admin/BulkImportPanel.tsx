@@ -17,6 +17,14 @@
 import { useRef, useState } from "react";
 import { api, ApiError } from "@/lib/api";
 import type { Role } from "@/lib/auth";
+import {
+  PASSWORD_MIN_CHARS,
+  passwordManagementEnabled,
+} from "@/components/account/passwordPolicy";
+
+// CA-03: with the flag on, imported accounts must change their password at
+// first login (the backend sets must_change_password and enforces it).
+const PASSWORD_MANAGEMENT_UI = passwordManagementEnabled();
 
 type RowResult = {
   row: number;
@@ -93,6 +101,16 @@ export function BulkImportPanel({ onImported }: { onImported?: () => void }) {
         </code>
         . Role defaults to <code className="text-slate-600 dark:text-slate-300">student</code>;
         blank passwords are auto-generated and shown once below.
+        {PASSWORD_MANAGEMENT_UI ? (
+          <>
+            {" "}
+            Passwords in the file need at least {PASSWORD_MIN_CHARS} characters.{" "}
+            <strong className="font-medium text-slate-700 dark:text-slate-200">
+              Every imported user must change their password the first time they
+              sign in.
+            </strong>
+          </>
+        ) : null}
       </p>
 
       <div className="mt-4 flex flex-wrap items-center gap-3">
@@ -184,8 +202,10 @@ export function BulkImportPanel({ onImported }: { onImported?: () => void }) {
 
           {result.results.some((r) => r.temp_password) && (
             <p className="mt-2 text-xs text-amber-600/80">
-              Save these temporary passwords now - they are shown only once. Ask
-              users to change them after first login.
+              Save these temporary passwords now - they are shown only once.{" "}
+              {PASSWORD_MANAGEMENT_UI
+                ? "Share each one privately; the user is asked to replace it when they first sign in."
+                : "Ask users to change them after first login."}
             </p>
           )}
         </div>

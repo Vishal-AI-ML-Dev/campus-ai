@@ -14,6 +14,7 @@
  *   PATCH /admin/users/{id}/role                   body { role }
  *   PATCH /admin/users/{id}/status                 body { is_active }
  *   PATCH /admin/users/{id}/section                body { section_id }   (null clears)
+ *   POST  /admin/users/{id}/reset-password         -> { user, temporary_password, ... }  (CA-03, flag-gated)
  *   GET   /admin/departments                       -> [{ id, name, code }]
  *   GET   /admin/departments/{id}/sections          -> [{ id, name, year, department_id }]
  */
@@ -24,6 +25,18 @@ import { useCallback, useEffect, useState } from "react";
 import { api, ApiError } from "@/lib/api";
 import { useCurrentUser, type Role } from "@/lib/auth";
 import { BulkImportPanel } from "@/components/admin/BulkImportPanel";
+import { ResetPasswordDialog } from "@/components/admin/ResetPasswordDialog";
+import {
+  adminResetPassword,
+  type AdminPasswordReset,
+} from "@/components/account/accountApi";
+import {
+  PASSWORD_MIN_CHARS,
+  passwordManagementEnabled,
+} from "@/components/account/passwordPolicy";
+
+// CA-03 build flag (NEXT_PUBLIC_PASSWORD_MANAGEMENT_ENABLED, default off).
+const PASSWORD_MANAGEMENT_UI = passwordManagementEnabled();
 
 type User = {
   id: number;
@@ -83,6 +96,10 @@ export default function UsersPage() {
   const [busyKey, setBusyKey] = useState<string | null>(null);
 
   const [sectionOptions, setSectionOptions] = useState<SectionOption[]>([]);
+
+  // CA-03.2: the one-time reset result. Held only in memory while the dialog
+  // is open; closing it drops the temporary password.
+  const [resetResult, setResetResult] = useState<AdminPasswordReset | null>(null);
 
   // Add-user form
   const [aEmail, setAEmail] = useState("");
@@ -257,6 +274,26 @@ export default function UsersPage() {
     } finally {
       setBusyKey(null);
       loadPending();
+    }
+  }
+
+  async function resetPassword(u: User) {
+    if (
+      !window.confirm(
+        `Reset the password of ${u.email}? A temporary password is generated, every session of this user is signed out, and they must choose a new password at their next sign-in.`,
+      )
+    )
+      return;
+    setBusyKey(`pw${u.id}`);
+    setError(null);
+    try {
+      setResetResult(await adminResetPassword(u.id));
+    } catch (err) {
+      setError(
+        err instanceof ApiError ? err.message : "Could not reset the password.",
+      );
+    } finally {
+      setBusyKey(null);
     }
   }
 
@@ -460,8 +497,13 @@ export default function UsersPage() {
               value={aPassword}
               onChange={(e) => setAPassword(e.target.value)}
               className={inputClass}
-              placeholder="test1234"
+              placeholder={PASSWORD_MANAGEMENT_UI ? `${PASSWORD_MIN_CHARS}+ characters` : "test1234"}
             />
+            {PASSWORD_MANAGEMENT_UI && (
+              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                At least {PASSWORD_MIN_CHARS} characters. The user must change it at first sign-in.
+              </p>
+            )}
           </div>
           <div>
             <label className="text-sm text-slate-500 dark:text-slate-400">Role</label>
@@ -707,6 +749,17 @@ export default function UsersPage() {
                       {u.is_active ? "Disable" : "Enable"}
                     </button>
                     )}
+
+                    {/* CA-03.2: reset password (not for yourself or pending requests) */}
+                    {PASSWORD_MANAGEMENT_UI && !isSelf && !u.approval_pending && (
+                      <button
+                        onClick={() => resetPassword(u)}
+                        disabled={busyKey === `pw${u.id}`}
+                        className="rounded-lg border border-slate-300 dark:border-white/15 px-3 py-1 text-xs transition hover:bg-slate-100 dark:hover:bg-white/10 disabled:opacity-40"
+                      >
+                        {busyKey === `pw${u.id}` ? "Resetting..." : "Reset password"}
+                      </button>
+                    )}
                   </div>
                 </div>
               );
@@ -714,6 +767,13 @@ export default function UsersPage() {
           </div>
         )}
       </div>
+
+      {resetResult && (
+        <ResetPasswordDialog
+          result={resetResult}
+          onClose={() => setResetResult(null)}
+        />
+      )}
 
       {/* Hint about current section labels when no structure is loaded */}
       {sectionOptions.length === 0 && (

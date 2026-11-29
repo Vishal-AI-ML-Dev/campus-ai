@@ -36,6 +36,9 @@ const ACTION_META: Record<string, { label: string; style: string }> = {
 	"user.role_change": { label: "Role changed", style: "bg-indigo-500/15 text-indigo-600 dark:text-indigo-300" },
 	"user.status_change": { label: "Status changed", style: "bg-amber-500/15 text-amber-600 dark:text-amber-300" },
 	"user.section_assign": { label: "Section assigned", style: "bg-sky-500/15 text-sky-600 dark:text-sky-300" },
+	// CA-03 password events (never contain a password).
+	"user.password_change": { label: "Password changed", style: "bg-teal-500/15 text-teal-600 dark:text-teal-300" },
+	"user.password_reset": { label: "Password reset", style: "bg-rose-500/15 text-rose-600 dark:text-rose-300" },
 	"department.create": { label: "Department created", style: "bg-violet-500/15 text-violet-600 dark:text-violet-300" },
 	"section.create": { label: "Section created", style: "bg-violet-500/15 text-violet-600 dark:text-violet-300" },
 }
