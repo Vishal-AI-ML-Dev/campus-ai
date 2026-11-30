@@ -1,6 +1,6 @@
 # CampusAI — Known Issues (product gaps)
 
-**Last updated:** 2026-11-30 (CA-06 closed by the owner with documented limitations S1–S8 below — still open; CA-05 closed by the owner with documented limitations; CA-04 closed with documented limitations; CA-03 closed; notes below). Source: read-only product gap discovery audit of the release
+**Last updated:** 2026-11-30 (CA-07 implemented on its branch, limitations P1–P10 below, awaiting owner review; CA-06 closed by the owner with documented limitations S1–S8 below — still open; CA-05 closed by the owner with documented limitations; CA-04 closed with documented limitations; CA-03 closed; notes below). Source: read-only product gap discovery audit of the release
 baseline (`origin/main` `9a11af7`), checked against source code. Nothing listed here has been fixed on `main`; CA-03 branch notes are marked inline.
 
 **Release blockers, pilot limitations and risks** (AI caps, dependency advisories, CI, staging, email alerts, backups,
@@ -38,6 +38,8 @@ repeated here. Phase IDs below use the official CampusAI `CA-` scheme (`docs/ROA
   concern:** users of an inactive institute can still log in.
 
 - Recruiter `suspended` status is enforced but no API sets it; offer `expires_on` is stored but not enforced. → CA-07
+  (**CA-07 branch, flag on:** company deactivation sets `suspended`; offer expiry is enforced on every response route and
+  offers move to `expired` — `docs/SESSION_HANDOFF_CA-07.md`; unchanged while the flag is off)
 - Notifications cover 7 event types; leave, verification, new-assignment, offer and approval events notify no one. → CA-10
 - No email provider and no scheduler exist anywhere (blocks forgot-password, reminders, auto-expiry). → CA-03.8 / CA-02
 - Marks, attendance edits, grading and leave/verification decisions are not audited; upserts overwrite silently. → CA-05
@@ -78,13 +80,27 @@ departments/sections/subjects; exports are not rate-limited.
 | # | Limitation | Next |
 |---|---|---|
 | S1 | Reminders are computed in-app only; no scheduled / e-mail / push delivery (no scheduler, no e-mail provider) | CA-02 / CA-10 |
-| S2 | No interview-round or schedule data exists, so neither tracking nor notifications for interviews; offer expiry is shown, not enforced | CA-07 |
+| S2 | No interview-round or schedule data exists, so neither tracking nor notifications for interviews; offer expiry is shown, not enforced | CA-07 — **implemented on `feature/ca-07-placement-recruitment` (flag on): rounds, schedules, in-app interview/expiry notifications, expiry enforcement; awaiting owner review** |
 | S3 | Attendance is recorded per day per section, so subject-wise attendance cannot be shown | future data-model decision |
 | S4 | Résumé PDF font (DejaVu Sans) lacks Indic scripts (e.g. Devanagari): such characters print as missing glyphs | add a Noto font + shaping if needed |
 | S5 | Doubts module reused unchanged; teacher-side doubt scoping still open (CA-05 C3) | CA-10 |
 | S6 | `/student/export` and `/student/resume.pdf` are not rate-limited beyond authentication (own bounded data; per-IP limits would throttle a campus NAT) | CA-10 |
 | S7 | Stored study-material files open through the existing `/files/sign-download`; not exercised against real storage in CA-06 | hosted storage verification (CA-05 A2) |
 | S8 | Pre-existing (not CA-06): with CA-05 off, the legacy `POST /assignments` looks up the section without a tenant check; the CA-06 notification it triggers is still limited to the creator's own institute | CA-01 |
+
+## CA-07 limitations (branch `feature/ca-07-placement-recruitment`; awaiting owner review — `docs/SESSION_HANDOFF_CA-07.md` §13)
+| # | Limitation | Next |
+|---|---|---|
+| P1 | Placement notifications are **in-app only** (no e-mail/SMS/push provider) and there is **no scheduler**: offer expiry and "expires soon" reminders are applied whenever offers are viewed/answered or by the TPO's "Run expiry check"; acceptance after the deadline is always refused by date | CA-02 / CA-10 |
+| P2 | An **accepted offer cannot be revoked** and a placement record cannot be cancelled (only corrected); whether a student whose offer is revoked stays "placed" needs an owner decision | owner decision |
+| P3 | No CSV/XLSX export of the CA-07 reports (the existing Placement Hub analytics export remains) | CA-10 |
+| P4 | Interviewers are free-text names, not user accounts: no interviewer accounts, assignments or interviewer-side clash detection (student-side overlap detection exists) | future |
+| P5 | While CA-07 is on, a drive can only be (re)published when linked to a verified, active company — existing unlinked drives must be linked first; offers accepted before CA-07 need "Create missing records" | rollout step |
+| P6 | Pre-existing (not CA-07): `GET /recruiters/offers` (staff oversight) has no explicit tenant filter and relies on Postgres RLS; observed, not changed | CA-01 |
+| P7 | CA-07 endpoints are not rate-limited beyond authentication (same as CA-06 S6) | CA-10 |
+| P8 | No HOD or principal role exists: HOD = a teacher granted department read access by an admin; principal = the institute `admin` account | owner decision if real roles are wanted |
+| P9 | Offer deadlines are calendar dates checked against the **UTC** date (inclusive): in India an offer stays acceptable until 05:30 IST the next morning | owner decision (institute time zone) |
+| P10 | CA-07 needs Placement Hub v2 on for the institute; students browse and apply on the Placement Hub page (the CA-07 page shows their journey) | by design |
 
 ## Redundancies (for CA-10 cleanup)
 Legacy placement pages alongside Placement Hub v2 (two eligibility engines, three analytics surfaces); orphan
