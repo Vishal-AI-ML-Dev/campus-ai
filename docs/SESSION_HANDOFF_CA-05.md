@@ -1,9 +1,9 @@
 # Session Handoff — CA-05 — Teaching & Classroom Management
 
 **Official name:** CA-05 — Teaching & Classroom Management (previous ID: Phase 14).
-**Status:** **IN PROGRESS — implementation complete, final regression passed; one verification item BLOCKED**
-(CA-05.7 against real Supabase Storage, §4). CA-05.1–.6 and .8–.15 VERIFIED. Flags default **off**. Committed locally
-only: no push, no PR, no merge, no deployment. Awaiting owner decision (§13).
+**Status:** **READY FOR OWNER APPROVAL** (after the owner's final acceptance corrections, §14). CA-05.1–.15 VERIFIED;
+CA-05.7 now verified against a real (local, disposable) Supabase Storage server. Flags default **off**. Committed
+locally only: no push, no PR, no merge, no deployment. **Not closed** — awaiting owner approval.
 **Session:** 2026-11-30.
 
 > Do not silently continue into CA-06 (or CA-01/CA-02) from a CA-05 session.
@@ -16,7 +16,7 @@ only: no push, no PR, no merge, no deployment. Awaiting owner decision (§13).
 | Worktree | `D:\Campus_Ai-ca-05` (new; `git worktree add -b feature/ca-05-teaching-classroom D:\Campus_Ai-ca-05 220f987`) |
 | Branch | `feature/ca-05-teaching-classroom` (no upstream) |
 | Base | `220f987` = HEAD of `feature/ca-04-institute-administration` ("docs: close CA-04 with verification evidence"); verified to contain CA-03 HEAD `2c6b93c` |
-| Local commits | `c12fad4` backend, `9824790` tests, `41f8953` frontend, plus a docs commit (this file). Not pushed |
+| Local commits | `c12fad4` backend, `9824790` tests, `41f8953` frontend, `5116370` docs, `a1fb016` acceptance corrections (§14), plus a docs commit for §14. Not pushed |
 | Other worktrees | `D:\Campus_Ai`, `D:\Campus_Ai-tenant-hardening`, `D:\Campus_Ai-mock-interview`, `D:\Campus_Ai-ca-04` — not modified. The CA-03 worktree's backend venv interpreter was *used* (read-only) to run Python from the CA-05 directory; `frontend/AGENTS.md` was read from the CA-03 worktree |
 | Protected files | `backend/scripts/reset_password.py`, owner `CLAUDE.md` edit, `.claude/`, `docker-compose.override.yml`, `frontend/AGENTS.md`, Mock Interview Phase 7/8/9 handoffs, `.env*`, `ai-worker/qdrant_data/` — not touched; no `.env` value read |
 
@@ -63,7 +63,7 @@ Vocabulary: VERIFIED / IMPLEMENTED — NEEDS VERIFICATION / IN PROGRESS / BLOCKE
 | CA-05.4 Attendance correction & audit | **VERIFIED** | `POST /classroom/attendance/{id}/correct` (reason 3–500 chars) and any status change on the sheet write `attendance_corrections` (old, new, reason, who, when) + `audit_logs attendance.correct`; history per record and per section (paginated) |
 | CA-05.5 Assignment lifecycle | **VERIFIED** | `/classroom/assignments` create (draft or publish), edit, publish, close, reopen (window must accept work), archive (history kept), delete only without submissions (else 409 "archive instead"); max marks locked once grading started; students never see drafts (also on `/assignments/me`); every action audited |
 | CA-05.6 Deadlines & late submission | **VERIFIED** | `late_policy` `allow` (default = today's behaviour; optional `late_until` cut-off) or `reject`; the **server clock** decides; `submissions.is_late` stored at submission time. Changing a deadline does **not** recompute `is_late` of existing submissions (documented in the UI) |
-| CA-05.7 Submission attachments | **IMPLEMENTED — NEEDS VERIFICATION / BLOCKED (real storage)** | `POST /classroom/my/assignments/{id}/submit` (multipart, one file): extension allow-list (.pdf .docx .pptx .xlsx .zip .txt .png .jpg .jpeg), declared MIME must match, **content signature** check, **server-side size cap** `CLASSROOM_ATTACHMENT_MAX_BYTES` (10 MB), server-built path `{tenant}/submission/{student}/{uuid}-{safe name}`, upload through the API with the service key (`storage.upload_object`, never overwrites), object removed if the DB write fails (orphan cleanup), downloads via `POST /classroom/attachments/{id}/download` (owner student or authorized staff; 404 otherwise; 503/502 handled). Old versions' files kept. **Verified only with a fake storage in tests; no disposable Supabase bucket was available, and staging/production must not be used** |
+| CA-05.7 Submission attachments | **VERIFIED** (real local Supabase Storage, §14.3) | `POST /classroom/my/assignments/{id}/submit` (multipart, one file): extension allow-list (.pdf .docx .pptx .xlsx .zip .txt .png .jpg .jpeg), declared MIME must match, **content signature** check, **server-side size cap** `CLASSROOM_ATTACHMENT_MAX_BYTES` (10 MB), server-built path `{tenant}/submission/{student}/{uuid}-{safe name}`, upload through the API with the service key (`storage.upload_object`, never overwrites), object removed if the DB write fails (orphan cleanup), downloads via `POST /classroom/attachments/{id}/download` (owner student or authorized staff; 404 otherwise; 503/502 handled). Old versions' files kept. Verified with a fake store (SQLite suite) **and against the official Supabase Storage server running locally (§14.3)** |
 | CA-05.8 Student submission management | **VERIFIED** | `GET /classroom/assignments/{id}/submissions?state=pending|submitted|late|graded` — every section student (plus leavers who submitted), paginated; detail with versions, grade history, attachments; one student never sees another's work |
 | CA-05.9 Grading & feedback | **VERIFIED** | `POST /classroom/submissions/{id}/grade` (also the legacy PATCH route): marks 0..max, feedback, `grade_events`, audit, notification; row lock (`SELECT … FOR UPDATE`) — two concurrent graders: one 200, one 409 (proven on Postgres) |
 | CA-05.10 Grade correction & audit | **VERIFIED** | `POST /classroom/submissions/{id}/correct-grade` with reason + optional `expected_marks` (stale edit → 409); old/new marks and feedback in `grade_events`; audited; original grading event kept |
@@ -182,13 +182,16 @@ credentials deleted.
 | I Legacy compatibility | PASSED — smoke 44 pages, CA-04 workflow 2/2, full backend suite incl. CA-03 password tests (CA-03 browser flows not repeated) |
 
 ## 11. Known issues and limitations
-1. **CA-05.7 live storage unverified** — upload/download against a real Supabase bucket not exercised (no disposable
-   bucket; staging/production off limits). Supabase's own bucket size limit is still unverified (M6 stays open for
-   the legacy signed-URL routes).
-2. Legacy (flag-off) `POST /assignments/{id}/submit` still erases a grade on resubmission (M5) — fixed only with the
-   feature on, by owner decision 4.
-3. Teachers listing `/people/students` **without** `section_id` still get every student of the institute (used by
-   other teacher pages such as verification); only section rosters are scoped. Doubts are not scoped (not in CA-05).
+> Items 1–3 of the original list were resolved by the owner's acceptance corrections (§14). Remaining:
+
+1. CA-05.7 was verified against the official Supabase Storage **server** run locally (`supabase/storage-api`
+   v1.11.13), not a hosted Supabase project; the hosted bucket's own size limit (M6, legacy signed-URL routes) is
+   still unverified.
+2. Teacher-to-section scoping (including the student list) applies, like every CA-05.1 rule, only while the feature is
+   on for the institute; with it off the legacy listing is unchanged (an institute without mappings would otherwise
+   lock its teachers out). Doubts are not scoped (not in CA-05).
+3. With the feature off a graded submission is locked and **no UI can unlock it** (the resubmission permission is a
+   CA-05 route); the legacy student UI already hid the form for graded work.
 4. Changing a deadline does not recompute `is_late` of existing submissions (by design; shown in the UI).
 5. Result scope follows the student's **current** section: if a student moves, only an admin (or a teacher of the new
    section with that subject) can correct older results.
@@ -199,13 +202,51 @@ credentials deleted.
    missing `ix_departments_code`.
 
 ## 12. Deferred / unresolved
-- Live Supabase verification of CA-05.7 (needs an owner-provided throwaway bucket or explicit acceptance).
-- Assignment grades are visible to the student as soon as graded (only subject **results** have a publication step) —
-  confirm this matches the owner's intent.
 - Release steps (push, PR, merge, migration on real databases, per-environment flags) — not authorized.
 
 ## 13. Owner decision required
-1. Accept CA-05 with CA-05.7 live-storage verification as a documented limitation, **or** provide a throwaway Supabase
-   bucket for a final attachment check.
-2. Confirm item 12.2 (assignment grades shown immediately; results via publication).
-3. Close CA-05. **Next phase: CA-06 — Student Experience & Lifecycle** (not started; needs separate approval).
+1. Approve and close CA-05 (status READY FOR OWNER APPROVAL; full suites of §10.2 predate the §14 corrections, which
+   were verified with targeted tests as instructed).
+2. **Next phase: CA-06 — Student Experience & Lifecycle** (not started; needs separate approval).
+
+## 14. Final acceptance corrections (owner instruction, 2026-11-30)
+### 14.1 Teacher student-list authorization (mandatory security fix)
+`GET /people/students`: with the feature on, a teacher is always restricted to assigned sections — **with or without**
+`?section_id`; a teacher with no assignment gets an empty list; `X-Total-Count` counts only visible students; another
+teacher's section and another institute's section are 404. Admin and TPO keep the institute-wide list; students stay
+403. Another institute's `section_id` is now 404 for every role (before: an empty 200), feature on or off.
+### 14.2 Graded submission protection in the legacy path (mandatory data-integrity fix)
+The feature-off `POST /assignments/{id}/submit` now runs through the same service in `legacy` mode: legacy validation
+and response unchanged (text or link, any link format, no deadline enforcement), but a **graded submission is locked
+(409; marks, feedback, grader and timestamp untouched)** and every earlier version of an ungraded resubmission is kept
+in `submission_revisions`. The legacy grading route still works (including regrading by staff of the institute), but
+every grade and every overwrite of an existing grade is recorded in `grade_events` (old/new marks and feedback) and in
+`audit_logs`. The unreachable grade-erasing code was removed. A labelling bug found by the new tests was fixed:
+`regrade` now means "graded before" (previously any later version's first grade was labelled `regrade`).
+### 14.3 Real storage verification (CA-05.7)
+No hosted development Supabase project was available, so the owner-permitted alternative was used: a **local, disposable
+Supabase Storage stack** — official `supabase/storage-api:v1.11.13` on `supabase/postgres:15.1.1.78`, behind an
+nginx gateway exposing `/storage/v1` on `127.0.0.1:54321`, private Docker network, no volumes, random throwaway JWT
+secret/keys (never printed), private bucket `ca05-synthetic`, synthetic data only. Opt-in test
+`backend/tests/test_classroom_storage_live.py` (skipped unless `STORAGE_LIVE_TEST_URL/_SERVICE_KEY/_BUCKET` are set;
+refuses any non-localhost URL): **2 passed** — real upload (bytes and sha256 read back from storage), authorized
+download via real signed URLs (owner, assigned teacher, admin), refusal for other student / other teacher / unassigned
+teacher / other institute (404) and through the legacy `/files/sign-download` (403), signed URL re-pointed at another
+object refused by storage, bucket not publicly readable, existing object not overwritable, MIME/extension/signature
+rejections (415) and server-side size limit (413) with nothing stored, orphan removed when the DB write fails.
+Storage then held exactly the 3 expected objects. All containers, the network and the keys were removed afterwards.
+### 14.4 Product decisions recorded (owner)
+1. Assignment grades and feedback become visible to the student **immediately after grading**.
+2. Subject-level final results keep their **separate draft → publish** workflow.
+3. Late status is decided **at submission time**; later deadline edits never rewrite it. There is no route that edits
+   late status; any future explicit correction must be audited.
+### 14.5 Targeted test evidence (corrections only; the §10.2 full-suite evidence covers the earlier code version)
+| Command | Result |
+|---|---|
+| `pytest tests/test_classroom.py` (SQLite; +4 tests: listing flag on/off, resubmission protection flag off/on) | **29 passed**, exit 0 (first run: 2 failed on the `regrade` labelling bug → fixed → 29/29) |
+| SQLite: `test_student_approval`, `test_users_tenant_isolation`, `test_tenant_isolation`, `test_rbac`, `test_files`, `test_deploy_policy` | **50 passed**, exit 0 |
+| Disposable PostgreSQL 16.16 (CI-pinned image, `pg_suite_setup.sh`): `tests_pg_api/test_classroom_pg.py` (+2: listing filtered/unfiltered incl. no-mapping teacher; legacy resubmission protection), `test_core_flows.py` (assignment flow), `test_cross_tenant_parent_ids.py` | **53 passed, 0 failed, 2 skipped** (the 2 Redis queue tests, unaffected; passed on a disposable Redis in §10.2) |
+| `pytest tests/test_classroom_storage_live.py` against the local Supabase Storage stack | **2 passed**, 0 skipped |
+| Same file without the env vars | 2 skipped (opt-in) |
+No frontend file changed in §14 (tsc/lint/unit/browser evidence of §10.2 unchanged). Full backend / PG API / RLS
+suites were **not** rerun, as instructed.

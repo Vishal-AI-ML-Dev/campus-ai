@@ -15,8 +15,8 @@ repeated here. Phase IDs below use the official CampusAI `CA-` scheme (`docs/ROA
 | M2 | No admin "reset password" action (only the CLI `backend/scripts/reset_password.py`, which needs DB access and does not end sessions) — **addressed by CA-03 (closed; committed locally, flag off, not on `main`); the CLI still does not end sessions** | `backend/app/routers/admin.py` | CA-03 |
 | M3 | Admin cannot correct a user's name or login email — **addressed by CA-04 (closed; `PATCH /institute-admin/users/{id}/profile`; committed locally on `feature/ca-04-institute-administration`, flag off, not on `main`)** | `admin.py` has only role/status/section/approve updates | CA-04 |
 | M4 | Lists silently stop at 50 rows: Users page, attendance and gradebook rosters, other lists (API pages at 50 by default; these pages send no `limit` and ignore `X-Total-Count`) — **CA-04 (closed): the Institute Control Center Users tab paginates with `X-Total-Count`; the old Users and Departments pages and rosters still stop at 50 rows — accepted CA-04 limitation; rosters → CA-05. **CA-05 (branch, flag on): the Classroom roster, attendance sheet, submissions, results and reports paginate with `X-Total-Count`; the legacy attendance/gradebook pages are unchanged** | `backend/pagination.py`; `frontend/src/app/dashboard/users/page.tsx`, `attendance/page.tsx`, `gradebook/page.tsx` | CA-04 / CA-05 |
-| M5 | Resubmitting an assignment after grading erases marks and feedback; deadlines not enforced or flagged — **addressed by CA-05 on `feature/ca-05-teaching-classroom` while `TEACHING_CLASSROOM_ENABLED` is on for the institute (graded work locked unless the teacher allows one resubmission; old version + grade kept; server-side deadlines and late flag). With the flag off the old behaviour remains** | `backend/app/routers/assignments.py` `submit_assignment` | CA-05 |
-| M6 | No verified server-side size limit for signed uploads (extension allow-list only) — bucket setting **needs verification**. CA-05 assignment attachments (flag on) are uploaded through the API with a server-side size cap and signature check, but that path is **not yet verified against real Supabase Storage**; the legacy signed-URL routes are unchanged | `backend/app/routers/files.py`; `README.md` §7 | CA-02 / CA-10 |
+| M5 | Resubmitting an assignment after grading erases marks and feedback; deadlines not enforced or flagged — **addressed by CA-05 on `feature/ca-05-teaching-classroom` while `TEACHING_CLASSROOM_ENABLED` is on for the institute (graded work locked unless the teacher allows one resubmission; old version + grade kept; server-side deadlines and late flag). Acceptance correction `a1fb016`: also fixed with the flag off — the legacy route locks graded work (409) and archives earlier versions; legacy grading records every grade/overwrite** | `backend/app/routers/assignments.py` `submit_assignment` | CA-05 |
+| M6 | No verified server-side size limit for signed uploads (extension allow-list only) — bucket setting **needs verification**. CA-05 assignment attachments (flag on) are uploaded through the API with a server-side size cap and signature check, verified against a local Supabase Storage server (`docs/SESSION_HANDOFF_CA-05.md` §14.3); the hosted bucket limit for the legacy signed-URL routes is still unverified | `backend/app/routers/files.py`; `README.md` §7 | CA-02 / CA-10 |
 | M7 | No privacy policy, terms or consent at registration | no such routes under `frontend/src/app/` | not yet assigned |
 | M8 | No notice/consent for student data sent to third-party LLMs (mentor, résumé, ATS, proof score); only a video privacy notice exists | `VideoPrivacyNotice.tsx` only; provider terms OQ-3 open | CA-08 |
 
@@ -59,12 +59,12 @@ departments/sections/subjects; exports are not rate-limited.
 ## CA-05 open items (branch `feature/ca-05-teaching-classroom`; detail in `docs/SESSION_HANDOFF_CA-05.md` §11)
 | # | Item | Next |
 |---|---|---|
-| C1 | Submission attachments not verified against real Supabase Storage (fake store in tests) | owner: accept or provide a throwaway bucket |
-| C2 | With the flag off, M5 (resubmission erases the grade) remains | enable CA-05 per institute |
-| C3 | Teachers' unfiltered `/people/students` (no `section_id`) still lists the whole institute; doubts not scoped | CA-06 / CA-10 |
+| C1 | ~~Attachments not verified against real storage~~ — **resolved**: verified on a local Supabase Storage server (not a hosted project) | — |
+| C2 | ~~Flag off: resubmission erases the grade~~ — **resolved** (`a1fb016`); flag off, a graded submission cannot be unlocked by any UI | enable CA-05 per institute |
+| C3 | ~~Unfiltered teacher student list~~ — **resolved** for feature-on institutes (`a1fb016`); flag-off listing unchanged; doubts not scoped | CA-06 / CA-10 (doubts) |
 | C4 | Deadline changes do not recompute `is_late` of existing submissions (by design) | — |
 | C5 | Result scope follows the student's current section (moved students: admin corrects) | future |
-| C6 | Assignment grades are visible as soon as graded (only subject results have a publication step) — owner to confirm | owner |
+| C6 | ~~Assignment grade visibility~~ — **decided by the owner**: grades/feedback visible immediately; subject results keep the publish workflow; late status fixed at submission time | — |
 
 ## Redundancies (for CA-10 cleanup)
 Legacy placement pages alongside Placement Hub v2 (two eligibility engines, three analytics surfaces); orphan
