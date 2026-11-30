@@ -19,6 +19,7 @@ from app.models import Section, User, UserRole
 from pagination import Pagination, paginate, pagination_params
 from app.schemas import UserOut
 from app.core.security import require_roles
+from app.services import classroom
 
 router = APIRouter(prefix="/people", tags=["people"])
 
@@ -50,6 +51,9 @@ def list_students(
         User.is_active.is_(True),
     )
     if section_id is not None:
+        if staff.role == UserRole.teacher and classroom.enabled_for(staff):
+            # CA-05.1: a teacher reads only the rosters of assigned sections.
+            classroom.require_section(db, staff, section_id)
         section = db.get(Section, section_id)
         if section is None:
             raise HTTPException(

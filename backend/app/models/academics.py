@@ -252,6 +252,17 @@ class Result(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
+    # CA-05.12 (migration d5e8f2a4c6b7): draft | published. Every existing row
+    # is published (students keep seeing it); students only ever see
+    # published rows. Changes are logged in result_events.
+    status: Mapped[str] = mapped_column(
+        String(20), nullable=False, default="published", server_default="published", index=True
+    )
+    published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    published_by_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL", name="fk_results_published_by"), nullable=True
+    )
+    updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     def __repr__(self) -> str:
         return (

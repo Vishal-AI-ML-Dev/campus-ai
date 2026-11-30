@@ -100,9 +100,26 @@ def list_announcements(
     # from their own institute.
     stmt = (
         select(Announcement)
-        .where(Announcement.tenant_id == current_user.tenant_id)
+        .where(
+            Announcement.tenant_id == current_user.tenant_id,
+            # CA-05.13: drafts/archived posts are never listed here (every
+            # pre-CA-05 row is 'published').
+            Announcement.status == "published",
+        )
         .order_by(Announcement.created_at.desc())
     )
+    # CA-05.13: a section announcement reaches only that section's students
+    # (and admins' governance view); everyone else sees institute-wide
+    # posts only. Pre-CA-05 rows have no section, so nothing changes for them.
+    if current_user.role == UserRole.student and current_user.section_id is not None:
+        stmt = stmt.where(
+            or_(
+                Announcement.section_id.is_(None),
+                Announcement.section_id == current_user.section_id,
+            )
+        )
+    elif current_user.role != UserRole.admin:
+        stmt = stmt.where(Announcement.section_id.is_(None))
     if current_user.role == UserRole.recruiter:
         # External accounts: no institute announcement is addressed to them.
         stmt = stmt.where(false())

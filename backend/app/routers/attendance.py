@@ -8,6 +8,7 @@ Mounted under the `/attendance` prefix by `main.py`.
 """
 
 from datetime import date as date_type
+from datetime import timedelta
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Response, status
@@ -44,6 +45,7 @@ from app.core.security import (
     get_current_user,
     require_roles,
 )
+from app.services import classroom
 
 router = APIRouter(prefix="/attendance", tags=["attendance"])
 
@@ -126,6 +128,26 @@ def mark_attendance(
     Re-marking the same student/section/date updates the existing row, so this
     endpoint is safe to call repeatedly (idempotent per student).
     """
+    ca05 = classroom.enabled_for(staff)
+    if ca05:
+        # CA-05.1/.3: only an assigned teacher (or admin) of THIS institute's
+        # section; every student must belong to the section; no duplicates or
+        # far-future dates.
+        classroom.require_section(db, staff, payload.section_id)
+        ids = [item.student_id for item in payload.records]
+        if len(ids) != len(set(ids)):
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Each student may appear only once",
+            )
+        if payload.date > classroom.today() + timedelta(days=1):
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Attendance cannot be marked for a future date",
+            )
+        classroom.validate_attendance_students(
+            db, staff, payload.section_id, set(ids)
+        )
     section = db.get(Section, payload.section_id)
     if section is None:
         raise HTTPException(
@@ -166,8 +188,15 @@ def mark_attendance(
             )
         )
         if existing is not None:
-            existing.status = item.status
-            existing.marked_by_id = staff.id
+            if ca05:
+                # CA-05.4: a changed status keeps the old value + audit row.
+                classroom.record_attendance_change(
+                    db, staff, existing, item.status,
+                    "Re-marked on the attendance sheet",
+                )
+            else:
+                existing.status = item.status
+                existing.marked_by_id = staff.id
             results.append(existing)
         else:
             record = AttendanceRecord(
@@ -209,6 +238,8 @@ def match_class_photo(
     teacher reviews/edits the suggestions and confirms by calling
     POST /attendance/mark - keeping a human in the loop (moat-consistent).
     """
+    if classroom.enabled_for(staff):
+        classroom.require_section(db, staff, payload.section_id)  # CA-05.1
     section = db.get(Section, payload.section_id)
     if section is None:
         raise HTTPException(
@@ -389,7 +420,6 @@ def my_attendance_summary(
 @router.get(
     "/section/{section_id}",
     response_model=list[AttendanceRecordOut],
-    dependencies=[Depends(staff_only)],
 )
 def section_attendance(
     section_id: int,
@@ -398,12 +428,15 @@ def section_attendance(
     db: Session = Depends(get_db),
     tenant_id: int = Depends(get_current_tenant_id),
     page: Pagination = Depends(pagination_params),
+    staff: User = Depends(staff_only),
 ) -> list[AttendanceRecordOut]:
     """List a section's attendance, optionally filtered by date (?date=YYYY-MM-DD).
 
     Each record is annotated with `condoned` so staff can see at a glance which
     absences are excused by an approved leave/OD.
     """
+    if classroom.enabled_for(staff):
+        classroom.require_section(db, staff, section_id)  # CA-05.1
     section = db.get(Section, section_id)
     if section is None:
         raise HTTPException(

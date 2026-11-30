@@ -95,6 +95,10 @@ x-backend-env: &backend_env
   # CA-03 account & password management (off until approved).
   PASSWORD_MANAGEMENT_ENABLED: ${PASSWORD_MANAGEMENT_ENABLED:-false}
   INSTITUTE_ADMIN_ENABLED: ${INSTITUTE_ADMIN_ENABLED:-false}
+  # CA-05 teaching & classroom management (off; empty list = no institute).
+  TEACHING_CLASSROOM_ENABLED: ${TEACHING_CLASSROOM_ENABLED:-false}
+  TEACHING_CLASSROOM_TENANT_IDS: ${TEACHING_CLASSROOM_TENANT_IDS:-}
+  CLASSROOM_ATTACHMENT_MAX_BYTES: ${CLASSROOM_ATTACHMENT_MAX_BYTES:-10485760}
   # Git commit of the release (shown by /version; gate G10).
   BUILD_COMMIT: ${BUILD_COMMIT:-}
 

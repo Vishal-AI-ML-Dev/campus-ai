@@ -196,4 +196,7 @@ class NotificationType(str, enum.Enum):
     campaign_assigned = "campaign_assigned"
     doubt_answer = "doubt_answer"
     submission_graded = "submission_graded"
+    # CA-05 (plain strings, no migration).
+    leave_decision = "leave_decision"
+    results_published = "results_published"
     generic = "generic"

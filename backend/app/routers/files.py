@@ -35,6 +35,7 @@ from app.models import (
     UserRole,
 )
 from app.core.security import get_current_user
+from app.services import classroom
 
 router = APIRouter(prefix="/files", tags=["files"])
 
@@ -184,6 +185,12 @@ def _authorized_by_record(db: Session, user: User, path: str, uploader: int) -> 
         if rec.student_id == uploader and (
             rec.student_id == uid or role in (UserRole.teacher, UserRole.admin)
         ):
+            if rec.student_id != uid and role == UserRole.teacher and classroom.enabled_for(user):
+                # CA-05.1: a teacher opens work only from an assigned class.
+                try:
+                    classroom.require_assignment(db, user, rec.assignment_id)
+                except HTTPException:
+                    continue
             return True
 
     for rec in db.scalars(select(Material).where(

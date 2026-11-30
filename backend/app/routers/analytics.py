@@ -186,7 +186,7 @@ def _cgpa_map(db: Session, student_ids: list[int]) -> dict[int, float]:
     rows = db.execute(
         select(Result, Subject)
         .join(Subject, Result.subject_id == Subject.id)
-        .where(Result.student_id.in_(student_ids))
+        .where(Result.student_id.in_(student_ids), Result.status == "published")  # CA-05.12: drafts excluded
     ).all()
     points: dict[int, float] = defaultdict(float)
     credits: dict[int, int] = defaultdict(int)

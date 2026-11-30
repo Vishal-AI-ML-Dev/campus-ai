@@ -306,6 +306,21 @@ class Settings(BaseSettings):
     # admin routes behave exactly as before.
     INSTITUTE_ADMIN_ENABLED: bool = False
 
+    # CA-05 Teaching & Classroom Management (teacher-to-assigned-section
+    # authorization, attendance correction/audit, assignment lifecycle,
+    # deadlines, attachments, grading/correction, graded-submission
+    # protection, result publication, section announcements, leave/OD
+    # authority, classroom reports under /classroom). Active for an institute
+    # only when the switch is on AND the institute is listed in
+    # TEACHING_CLASSROOM_TENANT_IDS (empty or invalid = no institute).
+    # Off = every /classroom route is a 404 and every existing route behaves
+    # exactly as before. Enable only after the institute's faculty mappings
+    # exist (CA-04) - otherwise its teachers are authorized for nothing.
+    TEACHING_CLASSROOM_ENABLED: bool = False
+    TEACHING_CLASSROOM_TENANT_IDS: str = ""
+    # Server-side cap for one assignment attachment (bytes; default 10 MB).
+    CLASSROOM_ATTACHMENT_MAX_BYTES: int = 10 * 1024 * 1024
+
     @property
     def docs_enabled(self) -> bool:
         """Swagger UI, ReDoc and /openapi.json (Phase 7).

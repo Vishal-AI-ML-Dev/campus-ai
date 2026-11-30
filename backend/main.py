@@ -108,6 +108,7 @@ from app.routers.face import router as face_router
 from app.routers.files import router as files_router
 from app.routers.institute import router as institute_router
 from app.routers.institute_admin import router as institute_admin_router
+from app.routers.classroom import router as classroom_router
 from app.routers.internship import router as internship_router
 from app.routers.leads import router as leads_router
 from app.routers.leaveod import router as leaveod_router
@@ -358,6 +359,9 @@ FEATURE_ROUTERS = [
     client_errors_router,
     # CA-04: institute administration & academic structure (INSTITUTE_ADMIN_ENABLED; 404 when off).
     institute_admin_router,
+    # CA-05: teaching & classroom management (TEACHING_CLASSROOM_ENABLED +
+    # TEACHING_CLASSROOM_TENANT_IDS; 404 when off).
+    classroom_router,
 ]
 
 for _feature_router in FEATURE_ROUTERS:

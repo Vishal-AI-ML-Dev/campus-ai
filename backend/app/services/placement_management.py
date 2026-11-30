@@ -238,7 +238,7 @@ def bulk_metrics(db: Session, tenant_id: int, student_ids: list[int] | None) -> 
         scope(
             select(Result.student_id, Result.grade_point, Subject.credits)
             .join(Subject, Result.subject_id == Subject.id)
-            .where(Result.tenant_id == tenant_id)
+            .where(Result.tenant_id == tenant_id, Result.status == "published")  # CA-05.12: drafts excluded
             .order_by(Result.id),
             Result.student_id,
         )

@@ -109,6 +109,15 @@ from app.models.institute_admin import (
     StudentProgressionRun,
 )
 
+# CA-05 teaching & classroom management (history / audit tables).
+from app.models.classroom import (
+    AttendanceCorrection,
+    GradeEvent,
+    ResultEvent,
+    SubmissionAttachment,
+    SubmissionRevision,
+)
+
 __all__ = [
     "Base",
     "UserRole",
@@ -189,4 +198,9 @@ __all__ = [
     "FacultySectionAssignment",
     "StudentEnrollment",
     "StudentProgressionRun",
+    "AttendanceCorrection",
+    "GradeEvent",
+    "ResultEvent",
+    "SubmissionAttachment",
+    "SubmissionRevision",
 ]

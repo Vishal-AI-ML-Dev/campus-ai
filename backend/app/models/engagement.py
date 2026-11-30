@@ -8,9 +8,11 @@ from sqlalchemy import (
     Enum,
     Float,
     ForeignKey,
+    Integer,
     String,
     Text,
     UniqueConstraint,
+    false,
     func,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -48,6 +50,21 @@ class Announcement(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
+    # CA-05.13 (migration d5e8f2a4c6b7; every existing row = institute-wide,
+    # published): a teacher's announcement for ONE section, with a
+    # draft -> published -> archived lifecycle. Only published rows are ever
+    # listed to readers; section rows only to that section's students.
+    section_id: Mapped[int | None] = mapped_column(
+        ForeignKey("sections.id", ondelete="NO ACTION", name="fk_announcements_section"),
+        nullable=True,
+        index=True,
+    )
+    status: Mapped[str] = mapped_column(
+        String(20), nullable=False, default="published", server_default="published", index=True
+    )
+    updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     def __repr__(self) -> str:
         return (
@@ -130,6 +147,22 @@ class Assignment(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
+    # CA-05.5/.6 (migration d5e8f2a4c6b7; every existing row = published,
+    # late submissions allowed - exactly today's behaviour).
+    # status: draft | published | closed | archived.
+    status: Mapped[str] = mapped_column(
+        String(20), nullable=False, default="published", server_default="published", index=True
+    )
+    # late_policy: allow (accept after due_date, flagged late; optional hard
+    # cut-off late_until) | reject (no submission after due_date).
+    late_policy: Mapped[str] = mapped_column(
+        String(20), nullable=False, default="allow", server_default="allow"
+    )
+    late_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     def __repr__(self) -> str:
         return (
@@ -183,6 +216,16 @@ class Submission(Base):
     )
     graded_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
+    )
+    # CA-05.6/.11 (migration d5e8f2a4c6b7). revision_no counts versions (1 for
+    # every existing row); earlier versions live in submission_revisions.
+    # is_late is decided by the server at submission time (NULL = before
+    # CA-05). resubmission_allowed: a teacher unlocked ONE resubmission of a
+    # graded submission (reset when the student uses it).
+    revision_no: Mapped[int] = mapped_column(Integer, nullable=False, default=1, server_default="1")
+    is_late: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    resubmission_allowed: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=false()
     )
 
     def __repr__(self) -> str:

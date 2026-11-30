@@ -141,7 +141,7 @@ def _build_verified_profile(db: Session, student_id: int) -> dict:
     gp_rows = db.execute(
         select(Result.grade_point, Subject.credits).join(
             Subject, Result.subject_id == Subject.id
-        ).where(Result.student_id == student_id)
+        ).where(Result.student_id == student_id, Result.status == "published")  # CA-05.12: drafts excluded
     ).all()
     total_credits = sum(credits for _, credits in gp_rows)
     cgpa = (

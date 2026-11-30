@@ -20,6 +20,7 @@ from app.models import Material, Section, Subject, User, UserRole
 from pagination import Pagination, paginate, pagination_params
 from app.schemas import MaterialCreate, MaterialOut
 from app.core.security import get_current_tenant_id, get_current_user, require_roles
+from app.services import classroom
 
 router = APIRouter(prefix="/materials", tags=["materials"])
 
@@ -39,6 +40,11 @@ def create_material(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Provide notes content or a resource link",
         )
+    if classroom.enabled_for(staff):
+        # CA-05.1: only for an assigned section (+ a subject taught there).
+        sec = classroom.require_section(db, staff, payload.section_id)
+        if payload.subject_id is not None:
+            classroom.require_subject_in_section(db, staff, sec, payload.subject_id)
     if db.get(Section, payload.section_id) is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Section not found"
@@ -70,7 +76,6 @@ def create_material(
 @router.get(
     "",
     response_model=list[MaterialOut],
-    dependencies=[Depends(staff_only)],
 )
 def list_materials(
     response: Response,
@@ -79,12 +84,17 @@ def list_materials(
     db: Session = Depends(get_db),
     tenant_id: int = Depends(get_current_tenant_id),
     page: Pagination = Depends(pagination_params),
+    staff: User = Depends(staff_only),
 ) -> list[Material]:
     """List materials (staff), optionally filtered by section and/or subject.
 
     Tenant-scoped: staff only see their own institute's materials.
     """
     stmt = select(Material).where(Material.tenant_id == tenant_id)
+    if classroom.enabled_for(staff):
+        allowed = classroom.section_ids_filter(classroom.scope_for(db, staff))
+        if allowed is not None:  # CA-05.1: teacher -> assigned sections only
+            stmt = stmt.where(Material.section_id.in_(allowed or {0}))
     if section_id is not None:
         stmt = stmt.where(Material.section_id == section_id)
     if subject_id is not None:

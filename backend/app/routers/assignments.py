@@ -36,6 +36,7 @@ from app.schemas import (
     SubmissionOut,
 )
 from app.core.security import get_current_tenant_id, get_current_user, require_roles
+from app.services import classroom
 
 router = APIRouter(prefix="/assignments", tags=["assignments"])
 
@@ -52,6 +53,16 @@ def create_assignment(
     staff: User = Depends(staff_only),
 ) -> Assignment:
     """Create an assignment for a section (optionally tied to a subject)."""
+    if classroom.enabled_for(staff):
+        # CA-05.1/.5: assigned section (+ subject taught there), valid deadline.
+        sec = classroom.require_section(db, staff, payload.section_id)
+        if payload.subject_id is not None:
+            classroom.require_subject_in_section(db, staff, sec, payload.subject_id)
+        if classroom.aware(payload.due_date) <= classroom.now_utc():
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="The due date must be in the future",
+            )
     section = db.get(Section, payload.section_id)
     if section is None:
         raise HTTPException(
@@ -83,7 +94,6 @@ def create_assignment(
 @router.get(
     "",
     response_model=list[AssignmentOut],
-    dependencies=[Depends(staff_only)],
 )
 def list_assignments(
     response: Response,
@@ -91,12 +101,18 @@ def list_assignments(
     db: Session = Depends(get_db),
     tenant_id: int = Depends(get_current_tenant_id),
     page: Pagination = Depends(pagination_params),
+    staff: User = Depends(staff_only),
 ) -> list[Assignment]:
     """List assignments (staff), optionally filtered to one section.
 
     Tenant-scoped: staff only see their own institute's assignments.
     """
     stmt = select(Assignment).where(Assignment.tenant_id == tenant_id)
+    if classroom.enabled_for(staff):
+        # CA-05.1: a teacher lists only their assigned sections.
+        stmt = stmt.where(
+            classroom.assignment_visible(classroom.scope_for(db, staff))
+        )
     if section_id is not None:
         stmt = stmt.where(Assignment.section_id == section_id)
     return list(
@@ -120,6 +136,9 @@ def my_assignments(
         .where(
             Assignment.section_id == current_user.section_id,
             Assignment.tenant_id == current_user.tenant_id,
+            # CA-05.5: a draft is never visible to students (no pre-CA-05
+            # row is a draft, so this changes nothing for existing data).
+            Assignment.status != "draft",
         )
         .order_by(Assignment.due_date.desc())
     )
@@ -155,7 +174,15 @@ def submit_assignment(
     current_user: User = Depends(get_current_user),
 ) -> Submission:
     """Submit (or re-submit) work. Students only, and only for an assignment in
-    their own section. Re-submitting resets the row to 'submitted'."""
+    their own section. Re-submitting resets the row to 'submitted'.
+
+    CA-05 (feature on): deadline / late policy decided by the server, a graded
+    submission is locked unless the teacher allowed a resubmission, and every
+    earlier version is kept with its grade (submission_revisions)."""
+    if classroom.enabled_for(current_user):
+        return classroom.submit(
+            db, current_user, assignment_id, payload.content, payload.link
+        )
     assignment = db.get(Assignment, assignment_id)
     # Tenant guard: a cross-institute assignment is treated as not found.
     if assignment is None or assignment.tenant_id != current_user.tenant_id:
@@ -230,7 +257,6 @@ def my_submission(
 @router.get(
     "/{assignment_id}/submissions",
     response_model=list[SubmissionOut],
-    dependencies=[Depends(staff_only)],
 )
 def list_submissions(
     assignment_id: int,
@@ -238,11 +264,14 @@ def list_submissions(
     db: Session = Depends(get_db),
     tenant_id: int = Depends(get_current_tenant_id),
     page: Pagination = Depends(pagination_params),
+    staff: User = Depends(staff_only),
 ) -> list[Submission]:
     """All submissions for an assignment (teacher grading view).
 
     Tenant-scoped: staff can only open assignments from their own institute.
     """
+    if classroom.enabled_for(staff):
+        classroom.require_assignment(db, staff, assignment_id)  # CA-05.1
     assignment = db.get(Assignment, assignment_id)
     if assignment is None or assignment.tenant_id != tenant_id:
         raise HTTPException(
@@ -265,7 +294,12 @@ def grade_submission(
     db: Session = Depends(get_db),
     staff: User = Depends(staff_only),
 ) -> Submission:
-    """Assign marks + feedback to a submission (teacher/admin)."""
+    """Assign marks + feedback to a submission (teacher/admin).
+
+    CA-05 (feature on): only an assigned teacher/admin; first grade only (a
+    graded version is changed through the audited correction route)."""
+    if classroom.enabled_for(staff):
+        return classroom.grade(db, staff, submission_id, payload.marks, payload.feedback)
     sub = db.get(Submission, submission_id)
     if sub is None:
         raise HTTPException(

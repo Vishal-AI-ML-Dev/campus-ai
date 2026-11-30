@@ -127,7 +127,19 @@ def upsert_result(
     """Create or update a student's result for a subject (idempotent).
 
     The grade point is computed from marks_obtained / max_marks.
+
+    CA-05.12 (feature on): only a teacher of that subject in the student's
+    section; the result is saved as a DRAFT (students do not see it until it
+    is published) and a published result is changed only through the audited
+    correction route (409 here).
     """
+    from app.services import classroom  # local: avoids an import cycle
+
+    if classroom.enabled_for(teacher):
+        return classroom.save_result_draft(
+            db, teacher, payload.student_id, payload.subject_id,
+            payload.marks_obtained, payload.max_marks,
+        )
     subject = db.get(Subject, payload.subject_id)
     if subject is None or subject.tenant_id != teacher.tenant_id:
         raise HTTPException(
@@ -194,6 +206,9 @@ def my_results(
     stmt = select(Result).where(
         Result.tenant_id == current_user.tenant_id,
         Result.student_id == current_user.id,
+        # CA-05.12: a draft result is never shown to the student (every
+        # pre-CA-05 row is 'published').
+        Result.status == "published",
     )
     return list(paginate(db, response, stmt, page))
 
@@ -213,6 +228,7 @@ def my_academic_summary(
         .where(
             Result.tenant_id == current_user.tenant_id,
             Result.student_id == current_user.id,
+            Result.status == "published",  # CA-05.12: drafts do not count
         )
     ).all()
 
@@ -264,4 +280,22 @@ def subject_results(
         Result.tenant_id == teacher.tenant_id,
         Result.subject_id == subject_id,
     )
+    from app.services import classroom  # local: avoids an import cycle
+
+    if classroom.enabled_for(teacher):
+        # CA-05.1: only students of sections where this teacher teaches it.
+        scope = classroom.scope_for(db, teacher)
+        sections = {
+            sec for sec in scope.section_ids
+            if scope.has_subject_in_section(subject_id, sec)
+        }
+        if not sections:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail="Subject not found"
+            )
+        stmt = stmt.where(
+            Result.student_id.in_(
+                select(User.id).where(User.section_id.in_(sections))
+            )
+        )
     return list(paginate(db, response, stmt, page))
