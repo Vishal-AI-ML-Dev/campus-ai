@@ -1,6 +1,6 @@
 # CampusAI — Known Issues (product gaps)
 
-**Last updated:** 2026-11-30 (CA-05 implemented on its branch, awaiting owner decision; CA-04 closed with documented limitations; CA-03 closed; notes below). Source: read-only product gap discovery audit of the release
+**Last updated:** 2026-11-30 (CA-05 closed by the owner with documented limitations; CA-04 closed with documented limitations; CA-03 closed; notes below). Source: read-only product gap discovery audit of the release
 baseline (`origin/main` `9a11af7`), checked against source code. Nothing listed here has been fixed on `main`; CA-03 branch notes are marked inline.
 
 **Release blockers, pilot limitations and risks** (AI caps, dependency advisories, CI, staging, email alerts, backups,
@@ -56,7 +56,15 @@ repeated here. Phase IDs below use the official CampusAI `CA-` scheme (`docs/ROA
 Other CA-04 notes (`docs/SESSION_HANDOFF_CA-04.md` §9): legacy list endpoints still return archived
 departments/sections/subjects; exports are not rate-limited.
 
-## CA-05 open items (branch `feature/ca-05-teaching-classroom`; detail in `docs/SESSION_HANDOFF_CA-05.md` §11)
+## CA-05 accepted limitations (owner, 2026-11-30; CA-05 CLOSED — `docs/SESSION_HANDOFF_CA-05.md` §15)
+| # | Limitation | Next |
+|---|---|---|
+| A1 | Faculty-to-section enforcement (incl. the teacher student list) is active **only with `TEACHING_CLASSROOM_ENABLED` on for the institute**; verify the institute's faculty mappings before enabling | per-institute rollout |
+| A2 | Storage upload/download verified against the official **local disposable** Supabase Storage server, **not a hosted Supabase project**; hosted bucket size limits unverified | before enabling attachments in production |
+| A3 | Full backend / PostgreSQL API / RLS suites **not rerun** after the final targeted corrections (earlier full-suite and later targeted results recorded separately) | next full regression |
+| A4 | Remaining CA-05 items below and in the handoff §11 stay open | see below |
+
+### CA-05 item history (detail in `docs/SESSION_HANDOFF_CA-05.md` §11, §14)
 | # | Item | Next |
 |---|---|---|
 | C1 | ~~Attachments not verified against real storage~~ — **resolved**: verified on a local Supabase Storage server (not a hosted project) | — |

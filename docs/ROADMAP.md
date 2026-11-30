@@ -23,8 +23,8 @@ a `CA-` identifier. The earlier "Phase 0 / 10–20" numbers below are recorded o
 | CA-02 | Pilot Readiness & Release Acceptance | Phase 11 | **DEFERRED BY OWNER** (scope preserved; not cancelled, not completed) |
 | CA-03 | Account & Password Management | Phase 12 | **CLOSED (Owner Accepted with Documented Limitations)** — CA-03.1–.6 accepted; CA-03.7–.9 deferred |
 | CA-04 | Institute Administration & Academic Structure | Phase 13 | **CLOSED (Owner Accepted with Documented Limitations)** — CA-04.11 enforcement transferred to CA-05 |
-| CA-05 | Teaching & Classroom Management | Phase 14 | **READY FOR OWNER APPROVAL** (not closed; acceptance corrections done) |
-| CA-06 | Student Experience & Lifecycle | Phase 15 | Future planned |
+| CA-05 | Teaching & Classroom Management | Phase 14 | **CLOSED (Owner Accepted with Documented Limitations)** — storage verified on a local Supabase Storage server only; enforcement only with the flag on |
+| CA-06 | Student Experience & Lifecycle | Phase 15 | **PLANNED — NOT STARTED** (next planned phase) |
 | CA-07 | Placement & Recruitment Management | Phase 16 | Future planned |
 | CA-08 | AI Career Intelligence & RAG Engineering | Phase 17 | Future planned |
 | CA-09 | AI Mock Interview & Assessment Platform | Phase 18 | Future planned |
@@ -106,15 +106,17 @@ docs commit); not pushed/merged/deployed. Accepted limitations: `docs/KNOWN_ISSU
 `docs/SESSION_HANDOFF_CA-04.md` §11.
 
 ## CA-05 — Teaching & Classroom Management
-**STATUS: READY FOR OWNER APPROVAL** (2026-11-30; not closed). Acceptance corrections (`a1fb016`): teacher student list
+**STATUS: CLOSED (Owner Accepted with Documented Limitations), 2026-11-30.** Record: `docs/SESSION_HANDOFF_CA-05.md` §15. Acceptance corrections (`a1fb016`): teacher student list
 always scoped, legacy resubmission grade protection, CA-05.7 verified on a local Supabase Storage server; see handoff §14.
 Authorized by the owner 2026-11-30; worktree `D:\Campus_Ai-ca-05`, branch `feature/ca-05-teaching-classroom` from CA-04
 HEAD `220f987`; local commits `c12fad4` backend, `9824790` tests, `41f8953` frontend + docs commit. Flags
 `TEACHING_CLASSROOM_ENABLED` + `TEACHING_CLASSROOM_TENANT_IDS` / `NEXT_PUBLIC_TEACHING_CLASSROOM_ENABLED` default off;
 migration `d5e8f2a4c6b7` (5 RLS tables + defaulted columns). CA-05.1–.6 and .8–.15 VERIFIED (CA-04.11 enforcement
-done); CA-05.7 attachments VERIFIED (local Supabase Storage, §14). Final regression: backend 945/0/34
+done); CA-05.7 attachments VERIFIED against a local disposable Supabase Storage server (not hosted). Pre-correction final regression: backend 945/0/34
 skipped, PG API 256 + 2 skipped (both then passed on a disposable Redis), RLS 54, migration up/down/up passed, frontend
-264/264, tsc clean, ESLint 0 errors, browser smoke 4/4 + CA-05 4/4 + CA-04 2/2. Not pushed/merged/deployed. Record:
+264/264, tsc clean, ESLint 0 errors, browser smoke 4/4 + CA-05 4/4 + CA-04 2/2. After the corrections (targeted only):
+29/29 + 50 backend, PG 53 / 2 Redis skips, local storage 2/2; full suites not rerun. Commits `c12fad4`, `9824790`,
+`41f8953`, `5116370`, `a1fb016`, `5f09eb7` + closure docs commit. Not pushed/merged/deployed. Record:
 `docs/SESSION_HANDOFF_CA-05.md`.
 - Assigned subject/section permissions (enforce the CA-04 faculty mappings: `services.institute_admin.assigned_section_ids` / `assigned_subject_ids`)
 - Attendance correction and audit
@@ -126,12 +128,20 @@ skipped, PG API 256 + 2 skipped (both then passed on a disposable Redis), RLS 54
 - Teacher announcements
 
 ## CA-06 — Student Experience & Lifecycle
-- Profile editing
-- Attendance and academic progress
+**STATUS: PLANNED — NOT STARTED.** Begins only with explicit owner authorization. Base: the latest committed CA-05
+closure HEAD on `feature/ca-05-teaching-classroom` (not `origin/main`); proposed branch
+`feature/ca-06-student-experience`, proposed worktree `D:\Campus_Ai-ca-06` (not created yet).
+- Student profile and academic dashboard
+- Academic progress and attendance history
+- Assignment dashboard and submissions
+- Marks and feedback visibility (approved CA-05 behaviour: assignment grades visible immediately; subject results via publication)
 - Assignment reminders
-- Notifications
-- Verified student portfolio
-- Placement tracking
+- Study materials and doubt management (doubts are not yet section-scoped — CA-05 limitation)
+- Notifications and announcements
+- Leave/OD tracking
+- Student skills, projects, ECA and internships
+- Verified portfolio
+- Placement and offer tracking
 - Resume PDF export
 - Student data export
 

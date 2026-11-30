@@ -1,9 +1,9 @@
 # Session Handoff — CA-05 — Teaching & Classroom Management
 
 **Official name:** CA-05 — Teaching & Classroom Management (previous ID: Phase 14).
-**Status:** **READY FOR OWNER APPROVAL** (after the owner's final acceptance corrections, §14). CA-05.1–.15 VERIFIED;
-CA-05.7 now verified against a real (local, disposable) Supabase Storage server. Flags default **off**. Committed
-locally only: no push, no PR, no merge, no deployment. **Not closed** — awaiting owner approval.
+**Status:** **CA-05 — CLOSED — OWNER ACCEPTED WITH DOCUMENTED LIMITATIONS**, 2026-11-30 (§15). CA-05.1–.15 accepted;
+CA-05.7 storage verified against the official **local disposable** Supabase Storage server only (not a hosted project).
+Flags default **off**. Committed locally only: no push, no PR, no merge, no deployment.
 **Session:** 2026-11-30.
 
 > Do not silently continue into CA-06 (or CA-01/CA-02) from a CA-05 session.
@@ -205,6 +205,8 @@ credentials deleted.
 - Release steps (push, PR, merge, migration on real databases, per-environment flags) — not authorized.
 
 ## 13. Owner decision required
+> **Resolved 2026-11-30:** the owner approved closure — see §15.
+
 1. Approve and close CA-05 (status READY FOR OWNER APPROVAL; full suites of §10.2 predate the §14 corrections, which
    were verified with targeted tests as instructed).
 2. **Next phase: CA-06 — Student Experience & Lifecycle** (not started; needs separate approval).
@@ -250,3 +252,74 @@ Storage then held exactly the 3 expected objects. All containers, the network an
 | Same file without the env vars | 2 skipped (opt-in) |
 No frontend file changed in §14 (tsc/lint/unit/browser evidence of §10.2 unchanged). Full backend / PG API / RLS
 suites were **not** rerun, as instructed.
+
+## 15. Official closure (owner decision, 2026-11-30)
+**CA-05 — CLOSED — OWNER ACCEPTED WITH DOCUMENTED LIMITATIONS.** All 15 steps accepted with the documented limitations
+and verification boundaries below.
+
+### 15.1 Final step status
+| Step | Status |
+|---|---|
+| CA-05.1 Teacher-to-Assigned-Section Authorization | VERIFIED — active only while the feature flag is on for the institute |
+| CA-05.2 Teacher Workspace | VERIFIED |
+| CA-05.3 Attendance Management | VERIFIED |
+| CA-05.4 Attendance Correction & Audit | VERIFIED |
+| CA-05.5 Assignment Lifecycle Management | VERIFIED |
+| CA-05.6 Assignment Deadlines & Late Submission | VERIFIED |
+| CA-05.7 Submission Attachment Management | VERIFIED against the disposable **local** Supabase Storage server (`supabase/storage-api` v1.11.13); hosted Supabase not tested |
+| CA-05.8 Student Submission Management | VERIFIED |
+| CA-05.9 Assignment Grading & Feedback | VERIFIED |
+| CA-05.10 Grade Correction & Audit | VERIFIED |
+| CA-05.11 Graded Submission Protection | VERIFIED (feature on and off) |
+| CA-05.12 Result Publishing & Correction | VERIFIED |
+| CA-05.13 Teacher Section Announcements | VERIFIED |
+| CA-05.14 Leave/OD Decision Workflow | VERIFIED |
+| CA-05.15 Classroom Reports & End-to-End Acceptance | VERIFIED |
+
+### 15.2 Implementation summary
+Backend `/classroom` (38 routes) + flag-on guards on attendance, assignments, results, leave/OD, people, materials,
+timetable writes and submission downloads; legacy grade protection also with the flag off; additive migration
+`d5e8f2a4c6b7` (5 FORCE-RLS tables + defaulted columns); frontend Classroom workspace (6 tabs), student submission box,
+inline leave rejection reason. Flags `TEACHING_CLASSROOM_ENABLED` + `TEACHING_CLASSROOM_TENANT_IDS` /
+`NEXT_PUBLIC_TEACHING_CLASSROOM_ENABLED`, default off.
+
+### 15.3 Testing chronology (separate runs — not combined)
+**Before the final targeted corrections** (code at `41f8953`; §10.2): full backend 945 passed / 0 failed / 34 skipped;
+PostgreSQL API 256 passed / 2 skipped (the 2 Redis tests then passed separately on a disposable Redis); PostgreSQL RLS 54
+passed; PG migration up/down/up passed; frontend unit 264/264; TypeScript clean; ESLint 0 errors (2 pre-existing
+warnings); browser smoke 4/4 (44 pages); CA-05 workflows 4/4; CA-04 regression workflow 2/2.
+**After the final corrections** (code at `a1fb016`; §14.5): CA-05 targeted backend tests 29/29; affected existing backend
+tests 50 passed; PostgreSQL API (CA-05, core flows, cross-tenant ids) 53 passed / 2 Redis skips; disposable local
+Supabase Storage tests 2/2. **The full backend, full PostgreSQL API and RLS suites were NOT rerun after the final
+corrections**; no frontend file changed after the earlier frontend/browser runs.
+
+### 15.4 Approved product behaviour
+1. Assignment grades and feedback are visible to students immediately after grading.
+2. Final subject results keep the separate draft-then-publish workflow.
+3. Late-submission status is determined at submission time.
+4. Later deadline changes do not silently rewrite historical submission status.
+
+### 15.5 Accepted limitations
+1. Faculty-to-section enforcement (incl. the teacher student list) is active **only when the teaching-classroom flag
+   is on** for the institute; the institute's faculty mappings must be verified before enabling it.
+2. Real storage upload/download was verified against the official disposable **local** Supabase Storage server, not a
+   hosted Supabase project; hosted bucket size limits remain unverified (M6 for the legacy signed-URL routes).
+3. The complete backend suite (and the full PostgreSQL API / RLS suites) were **not rerun** after the final targeted
+   corrections (§15.3).
+4. Remaining items from §11 stay open: doubts not scoped to sections; with the flag off a graded submission cannot be
+   unlocked by any UI; result scope follows the student's current section; deadline edits never recompute `is_late`;
+   attendance report shows raw marks (condonation on the student summary); workspace/sheet caps (200 sections /
+   1 000 students); one file per submission version; legacy non-http links shown as text; inherited OQ-1, legacy
+   50-row pages, no promotion undo, missing `ix_departments_code`.
+
+### 15.6 Commits (local, `feature/ca-05-teaching-classroom`, no upstream)
+`c12fad4` backend · `9824790` tests · `41f8953` frontend · `5116370` documentation · `a1fb016` final corrections and
+tests · `5f09eb7` updated documentation · plus the closure commit `docs: close CA-05 with verification evidence`
+(documentation only). Not pushed, no PR, not merged, not deployed. Worktree `D:\Campus_Ai-ca-05` clean after the
+closure commit; other worktrees and owner files untouched.
+
+### 15.7 Next phase
+**CA-06 — Student Experience & Lifecycle: PLANNED — NOT STARTED.** Base: the latest committed CA-05 closure HEAD on
+`feature/ca-05-teaching-classroom` (not `origin/main`). Proposed branch `feature/ca-06-student-experience`, proposed
+worktree `D:\Campus_Ai-ca-06` — **not created**. Starts only with separate owner approval. Scope: `docs/ROADMAP.md` CA-06.
+
