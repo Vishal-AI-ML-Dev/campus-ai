@@ -1,6 +1,6 @@
 # CampusAI — Known Issues (product gaps)
 
-**Last updated:** 2026-11-30 (CA-04 closed by the owner with documented limitations; CA-03 closed; notes below). Source: read-only product gap discovery audit of the release
+**Last updated:** 2026-11-30 (CA-05 implemented on its branch, awaiting owner decision; CA-04 closed with documented limitations; CA-03 closed; notes below). Source: read-only product gap discovery audit of the release
 baseline (`origin/main` `9a11af7`), checked against source code. Nothing listed here has been fixed on `main`; CA-03 branch notes are marked inline.
 
 **Release blockers, pilot limitations and risks** (AI caps, dependency advisories, CI, staging, email alerts, backups,
@@ -14,9 +14,9 @@ repeated here. Phase IDs below use the official CampusAI `CA-` scheme (`docs/ROA
 | M1 | No self-service password change; no forced change after a temporary password — **addressed by CA-03 (closed; committed locally on `feature/ca-03-account-password`, flag off, not on `main`)** | `backend/app/routers/auth.py` (register, login, refresh, logout, me only) | CA-03 |
 | M2 | No admin "reset password" action (only the CLI `backend/scripts/reset_password.py`, which needs DB access and does not end sessions) — **addressed by CA-03 (closed; committed locally, flag off, not on `main`); the CLI still does not end sessions** | `backend/app/routers/admin.py` | CA-03 |
 | M3 | Admin cannot correct a user's name or login email — **addressed by CA-04 (closed; `PATCH /institute-admin/users/{id}/profile`; committed locally on `feature/ca-04-institute-administration`, flag off, not on `main`)** | `admin.py` has only role/status/section/approve updates | CA-04 |
-| M4 | Lists silently stop at 50 rows: Users page, attendance and gradebook rosters, other lists (API pages at 50 by default; these pages send no `limit` and ignore `X-Total-Count`) — **CA-04 (closed): the Institute Control Center Users tab paginates with `X-Total-Count`; the old Users and Departments pages and rosters still stop at 50 rows — accepted CA-04 limitation; rosters → CA-05** | `backend/pagination.py`; `frontend/src/app/dashboard/users/page.tsx`, `attendance/page.tsx`, `gradebook/page.tsx` | CA-04 / CA-05 |
-| M5 | Resubmitting an assignment after grading erases marks and feedback; deadlines not enforced or flagged | `backend/app/routers/assignments.py` `submit_assignment` | CA-05 |
-| M6 | No verified server-side size limit for signed uploads (extension allow-list only) — bucket setting **needs verification** | `backend/app/routers/files.py`; `README.md` §7 | CA-02 / CA-10 |
+| M4 | Lists silently stop at 50 rows: Users page, attendance and gradebook rosters, other lists (API pages at 50 by default; these pages send no `limit` and ignore `X-Total-Count`) — **CA-04 (closed): the Institute Control Center Users tab paginates with `X-Total-Count`; the old Users and Departments pages and rosters still stop at 50 rows — accepted CA-04 limitation; rosters → CA-05. **CA-05 (branch, flag on): the Classroom roster, attendance sheet, submissions, results and reports paginate with `X-Total-Count`; the legacy attendance/gradebook pages are unchanged** | `backend/pagination.py`; `frontend/src/app/dashboard/users/page.tsx`, `attendance/page.tsx`, `gradebook/page.tsx` | CA-04 / CA-05 |
+| M5 | Resubmitting an assignment after grading erases marks and feedback; deadlines not enforced or flagged — **addressed by CA-05 on `feature/ca-05-teaching-classroom` while `TEACHING_CLASSROOM_ENABLED` is on for the institute (graded work locked unless the teacher allows one resubmission; old version + grade kept; server-side deadlines and late flag). With the flag off the old behaviour remains** | `backend/app/routers/assignments.py` `submit_assignment` | CA-05 |
+| M6 | No verified server-side size limit for signed uploads (extension allow-list only) — bucket setting **needs verification**. CA-05 assignment attachments (flag on) are uploaded through the API with a server-side size cap and signature check, but that path is **not yet verified against real Supabase Storage**; the legacy signed-URL routes are unchanged | `backend/app/routers/files.py`; `README.md` §7 | CA-02 / CA-10 |
 | M7 | No privacy policy, terms or consent at registration | no such routes under `frontend/src/app/` | not yet assigned |
 | M8 | No notice/consent for student data sent to third-party LLMs (mentor, résumé, ATS, proof score); only a video privacy notice exists | `VideoPrivacyNotice.tsx` only; provider terms OQ-3 open | CA-08 |
 
@@ -41,11 +41,13 @@ repeated here. Phase IDs below use the official CampusAI `CA-` scheme (`docs/ROA
 - Notifications cover 7 event types; leave, verification, new-assignment, offer and approval events notify no one. → CA-10
 - No email provider and no scheduler exist anywhere (blocks forgot-password, reminders, auto-expiry). → CA-03.8 / CA-02
 - Marks, attendance edits, grading and leave/verification decisions are not audited; upserts overwrite silently. → CA-05
+  (**CA-05 branch, flag on:** attendance corrections, grading/corrections, result publication/corrections and leave
+  decisions are audited with old/new values; skill/verification decisions are not in CA-05 scope)
 
 ## CA-04 accepted limitations (owner, 2026-11-30; not fixed)
 | # | Limitation | Next |
 |---|---|---|
-| L1 | Teacher attendance and grading access is **not restricted to assigned sections** (CA-04.11 mappings stored, not enforced) | **CA-05** (must implement and verify) |
+| L1 | Teacher attendance and grading access is **not restricted to assigned sections** (CA-04.11 mappings stored, not enforced) | **CA-05: implemented and verified on `feature/ca-05-teaching-classroom`, active only with `TEACHING_CLASSROOM_ENABLED` + the institute listed** |
 | L2 | **OQ-1:** inactive-institute users can still log in — security / pilot-readiness concern | owner decision (deferred) |
 | L3 | Old Users and Departments pages still have the **50-row** pagination limit | CA-05 / CA-10 |
 | L4 | An incorrect student promotion **cannot be undone through the UI** (history rows are kept) | future |
@@ -53,6 +55,16 @@ repeated here. Phase IDs below use the official CampusAI `CA-` scheme (`docs/ROA
 
 Other CA-04 notes (`docs/SESSION_HANDOFF_CA-04.md` §9): legacy list endpoints still return archived
 departments/sections/subjects; exports are not rate-limited.
+
+## CA-05 open items (branch `feature/ca-05-teaching-classroom`; detail in `docs/SESSION_HANDOFF_CA-05.md` §11)
+| # | Item | Next |
+|---|---|---|
+| C1 | Submission attachments not verified against real Supabase Storage (fake store in tests) | owner: accept or provide a throwaway bucket |
+| C2 | With the flag off, M5 (resubmission erases the grade) remains | enable CA-05 per institute |
+| C3 | Teachers' unfiltered `/people/students` (no `section_id`) still lists the whole institute; doubts not scoped | CA-06 / CA-10 |
+| C4 | Deadline changes do not recompute `is_late` of existing submissions (by design) | — |
+| C5 | Result scope follows the student's current section (moved students: admin corrects) | future |
+| C6 | Assignment grades are visible as soon as graded (only subject results have a publication step) — owner to confirm | owner |
 
 ## Redundancies (for CA-10 cleanup)
 Legacy placement pages alongside Placement Hub v2 (two eligibility engines, three analytics surfaces); orphan

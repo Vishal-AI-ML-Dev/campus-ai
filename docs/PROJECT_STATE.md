@@ -1,6 +1,6 @@
 # CampusAI — Project State (product level)
 
-**Last updated:** 2026-11-30 (CA-04 closed by the owner — `docs/SESSION_HANDOFF_CA-04.md` §11; CA-03 closed 2026-11-29).
+**Last updated:** 2026-11-30 (CA-05 implemented and regression-verified, awaiting owner decision — `docs/SESSION_HANDOFF_CA-05.md`; CA-04 closed 2026-11-30; CA-03 closed 2026-11-29).
 
 This file records the **phase execution status** of the master roadmap (`docs/ROADMAP.md`). It does not repeat other
 documents:
@@ -24,13 +24,13 @@ scheme and is not renamed; **`CA-10` = Analytics, Communication & Platform Optim
 | CA-02 — Pilot Readiness & Release Acceptance | **Deferred by owner** |
 | CA-03 — Account & Password Management | **CLOSED (Owner Accepted with Documented Limitations)**, 2026-11-29. CA-03.1–CA-03.6 accepted; CA-03.7 lockout, CA-03.8 forgot-password email (pending an email provider), CA-03.9 session management / logout everywhere DEFERRED. Flags default off. Committed locally on `feature/ca-03-account-password` (`8155947` backend, `ffaf9c7` tests, `3b78b4b` frontend, `a5fb4fc` docs, plus a docs-only closure commit); not pushed, no PR, not merged, not deployed. Evidence (chronology): full backend suite 878 passed / 0 failed / 34 skipped, `tests_pg_api` 247 passed / 2 skipped, Postgres RLS 34 passed — all **before** the final login-vs-reset fix; **after** it: targeted backend regression 85 passed, SQLite concurrency 11 passed, Postgres lock 5 passed. Migration up/down/up on disposable PostgreSQL 16 passed; frontend unit 230 passed, tsc passed, lint 0 errors (2 existing warnings); browser workflows A–D 40/40 and E 12/12 before the final fixes. Not rerun after the final fix: full backend / Postgres API / RLS suites, browser workflows; Playwright smoke not run; 2 Redis tests skipped — accepted by the owner. `docs/SESSION_HANDOFF_CA-03.md` §18 |
 | CA-04 — Institute Administration & Academic Structure | **CLOSED (Owner Accepted with Documented Limitations)**, 2026-11-30. Worktree `D:\Campus_Ai-ca-04`, branch `feature/ca-04-institute-administration` from CA-03 HEAD `2c6b93c`, local commits `d8dadb1` backend, `e4c1b1e` tests, `5ff244f` frontend, `c8568c4` docs + a docs-only closure commit. CA-04.1–.10 and .12–.15 VERIFIED; CA-04.11 IMPLEMENTED — ENFORCEMENT DEFERRED TO CA-05. Accepted limitations: teacher access not yet restricted to assigned sections (→ CA-05), OQ-1 inactive-institute login (security / pilot-readiness concern), legacy Users/Departments pages 50-row limit, no UI undo for a wrong promotion, pre-existing missing `ix_departments_code`. Flags `INSTITUTE_ADMIN_ENABLED` / `NEXT_PUBLIC_INSTITUTE_ADMIN_ENABLED` default off. Migration `c4a7e1d2b3f5` (8 RLS tables + nullable columns). Final suites: backend 920 passed / 0 failed / 34 skipped; `tests_pg_api` 253 passed / 2 skipped; PG RLS + isolation 54 passed (+4 rerun); PG migration up/down/up passed; frontend unit 246/246, tsc clean, ESLint 0 errors (2 existing warnings); browser smoke 4/4 (44 pages) + CA-04 browser workflow 2/2; long suites run sequentially in chunks, every chunk exit 0. Not pushed, no PR, not merged, not deployed. `docs/SESSION_HANDOFF_CA-04.md` |
-| CA-05 — Teaching & Classroom Management | **PLANNED — NOT STARTED** (next planned phase; must enforce CA-04.11) |
+| CA-05 — Teaching & Classroom Management | **IN PROGRESS — implementation complete, final regression passed; awaiting owner decision**, 2026-11-30. Worktree `D:\Campus_Ai-ca-05`, branch `feature/ca-05-teaching-classroom` from CA-04 HEAD `220f987`, local commits `c12fad4` backend, `9824790` tests, `41f8953` frontend + a docs commit. CA-05.1–.6 and .8–.15 VERIFIED (CA-04.11 teacher-to-section authorization now enforced); CA-05.7 attachments IMPLEMENTED — verification against real Supabase Storage BLOCKED (no disposable bucket). Owner decisions: graded submissions locked unless the teacher allows one resubmission (history kept); results draft → published by assigned teacher or admin; leave/OD decided by teachers of the student's section; flags `TEACHING_CLASSROOM_ENABLED` + `TEACHING_CLASSROOM_TENANT_IDS` (empty = no institute) / `NEXT_PUBLIC_TEACHING_CLASSROOM_ENABLED`, default off; deploy files registered (approved). Migration `d5e8f2a4c6b7` (5 RLS tables + defaulted columns). Final suites: backend 979 collected → 945 passed / 0 failed / 34 skipped; `tests_pg_api` 258 → 256 passed / 2 skipped (both passed afterwards on a disposable Redis); PG RLS + isolation 54 passed; PG migration up/down/up with data passed; frontend unit 264/264, tsc clean, ESLint 0 errors (2 existing warnings); browser smoke 4/4 (44 pages) + CA-05 workflows 4/4 + CA-04 workflow 2/2. Not pushed, no PR, not merged, not deployed. `docs/SESSION_HANDOFF_CA-05.md` |
 | CA-06 … CA-11 | Future planned phases |
 
 ## Next-session starting point
-**CA-04 is CLOSED** (`docs/SESSION_HANDOFF_CA-04.md` §11). **CA-05 — Teaching & Classroom Management** is the next planned
-phase — **PLANNED, NOT STARTED**; it must implement and verify the CA-04.11 teacher-to-assigned-section authorization. Start it only with explicit
-owner authorization in a new session. Separately, the CA-03 release (push of
+**CA-05 awaits the owner's decision** (`docs/SESSION_HANDOFF_CA-05.md` §13): accept CA-05.7 live-storage verification
+as a limitation or provide a throwaway Supabase bucket, confirm assignment-grade visibility, then close CA-05.
+**CA-06 — Student Experience & Lifecycle** is the next planned phase — not started; separate owner approval required. Separately, the CA-03 release (push of
 `feature/ca-03-account-password`, PR, merge, per-environment flag decision, migration on real databases) awaits owner
 approval; nothing has been pushed.
 
@@ -50,6 +50,9 @@ approval; nothing has been pushed.
   `b8d4f6a2c1e3` (`users.must_change_password`, `password_changed_at`, `token_version`). CA-04 branch (local): 64
   revisions, head `c4a7e1d2b3f5`.
 - **CA-04 worktree:** `D:\Campus_Ai-ca-04` — `feature/ca-04-institute-administration` from `2c6b93c` (CA-03 HEAD).
+- **CA-05 worktree:** `D:\Campus_Ai-ca-05` — `feature/ca-05-teaching-classroom` from `220f987` (CA-04 HEAD). Alembic:
+  65 revisions, head `d5e8f2a4c6b7`. It has no backend venv of its own (Python ran from the CA-03 worktree's venv) and
+  its own `frontend/node_modules` (`npm ci`).
 - **Last recorded full backend run:** 835 passed / 0 failed / 34 skipped (2026-11-25, release handoff §4). PostgreSQL
   and RLS suite results are historical runs only.
 
