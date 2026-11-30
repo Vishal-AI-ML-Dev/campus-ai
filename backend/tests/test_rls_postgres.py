@@ -97,6 +97,8 @@ RLS_TABLES = [
     "grade_events",
     "submission_attachments",
     "result_events",
+    # CA-06 student experience (migration e6f9a3b5d7c8).
+    "student_profiles",
 ]
 
 
