@@ -1,7 +1,7 @@
 # Session Handoff — CA-06 — Student Experience & Lifecycle
 
 **Official name:** CA-06 — Student Experience & Lifecycle (previous ID: Phase 15).
-**Status:** **IMPLEMENTED AND VERIFIED LOCALLY — AWAITING OWNER ACCEPTANCE** (final regression §11.2, all suites exit 0). Authorized by the owner 2026-11-30. Flags default
+**Status:** **CLOSED — OWNER ACCEPTED WITH DOCUMENTED LIMITATIONS** (2026-11-30, §17). Implemented and verified locally (final regression §11.2). Authorized by the owner 2026-11-30. Flags default
 **off**. Committed locally only: no push, no PR, no merge, no deployment.
 **Session:** 2026-11-30.
 
@@ -244,13 +244,52 @@ Process notes: two browser-run failures were test/seed issues (§11.2 #9), not p
 Not pushed, no PR, not merged, not deployed. No migration applied to any non-disposable database.
 
 ## 16. Owner decisions needed
-1. **Accept or reject CA-06** (status today: IMPLEMENTED AND VERIFIED LOCALLY — AWAITING OWNER ACCEPTANCE), including
-   the deferred items in §14 and limitations S1–S8.
-2. Whether the 2 Redis queue tests must be re-run on a disposable Redis before acceptance (code path unchanged).
+1. ~~Accept or reject CA-06~~ — **decided 2026-11-30: accepted with documented limitations** (§17), including the
+   deferred items in §14 and limitations S1–S8.
+2. Whether the 2 Redis queue tests must be re-run on a disposable Redis — not re-run; closure accepted with them
+   recorded as skipped (§11.2; code path unchanged, passed in CA-05).
 3. Release path for the stacked branches CA-03 → CA-04 → CA-05 → CA-06 (push / PR / merge order, per-environment flags,
    migrations `b8d4f6a2c1e3` → `c4a7e1d2b3f5` → `d5e8f2a4c6b7` → `e6f9a3b5d7c8` on real databases) — nothing pushed.
 4. Optional: add a Noto font for Indic scripts in résumés (S4).
 
+## 17. Official closure (owner decision, 2026-11-30)
+**CA-06 — CLOSED — OWNER ACCEPTED WITH DOCUMENTED LIMITATIONS.** All 26 steps accepted with the step statuses in §4
+(deferred parts remain deferred, not implemented), the limitations below and the verification boundaries of §11.
+
+### 17.1 Accepted limitations (`docs/KNOWN_ISSUES.md` S1–S8)
+| # | Limitation | KNOWN_ISSUES |
+|---|---|---|
+| 1 | Assignment reminders are visible in the app only; scheduled / e-mail reminders are **deferred** | S1 |
+| 2 | Doubt management reuses the existing module unchanged | S5 |
+| 3 | Interview-scheduling and offer-expiry notifications are **deferred to CA-07** | S2 |
+| 4 | Attendance has no subject-wise breakdown (recorded per day per section) | S3 |
+| 5 | Placement tracking has no interview-scheduling data yet (CA-07); offer expiry shown, not enforced | S2 |
+| 6 | Résumé PDF does not render Indic scripts correctly (DejaVu Sans) | S4 |
+| 7 | PDF / export endpoints have no dedicated rate limiting beyond login | S6 |
+| 8 | Teacher doubt visibility is not restricted to assigned sections (inherited, CA-05 C3) | S5 |
+| 9 | Legacy assignment-creation route lacks an explicit institute check on the section when CA-05 is disabled (inherited) | S8 |
+| 10 | Stored study-material files not exercised against real storage in CA-06 | S7 |
+
+### 17.2 Verification record (unchanged by the closure; nothing re-run to close)
+Full suites ran on code commit `f931406`: backend 1034 → **998 passed / 0 failed / 36 skipped** (34 Postgres opt-in,
+run in the PG suites; 2 opt-in live storage); `tests_pg_api` 263 → **261 passed / 2 skipped** (Redis queue, no
+disposable Redis); PG RLS + tenant isolation **54 passed**; PG migration upgrade / downgrade / re-upgrade with data
+**passed**; frontend unit **285/285**; TypeScript clean; ESLint **0 errors, 2 existing warnings**. Browser (Playwright)
+smoke **4/4** (44 pages), CA-06 workflows **3/3**, CA-05 **4/4**, CA-04 **2/2** — the CA-06 and CA-04 specs passed on
+their second run after a test-only fix (`d3f5f9c`) and a seed-data correction (§11.2 #9). After `d3f5f9c` (e2e spec
+only) only tsc, ESLint and the affected browser specs were re-run; the backend, Postgres and unit suites were **not**
+re-run. Manual API probes **16/16** as expected (§12).
+
+### 17.3 Closure facts
+- Commits: `fec19c9`, `c41a669`, `f931406`, `d3f5f9c`, `81a1a03` + this documentation-only closure commit
+  (`docs(ca-06): close student experience phase`), whose hash is the **CA-06 closure HEAD** of
+  `feature/ca-06-student-experience`.
+- Flags unchanged and default off; CA-06 is not enabled for any institute. Not pushed, no PR, not merged, not deployed;
+  no migration applied to a non-disposable database.
+- Open owner decisions that remain: §16 items 3 (release path of the stacked CA-03 → CA-06 branches) and 4 (optional
+  Indic font).
+
 ## Next phase
-**CA-07 — Placement & Recruitment Management** (`docs/ROADMAP.md`) — **NOT STARTED**. Start only with explicit owner
-authorization in a new session, from the CA-06 HEAD once CA-06 is accepted.
+**CA-07 — Placement & Recruitment Management** (`docs/ROADMAP.md`) — **PLANNED / NOT STARTED**. Base: the verified
+CA-06 closure HEAD of `feature/ca-06-student-experience` (not `origin/main`). No CA-07 branch or worktree has been
+created. Start only with separate, explicit owner approval in a new session.

@@ -1,6 +1,6 @@
 # CampusAI — Known Issues (product gaps)
 
-**Last updated:** 2026-11-30 (CA-06 implemented on its branch — limitations S1–S8 below; CA-05 closed by the owner with documented limitations; CA-04 closed with documented limitations; CA-03 closed; notes below). Source: read-only product gap discovery audit of the release
+**Last updated:** 2026-11-30 (CA-06 closed by the owner with documented limitations S1–S8 below — still open; CA-05 closed by the owner with documented limitations; CA-04 closed with documented limitations; CA-03 closed; notes below). Source: read-only product gap discovery audit of the release
 baseline (`origin/main` `9a11af7`), checked against source code. Nothing listed here has been fixed on `main`; CA-03 branch notes are marked inline.
 
 **Release blockers, pilot limitations and risks** (AI caps, dependency advisories, CI, staging, email alerts, backups,
@@ -74,7 +74,7 @@ departments/sections/subjects; exports are not rate-limited.
 | C5 | Result scope follows the student's current section (moved students: admin corrects) | future |
 | C6 | ~~Assignment grade visibility~~ — **decided by the owner**: grades/feedback visible immediately; subject results keep the publish workflow; late status fixed at submission time | — |
 
-## CA-06 limitations (branch `feature/ca-06-student-experience`; `docs/SESSION_HANDOFF_CA-06.md` §13)
+## CA-06 limitations (accepted at closure 2026-11-30 — still open; branch `feature/ca-06-student-experience`; `docs/SESSION_HANDOFF_CA-06.md` §13, §17)
 | # | Limitation | Next |
 |---|---|---|
 | S1 | Reminders are computed in-app only; no scheduled / e-mail / push delivery (no scheduler, no e-mail provider) | CA-02 / CA-10 |
