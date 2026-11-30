@@ -99,6 +99,17 @@ RLS_TABLES = [
     "result_events",
     # CA-06 student experience (migration e6f9a3b5d7c8).
     "student_profiles",
+    # CA-07 placement & recruitment management (migration f8b2c4d6e1a3).
+    "placement_company_profiles",
+    "placement_recruiter_contacts",
+    "placement_drive_details",
+    "placement_application_snapshots",
+    "placement_rounds",
+    "placement_round_candidates",
+    "placement_activity_events",
+    "placement_records",
+    "placement_notification_log",
+    "placement_department_viewers",
 ]
 
 
