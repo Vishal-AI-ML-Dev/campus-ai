@@ -30,9 +30,12 @@ import { usePlacementHubNavItem } from "@/components/placement-hub/placementApi"
 import { Skeleton } from "@/components/ui/states"
 import { FACE_ENABLED } from "@/components/face/FaceUnavailableNotice"
 import { ACCOUNT_PASSWORD_PATH, passwordManagementEnabled } from "@/components/account/passwordPolicy"
+import { INSTITUTE_ADMIN_PATH, instituteAdminEnabled } from "@/components/institute-admin/instituteAdminCore"
 
 // CA-03 build flag (NEXT_PUBLIC_PASSWORD_MANAGEMENT_ENABLED, default off).
 const PASSWORD_MANAGEMENT_UI = passwordManagementEnabled()
+// CA-04 build flag (NEXT_PUBLIC_INSTITUTE_ADMIN_ENABLED, default off).
+const INSTITUTE_ADMIN_UI = instituteAdminEnabled()
 
 const FACE_NAV_HREFS = new Set(["/dashboard/face-enroll", "/dashboard/face-attendance"])
 
@@ -183,10 +186,15 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 	const passwordNavItem: NavItem | null = PASSWORD_MANAGEMENT_UI
 		? { label: "Change password", href: ACCOUNT_PASSWORD_PATH, icon: "\u{1F511}" }
 		: null
+	// CA-04: Institute Control Center for admins, only in builds with the flag on.
+	const instituteAdminNavItem: NavItem | null =
+		INSTITUTE_ADMIN_UI && user.role === "admin"
+			? { label: "Institute Control Center", href: INSTITUTE_ADMIN_PATH, icon: "\u{1F3DB}️" }
+			: null
 	const nav = (
 		passwordNavItem && user.must_change_password
 			? [passwordNavItem]
-			: [...baseNav, placementHubNavItem, mockInterviewNavItem, interviewOpsNavItem, companyProfilesNavItem, passwordNavItem]
+			: [...baseNav, instituteAdminNavItem, placementHubNavItem, mockInterviewNavItem, interviewOpsNavItem, companyProfilesNavItem, passwordNavItem]
 	).filter((item): item is NonNullable<typeof item> => item !== null)
 
 	const isActive = (href: string) => isNavItemActive(href, pathname)

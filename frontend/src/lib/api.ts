@@ -84,6 +84,9 @@ function formatDetail(data: unknown, status: number): string {
     .map((item) => {
       if (typeof item === "string") return item;
       if (!item || typeof item !== "object") return null;
+      // CA-04: structured conflicts ({message, ...}) carry a readable message.
+      const { message } = item as { message?: unknown };
+      if (typeof message === "string" && message) return message;
       const { loc, msg } = item as { loc?: unknown; msg?: unknown };
       if (typeof msg !== "string") return null;
       const text = msg.replace(/^Value error,\s*/i, "");
