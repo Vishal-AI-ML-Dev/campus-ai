@@ -182,7 +182,7 @@ def analytics(db: Session, tenant_id: int, f: Filters) -> dict:
         eligible = {
             sid for sid in registered
             if pm.evaluate(ctx, metrics.get(sid) or pm.empty_metrics(), s.profiles.get(sid), s.dept_of[sid],
-                           sid in all_placed)[0]
+                           sid in all_placed, sid)[0]
         }
         eligible_basis = "eligibility v2 for the selected drive"
     else:

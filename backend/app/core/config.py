@@ -334,6 +334,18 @@ class Settings(BaseSettings):
     STUDENT_EXPERIENCE_ENABLED: bool = False
     STUDENT_EXPERIENCE_TENANT_IDS: str = ""
 
+    # CA-07 Placement & Recruitment Management (/recruitment: company
+    # verification, recruiter records, company-linked drives, interview rounds
+    # and schedules, round results, TPO offers with enforced expiry, final
+    # placement records, placement notifications and reports). Active for an
+    # institute only when the switch is on AND the institute is listed in
+    # PLACEMENT_RECRUITMENT_TENANT_IDS (empty or invalid = no institute) AND
+    # Placement Hub v2 (PLACEMENT_MANAGEMENT_*) is on for it. Off = every
+    # /recruitment route is a 404 and every existing route behaves exactly as
+    # before.
+    PLACEMENT_RECRUITMENT_ENABLED: bool = False
+    PLACEMENT_RECRUITMENT_TENANT_IDS: str = ""
+
     @property
     def docs_enabled(self) -> bool:
         """Swagger UI, ReDoc and /openapi.json (Phase 7).

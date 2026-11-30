@@ -92,6 +92,15 @@ PLACEMENT_TYPES = {
     NotificationType.drive_published.value,
     NotificationType.campaign_assigned.value,
     NotificationType.offer_extended.value,
+    # CA-07 placement events (only emitted while CA-07 is on).
+    NotificationType.interview_scheduled.value,
+    NotificationType.interview_rescheduled.value,
+    NotificationType.interview_cancelled.value,
+    NotificationType.round_result.value,
+    NotificationType.offer_expiring.value,
+    NotificationType.offer_expired.value,
+    NotificationType.offer_response.value,
+    NotificationType.placement_confirmed.value,
 }
 NOTIFICATION_CATEGORIES = ("academic", "placement", "general")
 

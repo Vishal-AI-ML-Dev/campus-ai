@@ -110,6 +110,7 @@ from app.routers.institute import router as institute_router
 from app.routers.institute_admin import router as institute_admin_router
 from app.routers.classroom import router as classroom_router
 from app.routers.student_experience import router as student_experience_router
+from app.routers.placement_recruitment import router as placement_recruitment_router
 from app.routers.internship import router as internship_router
 from app.routers.leads import router as leads_router
 from app.routers.leaveod import router as leaveod_router
@@ -366,6 +367,9 @@ FEATURE_ROUTERS = [
     # CA-06: student experience & lifecycle (STUDENT_EXPERIENCE_ENABLED +
     # STUDENT_EXPERIENCE_TENANT_IDS; 404 when off).
     student_experience_router,
+    # CA-07: placement & recruitment management (PLACEMENT_RECRUITMENT_ENABLED +
+    # PLACEMENT_RECRUITMENT_TENANT_IDS + Placement Hub v2 on; 404 when off).
+    placement_recruitment_router,
 ]
 
 for _feature_router in FEATURE_ROUTERS:

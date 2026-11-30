@@ -79,12 +79,16 @@ class OfferStatus(str, enum.Enum):
       accepted  -> student accepted the offer
       declined  -> student declined the offer
       withdrawn -> recruiter pulled the offer back (only while still extended)
+      expired   -> CA-07 (decision D6): the response deadline (`expires_on`,
+                   inclusive, UTC date) passed while still extended. Only set
+                   by the CA-07 expiry sweep while CA-07 is on; final.
     """
 
     extended = "extended"
     accepted = "accepted"
     declined = "declined"
     withdrawn = "withdrawn"
+    expired = "expired"
 
 
 class ECACategory(str, enum.Enum):
@@ -203,4 +207,13 @@ class NotificationType(str, enum.Enum):
     # CA-06 (plain strings, no migration; emitted only while CA-06 is on).
     assignment_published = "assignment_published"
     offer_extended = "offer_extended"
+    # CA-07 (plain strings, no migration; emitted only while CA-07 is on).
+    interview_scheduled = "interview_scheduled"
+    interview_rescheduled = "interview_rescheduled"
+    interview_cancelled = "interview_cancelled"
+    round_result = "round_result"
+    offer_expiring = "offer_expiring"
+    offer_expired = "offer_expired"
+    offer_response = "offer_response"
+    placement_confirmed = "placement_confirmed"
     generic = "generic"

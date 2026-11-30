@@ -28,6 +28,7 @@ from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
 from app.routers.audit import record_audit
+from app.services import placement_recruitment as ca07
 from app.services import student_experience
 from app.core.db import get_db, set_current_tenant
 from pagination import Pagination, paginate, paginate_list, pagination_params
@@ -257,6 +258,8 @@ def accept_invite(
     )
     invite.status = InviteStatus.accepted
     invite.accepted_at = now
+    # CA-07: link the recruiter record of this company + e-mail, if one exists.
+    ca07.link_contact_on_accept(db, invite, user)
 
     company = db.get(Recruiter, invite.recruiter_id)
     if company is not None:
@@ -726,6 +729,8 @@ def extend_offer(
     application, drive = _recruiter_application(
         db, recruiter, payload.application_id
     )
+    # CA-07 (no-op while off): verified + active company, valid deadline.
+    ca07.on_recruiter_offer(db, current_user, recruiter, payload.expires_on)
     # Phase 9 (review L1): an offer competes with the student's withdrawal, so
     # take the shared per-student lock, then re-check the application: if the
     # student withdrew first it is no longer visible and no offer is created.
@@ -762,6 +767,7 @@ def extend_offer(
             ),
         )
 
+    previous_status = existing.status.value if existing is not None else None
     if existing is not None:
         # Reuse the withdrawn/declined row (unique per application).
         offer = existing
@@ -797,6 +803,7 @@ def extend_offer(
         )
         db.add(offer)
 
+    ca07.record_offer_event(db, current_user, offer, "issued", previous_status)
     record_audit(
         db,
         current_user,
@@ -821,6 +828,7 @@ def list_my_offers(
 ) -> list[OfferOut]:
     """List all offers this recruiter's company has made (newest first)."""
     _link, recruiter = _recruiter_for_user(db, current_user)
+    ca07.sweep_expiry(db, current_user.tenant_id)  # CA-07 (no-op while off)
     stmt = (
         select(Offer)
         .where(Offer.recruiter_id == recruiter.id)
@@ -852,6 +860,7 @@ def withdraw_offer(
             ),
         )
     offer.status = OfferStatus.withdrawn
+    ca07.record_offer_event(db, current_user, offer, "withdrawn", OfferStatus.extended.value)
     record_audit(
         db,
         current_user,
@@ -874,6 +883,7 @@ def my_student_offers(
     page: Pagination = Depends(pagination_params),
 ) -> list[OfferOut]:
     """List the offers extended to the logged-in student (newest first)."""
+    ca07.sweep_expiry(db, current_user.tenant_id)  # CA-07 (no-op while off)
     stmt = (
         select(Offer)
         .where(
@@ -899,6 +909,12 @@ def respond_to_offer(
     `extended`. The official placement status stays with the TPO - accepting
     an offer records the student's intent; the TPO finalises `selected`.
     """
+    # CA-07: expiry enforced, history and placement record (flag on only).
+    if ca07.enabled_for(current_user):
+        offer = ca07.respond_to_offer(
+            db, current_user, offer_id, payload.accept, payload.note
+        )
+        return _offer_out(db, offer)
     offer = db.get(Offer, offer_id)
     if offer is None or offer.student_id != current_user.id:
         raise HTTPException(

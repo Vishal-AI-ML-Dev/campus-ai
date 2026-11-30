@@ -313,6 +313,28 @@ class DriveContext:
     cfg: PlacementDriveSettings | None
     department_ids: tuple[int, ...]
     department_names: dict[int, str]
+    # CA-07 (only while CA-07 is on for the institute): the drive requires an
+    # ACTIVE CA-04 enrolment; ``active_enrolled`` = students who have one.
+    require_active_enrollment: bool = False
+    active_enrolled: frozenset[int] = frozenset()
+
+
+def _ca07_criteria(db: Session, drives: list[Drive]) -> tuple[set[int], frozenset[int]]:
+    """(ids of drives that require an active enrolment, actively enrolled students).
+
+    Empty unless CA-07 is on for the institute - so with CA-07 off the engine
+    behaves exactly as before."""
+    if not drives:
+        return set(), frozenset()
+    from app.services import placement_recruitment as ca07  # lazy: avoids an import cycle
+
+    tenant_id = drives[0].tenant_id
+    if not ca07.enabled_for_tenant(tenant_id):
+        return set(), frozenset()
+    requiring = ca07.drives_requiring_active_enrollment(db, tenant_id, [d.id for d in drives])
+    if not requiring:
+        return set(), frozenset()
+    return requiring, ca07.actively_enrolled_students(db, tenant_id)
 
 
 def drive_context(db: Session, drive: Drive) -> DriveContext:
@@ -327,7 +349,15 @@ def drive_context(db: Session, drive: Drive) -> DriveContext:
                 )
             ).all()
         )
-    return DriveContext(drive=drive, cfg=cfg, department_ids=dept_ids, department_names=names)
+    requiring, enrolled = _ca07_criteria(db, [drive])
+    return DriveContext(
+        drive=drive,
+        cfg=cfg,
+        department_ids=dept_ids,
+        department_names=names,
+        require_active_enrollment=drive.id in requiring,
+        active_enrolled=enrolled,
+    )
 
 
 def _reason(criterion: str, passed: bool, detail: str) -> dict:
@@ -344,12 +374,24 @@ def evaluate(
     profile: StudentPlacementProfile | None,
     department: tuple[int | None, str | None, str | None],
     placed: bool,
+    student_id: int | None = None,
 ) -> tuple[bool, list[dict]]:
     """Legacy reasons (unchanged) followed by the v2 criteria. A criterion the
     drive does not set is skipped; a required value missing from the profile
-    fails ("not recorded")."""
+    fails ("not recorded"). CA-07: when the drive requires an active enrolment
+    the student must have one (unknown student / no enrolment = fails)."""
     _ok, reasons = legacy_evaluate(metrics, ctx.drive)
     cfg = ctx.cfg
+
+    if ctx.require_active_enrollment:
+        enrolled = student_id is not None and student_id in ctx.active_enrolled
+        reasons.append(
+            _reason(
+                "Academic status",
+                enrolled,
+                "active enrolment" if enrolled else "no active enrolment recorded (need active)",
+            )
+        )
 
     pstatus = profile.placement_status if profile is not None else "active"
     reasons.append(
@@ -424,7 +466,7 @@ def evaluate_student(db: Session, ctx: DriveContext, student: User) -> tuple[boo
     profile = get_profile(db, tenant_id, student.id)
     dept = departments_for(db, tenant_id, [student])[student.id]
     placed = student.id in placed_student_ids(db, tenant_id, [student.id])
-    eligible, reasons = evaluate(ctx, metrics, profile, dept, placed)
+    eligible, reasons = evaluate(ctx, metrics, profile, dept, placed, student.id)
     return eligible, reasons, metrics, placed, profile
 
 
@@ -483,7 +525,7 @@ def apply(db: Session, student: User, drive_id: int) -> Application:
     if existing is not None:
         raise _http(status.HTTP_409_CONFLICT, "You have already applied to this drive.")
 
-    eligible, reasons, _m, _p, _prof = evaluate_student(db, ctx, student)
+    eligible, reasons, metrics, _p, _prof = evaluate_student(db, ctx, student)
     if not eligible:
         unmet = [f"{r['criterion']}: {r['detail']}" for r in reasons if not r["passed"]]
         raise _http(status.HTTP_403_FORBIDDEN, "Not eligible for this drive: " + "; ".join(unmet))
@@ -493,6 +535,10 @@ def apply(db: Session, student: User, drive_id: int) -> Application:
     try:
         db.flush()
         _add_event(db, application, None, ApplicationStatus.applied, student, None)
+        # CA-07 (no-op while off): keep the eligibility evaluated at apply time.
+        from app.services import placement_recruitment as ca07
+
+        ca07.snapshot_application(db, application, eligible, reasons, metrics)
         db.commit()
     except IntegrityError:
         db.rollback()
@@ -726,6 +772,11 @@ def transition_drive(db: Session, actor: User, drive: Drive, to: str) -> Placeme
     current = effective_lifecycle(drive, cfg)
     if to not in DRIVE_TRANSITIONS.get(current, frozenset()):
         raise _http(status.HTTP_409_CONFLICT, f"Cannot move a {current} drive to {to}.")
+    # CA-07 (no-op while off): only a verified, active company's drive can be published.
+    from app.services import placement_recruitment as ca07
+
+    if to == "published":
+        ca07.check_publishable(db, drive)
     if to == "published" and cfg is not None:
         closes = _aware(cfg.applications_close_at)
         if closes is not None and closes <= _now():
@@ -756,6 +807,7 @@ def transition_drive(db: Session, actor: User, drive: Drive, to: str) -> Placeme
         notified = notify_drive_published(db, actor, drive)
     else:
         notified = 0
+    ca07.record_drive_lifecycle(db, actor, drive, current, to)
     record_audit(
         db,
         actor,
@@ -885,12 +937,18 @@ def drive_contexts(db: Session, drives: list[Drive]) -> dict[int, DriveContext]:
                 )
             ).all()
         )
+    requiring, enrolled = _ca07_criteria(db, drives)
     out: dict[int, DriveContext] = {}
     for d in drives:
         cfg = cfgs.get(d.id)
         dept_ids = tuple(sorted(by_drive.get(d.id, []))) if cfg is not None else ()
         out[d.id] = DriveContext(
-            drive=d, cfg=cfg, department_ids=dept_ids, department_names={i: names[i] for i in dept_ids if i in names}
+            drive=d,
+            cfg=cfg,
+            department_ids=dept_ids,
+            department_names={i: names[i] for i in dept_ids if i in names},
+            require_active_enrollment=d.id in requiring,
+            active_enrolled=enrolled,
         )
     return out
 
@@ -1129,7 +1187,9 @@ def eligible_student_ids(db: Session, ctx: DriveContext) -> list[int]:
     placed_ids = placed_student_ids(db, tenant_id)
     out = []
     for st in students:
-        ok, _r = evaluate(ctx, metrics.get(st.id) or empty_metrics(), profiles.get(st.id), depts[st.id], st.id in placed_ids)
+        ok, _r = evaluate(
+            ctx, metrics.get(st.id) or empty_metrics(), profiles.get(st.id), depts[st.id], st.id in placed_ids, st.id
+        )
         if ok:
             out.append(st.id)
     return out

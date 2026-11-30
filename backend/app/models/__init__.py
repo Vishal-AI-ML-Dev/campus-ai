@@ -121,6 +121,20 @@ from app.models.classroom import (
 # CA-06 student experience (student-editable profile fields).
 from app.models.student_experience import StudentProfile
 
+# CA-07 placement & recruitment management.
+from app.models.placement_recruitment import (
+    PlacementActivityEvent,
+    PlacementApplicationSnapshot,
+    PlacementCompanyProfile,
+    PlacementDepartmentViewer,
+    PlacementDriveDetails,
+    PlacementNotificationLog,
+    PlacementRecord,
+    PlacementRecruiterContact,
+    PlacementRound,
+    PlacementRoundCandidate,
+)
+
 __all__ = [
     "Base",
     "UserRole",
@@ -202,6 +216,16 @@ __all__ = [
     "StudentEnrollment",
     "StudentProgressionRun",
     "StudentProfile",
+    "PlacementActivityEvent",
+    "PlacementApplicationSnapshot",
+    "PlacementCompanyProfile",
+    "PlacementDepartmentViewer",
+    "PlacementDriveDetails",
+    "PlacementNotificationLog",
+    "PlacementRecord",
+    "PlacementRecruiterContact",
+    "PlacementRound",
+    "PlacementRoundCandidate",
     "AttendanceCorrection",
     "GradeEvent",
     "ResultEvent",
