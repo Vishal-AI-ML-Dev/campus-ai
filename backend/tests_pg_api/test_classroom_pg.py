@@ -186,3 +186,47 @@ def test_pg_concurrent_graders_serialize_on_submission_row(cls, aux_engine, sql)
     codes = sorted([o1["r"].status_code, o2["r"].status_code])
     assert codes == [200, 409], (_d(o1["r"]), _d(o2["r"]))
     assert sql("SELECT count(*) AS n FROM grade_events WHERE submission_id = :s", {"s": sub["id"]}, tenant=a.tenant)[0]["n"] == 1
+
+
+def _ids(actor, section=None):
+    r = actor.get("/v1/people/students" + (f"?section_id={section}" if section else ""))
+    return r.status_code, ({u["id"] for u in r.json()} if r.status_code == 200 else None)
+
+
+def test_pg_teacher_student_listing_scoped_filtered_and_unfiltered(cls, sql):
+    a, b = cls.a, cls.b
+    sec2 = _ok(a.admin.post(f"/v1/admin/departments/{a.dept}/sections", json={"name": "S2"}), 201)["id"]
+    _ok(a.admin.patch(f"/v1/admin/users/{a.student2.id}/section", json={"section_id": sec2}))
+    both = {a.student.id, a.student2.id}
+    assert _ids(a.teacher) == (200, {a.student.id})          # unfiltered: own section only
+    assert _ids(a.teacher, a.section) == (200, {a.student.id})
+    assert _ids(a.teacher, sec2)[0] == 404                    # unassigned section
+    assert _ids(a.teacher, b.section)[0] == 404               # other institute
+    assert _ids(a.admin) == (200, both)                       # admin keeps institute-wide
+    assert _ids(a.tpo) == (200, both)                         # TPO unchanged
+    assert _ids(b.teacher) == (200, {b.student.id, b.student2.id})
+    # A teacher with no mapping sees nobody.
+    for m in _ok(a.admin.get(f"{IA}/faculty/section-assignments")):
+        assert a.admin.delete(f"{IA}/faculty/section-assignments/{m['id']}").status_code == 204
+    for m in _ok(a.admin.get(f"{IA}/faculty/subject-assignments")):
+        assert a.admin.delete(f"{IA}/faculty/subject-assignments/{m['id']}").status_code == 204
+    assert _ids(a.teacher) == (200, set())
+
+
+def test_pg_legacy_resubmission_never_erases_a_grade(campus, sql):
+    """Feature OFF (legacy route) on real Postgres: graded work is locked, earlier
+    versions and every grading action are kept."""
+    a = campus.a
+    asg = _ok(a.teacher.post("/v1/assignments", json={"section_id": a.section, "title": "Legacy", "due_date": _future(), "max_marks": 10}), 201)
+    sub = _ok(a.student.post(f"/v1/assignments/{asg['id']}/submit", json={"content": "v1"}))
+    _ok(a.student.post(f"/v1/assignments/{asg['id']}/submit", json={"content": "v2"}))
+    _ok(a.teacher.patch(f"/v1/assignments/submissions/{sub['id']}/grade", json={"marks": 6, "feedback": "ok"}))
+    assert a.student.post(f"/v1/assignments/{asg['id']}/submit", json={"content": "v3"}).status_code == 409
+    row = sql("SELECT marks, feedback, content, status FROM submissions WHERE id = :s", {"s": sub["id"]}, tenant=a.tenant)[0]
+    assert (row["marks"], row["feedback"], row["content"], row["status"]) == (6, "ok", "v2", "graded")
+    _ok(a.teacher.patch(f"/v1/assignments/submissions/{sub['id']}/grade", json={"marks": 8, "feedback": "better"}))
+    revs = sql("SELECT revision_no, content FROM submission_revisions WHERE submission_id = :s", {"s": sub["id"]}, tenant=a.tenant)
+    assert [(r["revision_no"], r["content"]) for r in revs] == [(1, "v1")]
+    ev = sql("SELECT kind, old_marks, new_marks FROM grade_events WHERE submission_id = :s ORDER BY id", {"s": sub["id"]}, tenant=a.tenant)
+    assert [(e["kind"], e["old_marks"], e["new_marks"]) for e in ev] == [("grade", None, 6), ("correction", 6, 8)]
+    assert sql("SELECT count(*) AS n FROM grade_events WHERE submission_id = :s", {"s": sub["id"]}, tenant=campus.b.tenant)[0]["n"] == 0

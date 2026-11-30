@@ -719,3 +719,88 @@ def test_materials_and_timetable_writes_scoped(client, world, on):
     assert len(client.get("/v1/materials", headers=w.h["tb"]).json()) == 0
     t = {"section_id": w.sec_b.id, "day_of_week": 0, "start_time": "09:00", "end_time": "10:00"}
     assert client.post("/v1/timetable", json=t, headers=w.h["ta"]).status_code == 404
+
+
+# --- final-acceptance corrections (2026-11-30) ------------------------------------
+def _student_ids(client, h, section_id=None):
+    url = "/v1/people/students" + (f"?section_id={section_id}" if section_id else "")
+    r = client.get(url, headers=h)
+    return r.status_code, ({u["id"] for u in r.json()} if r.status_code == 200 else None)
+
+
+def test_student_listing_scoped_with_and_without_section_filter(client, world, on):
+    w = world
+    assert _student_ids(client, w.h["ta"]) == (200, {w.s1.id, w.s2.id})  # unfiltered: own section only
+    assert _student_ids(client, w.h["tb"]) == (200, {w.s3.id})
+    assert _student_ids(client, w.h["tu"]) == (200, set())  # no assignment -> nobody
+    assert _student_ids(client, w.h["ta"], w.sec_a.id) == (200, {w.s1.id, w.s2.id})
+    assert _student_ids(client, w.h["ta"], w.sec_b.id)[0] == 404  # other teacher's section
+    assert _student_ids(client, w.h["ta"], w.sec_x.id)[0] == 404  # other institute
+    assert _student_ids(client, w.h["admin"]) == (200, {w.s1.id, w.s2.id, w.s3.id})
+    assert _student_ids(client, w.h["tpo"]) == (200, {w.s1.id, w.s2.id, w.s3.id})
+    assert _student_ids(client, w.h["tbx"]) == (200, {w.student_b.id})
+    r = client.get("/v1/people/students?limit=1", headers=w.h["ta"])
+    assert r.headers["X-Total-Count"] == "2"  # the total never counts other sections
+    assert client.get("/v1/people/students", headers=w.h["s1"]).status_code == 403
+
+
+def test_student_listing_flag_off_unchanged_but_cross_institute_section_404(client, world):
+    w = world
+    assert _student_ids(client, w.h["tu"]) == (200, {w.s1.id, w.s2.id, w.s3.id})  # legacy behaviour
+    assert _student_ids(client, w.h["ta"], w.sec_b.id) == (200, {w.s3.id})
+    assert _student_ids(client, w.h["ta"], w.sec_x.id)[0] == 404
+
+
+def _legacy_assignment(client, w):
+    body = {"section_id": w.sec_a.id, "subject_id": w.py.id, "title": "Legacy", "due_date": _future(), "max_marks": 10}
+    r = client.post("/v1/assignments", json=body, headers=w.h["ta"])
+    assert r.status_code == 201, r.text
+    return r.json()["id"]
+
+
+@pytest.mark.parametrize("flag", ["off", "on"])
+def test_resubmission_never_erases_a_grade(client, world, session, monkeypatch, flag):
+    """M5 regression with the feature OFF (legacy route) and ON."""
+    w = world
+    if flag == "on":
+        monkeypatch.setattr(settings, "TEACHING_CLASSROOM_ENABLED", True)
+        monkeypatch.setattr(settings, "TEACHING_CLASSROOM_TENANT_IDS", str(w.a.id))
+    aid = _legacy_assignment(client, w)
+    r1 = client.post(f"/v1/assignments/{aid}/submit", json={"content": "v1"}, headers=w.h["s1"])
+    assert r1.status_code == 200
+    sid = r1.json()["id"]
+    # An ungraded resubmission replaces the work but keeps the earlier version.
+    r2 = client.post(f"/v1/assignments/{aid}/submit", json={"content": "v2", "link": None}, headers=w.h["s1"])
+    assert r2.status_code == 200 and r2.json()["content"] == "v2"
+    g = client.patch(f"/v1/assignments/submissions/{sid}/grade", json={"marks": 7, "feedback": "Good"}, headers=w.h["ta"])
+    assert g.status_code == 200 and g.json()["status"] == "graded"
+    # Resubmitting a graded submission is refused; nothing is erased.
+    r3 = client.post(f"/v1/assignments/{aid}/submit", json={"content": "v3"}, headers=w.h["s1"])
+    assert r3.status_code == 409
+    session.expire_all()
+    s = session.get(models.Submission, sid)
+    assert (s.marks, s.feedback, s.content, s.status.value, s.graded_by_id) == (7, "Good", "v2", "graded", w.ta.id)
+    assert s.graded_at is not None
+    revs = session.query(models.SubmissionRevision).filter_by(submission_id=sid).all()
+    assert [(r.revision_no, r.content) for r in revs] == [(1, "v1")]
+    mine = client.get(f"/v1/assignments/{aid}/my-submission", headers=w.h["s1"]).json()
+    assert (mine["marks"], mine["feedback"]) == (7, "Good")
+    events = session.query(models.GradeEvent).filter_by(submission_id=sid).order_by(models.GradeEvent.id).all()
+    assert [(e.kind, e.new_marks) for e in events] == [("grade", 7)]
+    if flag == "off":
+        # Legacy regrade still works, and the old grade is kept in history + audit.
+        g2 = client.patch(f"/v1/assignments/submissions/{sid}/grade", json={"marks": 9, "feedback": "Better"}, headers=w.h["ta"])
+        assert g2.status_code == 200 and g2.json()["marks"] == 9
+        session.expire_all()
+        events = session.query(models.GradeEvent).filter_by(submission_id=sid).order_by(models.GradeEvent.id).all()
+        last = events[-1]
+        assert (last.kind, last.old_marks, last.new_marks, last.old_feedback, last.new_feedback) == ("correction", 7, 9, "Good", "Better")
+        assert len(_audit(session, "submission.grade_correct")) == 1
+        # Legacy validation unchanged: non-http links and no-deadline behaviour.
+        assert client.post(f"/v1/assignments/{aid}/submit", json={}, headers=w.h["s2"]).status_code == 400
+        assert client.post(f"/v1/assignments/{aid}/submit", json={"link": "drive-folder-name"}, headers=w.h["s2"]).status_code == 200
+    else:
+        # Feature on: regrade only via the audited correction route.
+        assert client.patch(f"/v1/assignments/submissions/{sid}/grade", json={"marks": 9}, headers=w.h["ta"]).status_code == 409
+        r = client.post(f"{C}/submissions/{sid}/correct-grade", json={"marks": 9, "reason": "Recount"}, headers=w.h["ta"])
+        assert r.status_code == 200

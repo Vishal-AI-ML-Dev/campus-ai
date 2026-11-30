@@ -174,8 +174,10 @@ class Assignment(Base):
 class Submission(Base):
     """A student's submission to an assignment (one per student per assignment).
 
-    Re-submitting updates the same row and resets it to 'submitted', clearing
-    any earlier grade so the teacher reviews the new work.
+    Re-submitting updates the same row (earlier versions are archived in
+    submission_revisions, CA-05.11); a graded submission is locked unless a
+    teacher allowed one resubmission (feature on), so a grade is never erased
+    without being kept in history.
     """
 
     __tablename__ = "submissions"

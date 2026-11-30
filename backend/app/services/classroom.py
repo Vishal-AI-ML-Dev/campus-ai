@@ -469,24 +469,40 @@ def submit(
     content: str | None,
     link: str | None,
     file: ValidatedFile | None = None,
+    *,
+    legacy: bool = False,
 ) -> Submission:
-    """Submit or resubmit. Never erases a grade without keeping it in history."""
+    """Submit or resubmit. Never erases a grade without keeping it in history.
+
+    ``legacy=True`` is the feature-OFF path of the existing POST
+    /assignments/{id}/submit: no deadline/late policy, no link-scheme rule and
+    no files (exactly as before), but the same data protection - a graded
+    submission is locked (409) and every earlier version is archived in
+    submission_revisions instead of being overwritten.
+    """
     a = db.get(Assignment, assignment_id)
     if a is None or a.tenant_id != student.tenant_id or a.status == "draft":
         raise not_found("Assignment")
     if student.role != UserRole.student or student.section_id != a.section_id:
         # Same answer as the legacy route for a non-member.
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only students of this section can submit")
-    content = (content or "").strip() or None
-    link = (link or "").strip() or None
-    if link is not None and not link.lower().startswith(("http://", "https://")):
-        raise unprocessable("The link must start with http:// or https://")
-    if not (content or link or file):
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Provide submission text, a link or a file")
-    now = now_utc()
-    accepting, late, why = submission_window(a, now)
-    if not accepting:
-        raise conflict(why or "Submissions are closed")
+    if legacy:
+        # Unchanged legacy validation (raw values, text or link required).
+        if not (content or link):
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Provide submission text or a link")
+        now = now_utc()
+        late = None  # CA-05.6 late status is recorded only with the feature on
+    else:
+        content = (content or "").strip() or None
+        link = (link or "").strip() or None
+        if link is not None and not link.lower().startswith(("http://", "https://")):
+            raise unprocessable("The link must start with http:// or https://")
+        if not (content or link or file):
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Provide submission text, a link or a file")
+        now = now_utc()
+        accepting, late, why = submission_window(a, now)
+        if not accepting:
+            raise conflict(why or "Submissions are closed")
     if file is not None and not storage.storage_enabled():
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="File storage is not configured on this server."
@@ -498,7 +514,11 @@ def submit(
         .with_for_update()
     )
     if existing is not None and existing.status == SubmissionStatus.graded and not existing.resubmission_allowed:
-        raise conflict("This submission has been graded. Ask your teacher to allow a resubmission.")
+        raise conflict(
+            "This submission has been graded and is locked; your grade and feedback are kept."
+            if legacy
+            else "This submission has been graded. Ask your teacher to allow a resubmission."
+        )
 
     object_path: str | None = None
     if file is not None:
@@ -620,7 +640,7 @@ def grade(db: Session, staff: User, submission_id: int, marks: float, feedback: 
     if sub.status == SubmissionStatus.graded:
         raise conflict("Already graded. Use a grade correction with a reason.")
     feedback = (feedback or "").strip() or None
-    kind = "regrade" if sub.revision_no > 1 or _was_graded_before(db, sub.id) else "grade"
+    kind = "regrade" if _was_graded_before(db, sub.id) else "grade"
     db.add(
         GradeEvent(
             tenant_id=sub.tenant_id,
@@ -655,6 +675,41 @@ def grade(db: Session, staff: User, submission_id: int, marks: float, feedback: 
 
 def _was_graded_before(db: Session, submission_id: int) -> bool:
     return db.scalar(select(GradeEvent.id).where(GradeEvent.submission_id == submission_id).limit(1)) is not None
+
+
+def record_legacy_grade(db: Session, staff: User, sub: Submission, marks: float, feedback: str | None) -> None:
+    """History for the feature-off grading route (its behaviour is unchanged)."""
+    if sub.status == SubmissionStatus.graded:
+        kind = "correction"
+    elif _was_graded_before(db, sub.id):
+        kind = "regrade"
+    else:
+        kind = "grade"
+    db.add(
+        GradeEvent(
+            tenant_id=sub.tenant_id,
+            submission_id=sub.id,
+            revision_no=sub.revision_no,
+            kind=kind,
+            old_marks=sub.marks if kind == "correction" else None,
+            new_marks=marks,
+            old_feedback=sub.feedback if kind == "correction" else None,
+            new_feedback=feedback,
+            actor_id=staff.id,
+        )
+    )
+    record_audit(
+        db,
+        staff,
+        action="submission.grade_correct" if kind == "correction" else f"submission.{kind}",
+        summary=(
+            f"Changed grade of submission #{sub.id}: {sub.marks:g} -> {marks:g}"
+            if kind == "correction"
+            else f"Graded submission #{sub.id} (version {sub.revision_no}): {marks:g}"
+        ),
+        target_type="submission",
+        target_id=sub.id,
+    )
 
 
 def correct_grade(

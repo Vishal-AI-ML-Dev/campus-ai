@@ -111,7 +111,8 @@ class InternshipType(str, enum.Enum):
 class SubmissionStatus(str, enum.Enum):
     """Lifecycle of a student's submission to an assignment.
 
-      submitted -> student turned it in (re-submitting resets grading)
+      submitted -> student turned it in (CA-05: a graded one is locked; see
+                   submissions.resubmission_allowed / submission_revisions)
       graded    -> teacher assigned marks + (optional) feedback
     """
 

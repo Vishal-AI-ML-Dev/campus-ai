@@ -174,7 +174,9 @@ def submit_assignment(
     current_user: User = Depends(get_current_user),
 ) -> Submission:
     """Submit (or re-submit) work. Students only, and only for an assignment in
-    their own section. Re-submitting resets the row to 'submitted'.
+    their own section. Re-submitting an UNGRADED submission replaces it (the
+    previous version is archived in submission_revisions); a GRADED submission
+    is locked (409) so marks and feedback are never erased (CA-05.11).
 
     CA-05 (feature on): deadline / late policy decided by the server, a graded
     submission is locked unless the teacher allowed a resubmission, and every
@@ -183,56 +185,12 @@ def submit_assignment(
         return classroom.submit(
             db, current_user, assignment_id, payload.content, payload.link
         )
-    assignment = db.get(Assignment, assignment_id)
-    # Tenant guard: a cross-institute assignment is treated as not found.
-    if assignment is None or assignment.tenant_id != current_user.tenant_id:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Assignment not found"
-        )
-    if (
-        current_user.role != UserRole.student
-        or current_user.section_id != assignment.section_id
-    ):
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Only students of this section can submit",
-        )
-    if not (payload.content or payload.link):
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Provide submission text or a link",
-        )
-
-    existing = db.scalar(
-        select(Submission).where(
-            Submission.assignment_id == assignment_id,
-            Submission.student_id == current_user.id,
-        )
+    # CA-05.11 (feature off as well): never erase a grade. A graded submission
+    # is locked (409, grade + feedback untouched); an ungraded resubmission
+    # archives the previous version in submission_revisions.
+    return classroom.submit(
+        db, current_user, assignment_id, payload.content, payload.link, legacy=True
     )
-    now = datetime.now(timezone.utc)
-    if existing is not None:
-        existing.content = payload.content
-        existing.link = payload.link
-        existing.status = SubmissionStatus.submitted
-        existing.marks = None
-        existing.feedback = None
-        existing.graded_by_id = None
-        existing.graded_at = None
-        existing.submitted_at = now
-        record = existing
-    else:
-        record = Submission(
-            tenant_id=current_user.tenant_id,
-            assignment_id=assignment_id,
-            student_id=current_user.id,
-            content=payload.content,
-            link=payload.link,
-        )
-        db.add(record)
-    db.commit()
-    db.refresh(record)
-    return record
-
 
 @router.get("/{assignment_id}/my-submission", response_model=SubmissionOut)
 def my_submission(
@@ -316,6 +274,10 @@ def grade_submission(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"Marks cannot exceed the assignment max of {assignment.max_marks}",
         )
+    # CA-05.10/.11 (feature off): the legacy route keeps working, but every
+    # grade - including an overwrite of an existing grade - is kept in
+    # grade_events with the old and new values, and audited.
+    classroom.record_legacy_grade(db, staff, sub, payload.marks, payload.feedback)
     sub.marks = payload.marks
     sub.feedback = payload.feedback
     sub.status = SubmissionStatus.graded
