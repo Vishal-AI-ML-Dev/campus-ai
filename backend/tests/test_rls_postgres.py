@@ -91,6 +91,12 @@ RLS_TABLES = [
     "faculty_section_assignments",
     "student_progression_runs",
     "student_enrollments",
+    # CA-05 teaching & classroom management (migration d5e8f2a4c6b7).
+    "attendance_corrections",
+    "submission_revisions",
+    "grade_events",
+    "submission_attachments",
+    "result_events",
 ]
 
 
