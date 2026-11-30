@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 from app.core.db import get_db
 from pagination import Pagination, paginate, pagination_params
 from app.services.notifications import notify
+from app.services import student_experience
 from app.models import (
     Assignment,
     NotificationType,
@@ -86,6 +87,9 @@ def create_assignment(
         created_by_id=staff.id,
     )
     db.add(assignment)
+    db.flush()
+    # CA-06.14: tell the section's students (no-op unless CA-06 is on).
+    student_experience.notify_assignment_published(db, staff, assignment)
     db.commit()
     db.refresh(assignment)
     return assignment

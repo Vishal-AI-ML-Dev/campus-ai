@@ -200,4 +200,7 @@ class NotificationType(str, enum.Enum):
     # CA-05 (plain strings, no migration).
     leave_decision = "leave_decision"
     results_published = "results_published"
+    # CA-06 (plain strings, no migration; emitted only while CA-06 is on).
+    assignment_published = "assignment_published"
+    offer_extended = "offer_extended"
     generic = "generic"

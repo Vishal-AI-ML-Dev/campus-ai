@@ -96,6 +96,12 @@ def list_announcements(
     Admins see every announcement (a governance / management view); everyone
     else sees only posts targeted at them (audience "all" or their own role).
     """
+    return list(paginate(db, response, visible_announcements_stmt(current_user), page))
+
+
+def visible_announcements_stmt(current_user: User):
+    """The audience rules of GET /announcements as one reusable SELECT
+    (also used by the CA-06 student dashboard, so both always agree)."""
     # Tenant-scoped: everyone (admins included) only ever sees announcements
     # from their own institute.
     stmt = (
@@ -130,7 +136,7 @@ def list_announcements(
                 Announcement.audience == current_user.role.value,
             )
         )
-    return list(paginate(db, response, stmt, page))
+    return stmt
 
 
 @router.delete("/{announcement_id}", status_code=status.HTTP_204_NO_CONTENT)

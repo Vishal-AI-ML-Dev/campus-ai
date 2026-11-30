@@ -118,6 +118,9 @@ from app.models.classroom import (
     SubmissionRevision,
 )
 
+# CA-06 student experience (student-editable profile fields).
+from app.models.student_experience import StudentProfile
+
 __all__ = [
     "Base",
     "UserRole",
@@ -198,6 +201,7 @@ __all__ = [
     "FacultySectionAssignment",
     "StudentEnrollment",
     "StudentProgressionRun",
+    "StudentProfile",
     "AttendanceCorrection",
     "GradeEvent",
     "ResultEvent",

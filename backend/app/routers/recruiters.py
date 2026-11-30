@@ -28,6 +28,7 @@ from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
 from app.routers.audit import record_audit
+from app.services import student_experience
 from app.core.db import get_db, set_current_tenant
 from pagination import Pagination, paginate, paginate_list, pagination_params
 from app.models import (
@@ -804,6 +805,8 @@ def extend_offer(
         target_type="application",
         target_id=application.id,
     )
+    # CA-06.15: tell the student (no-op unless CA-06 is on for the institute).
+    student_experience.notify_offer_extended(db, current_user, offer, drive.company_name)
     db.commit()
     db.refresh(offer)
     return _offer_out(db, offer)

@@ -96,6 +96,7 @@ from app.schemas.classroom import (
 from app.services import classroom as svc
 from app.services.classroom import conflict, not_found, unprocessable
 from app.services.notifications import notify_many
+from app.services import student_experience
 from pagination import Pagination, count_query, paginate, pagination_params
 
 router = APIRouter(
@@ -607,6 +608,7 @@ def create_assignment(
     db.add(a)
     db.flush()
     _audit(db, user, "assignment.create", f"Created assignment #{a.id} '{a.title}' ({a.status})", "assignment", a.id)
+    student_experience.notify_assignment_published(db, user, a)  # CA-06.14; no-op unless CA-06 is on
     db.commit()
     db.refresh(a)
     return _assignment_out(db, [a])[0]
@@ -682,6 +684,7 @@ def publish_assignment(assignment_id: int, db: Session = Depends(get_db), user: 
         raise unprocessable("Set a due date in the future before publishing")
     a.status, a.published_at, a.updated_at = "published", svc.now_utc(), svc.now_utc()
     _audit(db, user, "assignment.publish", f"Published assignment #{a.id} '{a.title}'", "assignment", a.id)
+    student_experience.notify_assignment_published(db, user, a)  # CA-06.14; no-op unless CA-06 is on
     db.commit()
     db.refresh(a)
     return _assignment_out(db, [a])[0]

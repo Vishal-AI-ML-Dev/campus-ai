@@ -321,6 +321,19 @@ class Settings(BaseSettings):
     # Server-side cap for one assignment attachment (bytes; default 10 MB).
     CLASSROOM_ATTACHMENT_MAX_BYTES: int = 10 * 1024 * 1024
 
+    # CA-06 Student Experience & Lifecycle (student hub under /student: own
+    # profile fields, academic profile, dashboard, progress, attendance
+    # history, assignment buckets, grades, computed reminders, notification
+    # centre, leave history, portfolio edit + verified portfolio, placement /
+    # offer tracking, résumé PDF and personal data export; plus notifications
+    # for published assignments and extended offers). Active for an institute
+    # only when the switch is on AND the institute is listed in
+    # STUDENT_EXPERIENCE_TENANT_IDS (empty or invalid = no institute).
+    # Off = every /student route is a 404 and every existing route behaves
+    # exactly as before.
+    STUDENT_EXPERIENCE_ENABLED: bool = False
+    STUDENT_EXPERIENCE_TENANT_IDS: str = ""
+
     @property
     def docs_enabled(self) -> bool:
         """Swagger UI, ReDoc and /openapi.json (Phase 7).
