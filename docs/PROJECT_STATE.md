@@ -1,6 +1,6 @@
 # CampusAI — Project State (product level)
 
-**Last updated:** 2026-11-30 (CA-04 implemented and verified locally, IN PROGRESS pending owner review — `docs/SESSION_HANDOFF_CA-04.md`; CA-03 closed 2026-11-29).
+**Last updated:** 2026-11-30 (CA-04 closed by the owner — `docs/SESSION_HANDOFF_CA-04.md` §11; CA-03 closed 2026-11-29).
 
 This file records the **phase execution status** of the master roadmap (`docs/ROADMAP.md`). It does not repeat other
 documents:
@@ -23,12 +23,13 @@ scheme and is not renamed; **`CA-10` = Analytics, Communication & Platform Optim
 | CA-01 — Multi-Tenant Security & Isolation | **Deferred by owner** (uncommitted work preserved in `D:\Campus_Ai-tenant-hardening`) |
 | CA-02 — Pilot Readiness & Release Acceptance | **Deferred by owner** |
 | CA-03 — Account & Password Management | **CLOSED (Owner Accepted with Documented Limitations)**, 2026-11-29. CA-03.1–CA-03.6 accepted; CA-03.7 lockout, CA-03.8 forgot-password email (pending an email provider), CA-03.9 session management / logout everywhere DEFERRED. Flags default off. Committed locally on `feature/ca-03-account-password` (`8155947` backend, `ffaf9c7` tests, `3b78b4b` frontend, `a5fb4fc` docs, plus a docs-only closure commit); not pushed, no PR, not merged, not deployed. Evidence (chronology): full backend suite 878 passed / 0 failed / 34 skipped, `tests_pg_api` 247 passed / 2 skipped, Postgres RLS 34 passed — all **before** the final login-vs-reset fix; **after** it: targeted backend regression 85 passed, SQLite concurrency 11 passed, Postgres lock 5 passed. Migration up/down/up on disposable PostgreSQL 16 passed; frontend unit 230 passed, tsc passed, lint 0 errors (2 existing warnings); browser workflows A–D 40/40 and E 12/12 before the final fixes. Not rerun after the final fix: full backend / Postgres API / RLS suites, browser workflows; Playwright smoke not run; 2 Redis tests skipped — accepted by the owner. `docs/SESSION_HANDOFF_CA-03.md` §18 |
-| CA-04 — Institute Administration & Academic Structure | **IN PROGRESS — implemented, final verification recorded, awaiting owner review** (2026-11-29/30). Worktree `D:\Campus_Ai-ca-04`, branch `feature/ca-04-institute-administration` from CA-03 HEAD `2c6b93c`. 14 of 15 steps Verified; CA-04.11 enforcement deferred to CA-05 by owner decision. Flags `INSTITUTE_ADMIN_ENABLED` / `NEXT_PUBLIC_INSTITUTE_ADMIN_ENABLED` default off. Migration `c4a7e1d2b3f5` (8 RLS tables + nullable columns). Final suites: backend 920 passed / 0 failed / 34 skipped; `tests_pg_api` 253 passed / 2 skipped; PG RLS + isolation 54 passed (+4 rerun); PG migration up/down/up OK; frontend unit 246/246, tsc OK, lint 0 errors; Playwright smoke 4/4 + CA-04 browser workflow 2/2. Not pushed, no PR, not merged, not deployed. `docs/SESSION_HANDOFF_CA-04.md` |
-| CA-05 … CA-11 | Future planned phases |
+| CA-04 — Institute Administration & Academic Structure | **CLOSED (Owner Accepted with Documented Limitations)**, 2026-11-30. Worktree `D:\Campus_Ai-ca-04`, branch `feature/ca-04-institute-administration` from CA-03 HEAD `2c6b93c`, local commits `d8dadb1` backend, `e4c1b1e` tests, `5ff244f` frontend, `c8568c4` docs + a docs-only closure commit. CA-04.1–.10 and .12–.15 VERIFIED; CA-04.11 IMPLEMENTED — ENFORCEMENT DEFERRED TO CA-05. Accepted limitations: teacher access not yet restricted to assigned sections (→ CA-05), OQ-1 inactive-institute login (security / pilot-readiness concern), legacy Users/Departments pages 50-row limit, no UI undo for a wrong promotion, pre-existing missing `ix_departments_code`. Flags `INSTITUTE_ADMIN_ENABLED` / `NEXT_PUBLIC_INSTITUTE_ADMIN_ENABLED` default off. Migration `c4a7e1d2b3f5` (8 RLS tables + nullable columns). Final suites: backend 920 passed / 0 failed / 34 skipped; `tests_pg_api` 253 passed / 2 skipped; PG RLS + isolation 54 passed (+4 rerun); PG migration up/down/up passed; frontend unit 246/246, tsc clean, ESLint 0 errors (2 existing warnings); browser smoke 4/4 (44 pages) + CA-04 browser workflow 2/2; long suites run sequentially in chunks, every chunk exit 0. Not pushed, no PR, not merged, not deployed. `docs/SESSION_HANDOFF_CA-04.md` |
+| CA-05 — Teaching & Classroom Management | **PLANNED — NOT STARTED** (next planned phase; must enforce CA-04.11) |
+| CA-06 … CA-11 | Future planned phases |
 
 ## Next-session starting point
-**CA-04** awaits owner review (`docs/SESSION_HANDOFF_CA-04.md` §9–§10). **CA-05 — Teaching & Classroom Management** is the
-next planned phase; it must also enforce the CA-04.11 teacher-to-assigned-class restriction. Start it only with explicit
+**CA-04 is CLOSED** (`docs/SESSION_HANDOFF_CA-04.md` §11). **CA-05 — Teaching & Classroom Management** is the next planned
+phase — **PLANNED, NOT STARTED**; it must implement and verify the CA-04.11 teacher-to-assigned-section authorization. Start it only with explicit
 owner authorization in a new session. Separately, the CA-03 release (push of
 `feature/ca-03-account-password`, PR, merge, per-environment flag decision, migration on real databases) awaits owner
 approval; nothing has been pushed.

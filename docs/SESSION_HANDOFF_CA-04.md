@@ -1,8 +1,9 @@
 # Session Handoff — CA-04 — Institute Administration & Academic Structure
 
 **Official name:** CA-04 — Institute Administration & Academic Structure (previous ID: Phase 13).
-**Status:** **IN PROGRESS — final verification recorded, awaiting owner review** (see §9 for what is still open).
-Not closed. Flags default **off**. Local work only: no push, no PR, no merge, no deployment.
+**Status:** **CA-04 — CLOSED (Owner Accepted with Documented Limitations)**, 2026-11-30 (§11). CA-04.1–.10 and
+.12–.15 VERIFIED; CA-04.11 IMPLEMENTED — ENFORCEMENT DEFERRED TO CA-05. Flags default **off**. Committed locally only:
+no push, no PR, no merge, no deployment.
 **Session:** 2026-11-29 / 2026-11-30.
 
 > Do not silently continue into CA-05 (or CA-01/CA-02) from a CA-04 session.
@@ -59,7 +60,7 @@ exercised in the browser workflow (§8, suite 8) — subject to owner acceptance
 | CA-04.8 Sections | **Verified** | rename/year, link batch (same department) and academic year (same institute); archive refused while active students; delete refused with history (e.g. attendance) |
 | CA-04.9 Subjects | **Verified** | admin create/edit/archive/restore/delete; credits & semester **locked once results exist**; department never changes; results untouched |
 | CA-04.10 Faculty-to-subject | **Verified** | active teacher of the same institute, unarchived subject, optional section/term; duplicate scope refused (app check + unique expression index) |
-| CA-04.11 Faculty-to-section | **Implemented but needs verification (partial by decision)** | mapping, one class teacher per section/term, teacher self-view and CA-05 helpers done and tested; **restricting existing teacher routes to assigned classes is deferred to CA-05** (owner decision 3) |
+| CA-04.11 Faculty-to-section | **IMPLEMENTED — ENFORCEMENT DEFERRED TO CA-05** | mapping, one class teacher per section/term, teacher self-view and CA-05 helpers done and tested; **restricting existing teacher routes to assigned classes is deferred to CA-05** (owner decision 3) |
 | CA-04.12 Student promotion | **Verified** | enrolment + promotion year→year or term→term, dry-run preview, all-or-nothing (any ineligible → 409, nothing written), duplicate/partial promotion blocked (one active enrolment + one row per period unique indexes, batch row lock), history rows kept, results/attendance unchanged; run records + audit |
 | CA-04.13 Graduation | **Verified** | final-year check, date within the academic year (+6 months), enrolment → `graduated` with date/note, batch → `graduated` when none active; accounts, section, results, placement/portfolio untouched; login still works |
 | CA-04.14 Institute reports | **Verified** | `GET /institute-admin/reports/overview`: student strength, staff, per-department, batches, sections (first 500 + truncation flag), academic years, faculty allocation; institute-scoped |
@@ -167,6 +168,65 @@ Not run: `csrf-browser.spec.ts`, `real-integration.spec.ts`, `recruiter-invite-a
 - Exports are not rate-limited (same as the existing placement export).
 - Faculty/section/subject pickers in the UI load at most 200 subjects / 1 000 sections / 200 teachers.
 
-## 10. Remaining before CA-04 can close
-Owner review of the code and this record; decision on the flags per environment; release steps (commit review, push,
-PR, merge, migration on real databases) — none authorized yet. Next phase **CA-05** only with explicit approval.
+## 10. Remaining after closure
+Release steps (push, PR, merge, migration on real databases, per-environment flag decision) are **not authorized**.
+CA-05 must implement and verify the CA-04.11 teacher-to-assigned-section authorization.
+
+## 11. Official closure (owner decision, 2026-11-30)
+**CA-04 — CLOSED — OWNER ACCEPTED WITH DOCUMENTED LIMITATIONS.**
+
+### 11.1 Final step status
+| Step | Status |
+|---|---|
+| CA-04.1 User Profile Correction | VERIFIED |
+| CA-04.2 Institute Settings | VERIFIED |
+| CA-04.3 User Status Management | VERIFIED |
+| CA-04.4 Academic Year Management | VERIFIED |
+| CA-04.5 Semester Management | VERIFIED |
+| CA-04.6 Batch Management | VERIFIED |
+| CA-04.7 Department Management | VERIFIED |
+| CA-04.8 Section Management | VERIFIED |
+| CA-04.9 Subject Management | VERIFIED |
+| CA-04.10 Faculty-to-Subject Mapping | VERIFIED |
+| CA-04.11 Faculty-to-Section Mapping | **IMPLEMENTED — ENFORCEMENT DEFERRED TO CA-05** (mappings stored and exposed; teachers not yet restricted to assigned sections; CA-05 must implement and verify the authorization) |
+| CA-04.12 Student Promotion | VERIFIED |
+| CA-04.13 Graduation Management | VERIFIED |
+| CA-04.14 Institute Reports | VERIFIED |
+| CA-04.15 Data Export | VERIFIED |
+
+### 11.2 Final test evidence (exact; chronology in §8)
+| Suite | Result |
+|---|---|
+| Full backend, 954 tests | 920 passed, 0 failed, 34 skipped |
+| PostgreSQL API, 255 tests | 253 passed, 2 skipped |
+| PostgreSQL RLS | 54 passed; new-table rerun 4 passed |
+| PostgreSQL migration upgrade/downgrade/upgrade | Passed |
+| Frontend unit tests | 246/246 |
+| TypeScript | Clean |
+| ESLint | 0 errors, 2 existing warnings |
+| Browser smoke | 4/4, 44 pages |
+| New CA-04 browser workflow | 2/2 |
+
+Chronology: targeted tests during implementation (§8.1); then, after the last application-code change, the queued final
+sequence 1 → 8 (§8.2–§8.3). The full backend (17 chunks) and PostgreSQL API (8 chunks) suites were run sequentially in
+foreground chunks of whole files; every recorded chunk exited 0. After suite 1 began only test files changed
+(`test_rls_postgres.py` table list, rerun 4 passed; the new e2e spec, followed by tsc/lint reruns).
+
+### 11.3 Accepted limitations
+**Accepted limitations (owner, 2026-11-30)** — still open, not fixed:
+1. Teacher attendance and grading access is **not yet restricted to assigned sections** — enforcement transferred to
+   **CA-05** (CA-04.11).
+2. **OQ-1:** users of an inactive institute can still log in — kept deferred; a **security / pilot-readiness concern**.
+3. The old **Users** and **Departments** pages still stop at **50 rows** (the Control Center Users tab paginates).
+4. An incorrect student promotion **cannot be undone through the UI** (history rows are kept).
+5. `departments.code` declares an index in the model but **no migration creates `ix_departments_code`** — predates CA-04.
+
+Other recorded items (§9) remain as listed.
+
+### 11.4 Commits (local, `feature/ca-04-institute-administration`, no upstream)
+`d8dadb1` backend · `e4c1b1e` tests · `5ff244f` frontend · `c8568c4` documentation · plus the closure commit
+`docs: close CA-04 with verification evidence` (documentation only). Not pushed, no PR, not merged, not deployed.
+
+### 11.5 Next phase
+**CA-05 — Teaching & Classroom Management: PLANNED — NOT STARTED.** Starts only with explicit owner authorization in a
+new session; it inherits the CA-04.11 enforcement.
