@@ -5,6 +5,10 @@ import { FormEvent, useEffect, useState } from "react";
 
 import { ApiError } from "@/lib/api";
 import SectionPicker from "./SectionPicker";
+import { classroomEnabled } from "@/components/classroom/classroomCore";
+
+// CA-05.14: a rejection needs a reason while the classroom feature is on.
+const REJECT_REASON_REQUIRED = classroomEnabled();
 import {
   LeaveRequest,
   LeaveStatus,
@@ -74,14 +78,18 @@ export default function LeaveStaffPanel() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sectionId, statusFilter]);
 
+  // Rejection reason is typed inline (no browser dialog). CA-05 builds require
+  // it, matching the server rule while TEACHING_CLASSROOM is on.
+  const [rejectingId, setRejectingId] = useState<number | null>(null);
+  const [rejectNote, setRejectNote] = useState("");
+
   async function onDecide(id: number, status: "approved" | "rejected") {
     setBusyId(id);
     try {
-      const note =
-        status === "rejected"
-          ? (window.prompt("Reason for rejection (optional)") ?? undefined)
-          : undefined;
+      const note = status === "rejected" ? rejectNote.trim() || undefined : undefined;
       await decideRequest(id, status, note);
+      setRejectingId(null);
+      setRejectNote("");
       load();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Decision failed");
@@ -198,10 +206,39 @@ export default function LeaveStaffPanel() {
                     </button>
                     <button
                       disabled={busyId === r.id}
-                      onClick={() => onDecide(r.id, "rejected")}
+                      onClick={() => {
+                        setRejectingId(rejectingId === r.id ? null : r.id);
+                        setRejectNote("");
+                      }}
                       className="rounded bg-red-600 px-2.5 py-1 text-xs font-medium text-white disabled:opacity-50"
                     >
                       Reject
+                    </button>
+                  </div>
+                )}
+                {r.status === "pending" && rejectingId === r.id && (
+                  <div className="mt-2 flex flex-wrap items-center gap-2">
+                    <label className="text-xs text-gray-600 dark:text-slate-300">
+                      Reason for rejection{REJECT_REASON_REQUIRED ? "" : " (optional)"}
+                      <input
+                        value={rejectNote}
+                        maxLength={2000}
+                        onChange={(e) => setRejectNote(e.target.value)}
+                        className="ml-2 rounded border border-gray-300 px-2 py-1 text-sm dark:border-white/15 dark:bg-slate-900"
+                      />
+                    </label>
+                    <button
+                      disabled={busyId === r.id || (REJECT_REASON_REQUIRED && !rejectNote.trim())}
+                      onClick={() => onDecide(r.id, "rejected")}
+                      className="rounded bg-red-600 px-2.5 py-1 text-xs font-medium text-white disabled:opacity-50"
+                    >
+                      Confirm rejection
+                    </button>
+                    <button
+                      onClick={() => setRejectingId(null)}
+                      className="rounded border border-gray-300 px-2.5 py-1 text-xs dark:border-white/15"
+                    >
+                      Cancel
                     </button>
                   </div>
                 )}

@@ -5,9 +5,16 @@ import { useEffect, useState } from "react"
 import { api, ApiError } from "@/lib/api"
 
 import { formatDateTime } from "./assignmentsApi"
+import { classroomEnabled } from "@/components/classroom/classroomCore"
+import StudentSubmitBox from "@/components/classroom/StudentSubmitBox"
 import type { AssignmentWithStatus, SubmissionOut } from "./assignmentsApi"
 
 // Student view: list this section's assignments, submit work, see grades.
+// CA-05 (build flag NEXT_PUBLIC_TEACHING_CLASSROOM_ENABLED): each card opens the
+// classroom submission box (deadline/late state, file attachment, lock after
+// grading, history); it falls back to this form when the server feature is off.
+const CLASSROOM_UI = classroomEnabled()
+
 export default function AssignmentStudentPanel() {
 	const [items, setItems] = useState<AssignmentWithStatus[]>([])
 	const [loading, setLoading] = useState(true)
@@ -17,9 +24,12 @@ export default function AssignmentStudentPanel() {
 	>({})
 	const [savingId, setSavingId] = useState<number | null>(null)
 	const [feedbacks, setFeedbacks] = useState<Record<number, SubmissionOut>>({})
+	const [openId, setOpenId] = useState<number | null>(null)
 
-	async function load() {
-		setLoading(true)
+	// `silent` keeps the list on screen (used after a classroom submission so the
+	// open card and its confirmation stay visible).
+	async function load(silent = false) {
+		if (!silent) setLoading(true)
 		setError(null)
 		try {
 			const data = await api.get("/assignments/me")
@@ -120,6 +130,31 @@ export default function AssignmentStudentPanel() {
 								<span className={badgeClass}>{badgeLabel}</span>
 							</div>
 
+							{CLASSROOM_UI ? (
+								<button
+									type="button"
+									onClick={() => setOpenId(openId === a.id ? null : a.id)}
+									aria-expanded={openId === a.id}
+									className="mt-3 text-xs font-medium text-indigo-600 underline dark:text-indigo-300"
+								>
+									{openId === a.id ? "Hide details" : a.submitted ? "View my submission" : "Open and submit"}
+								</button>
+							) : null}
+							{CLASSROOM_UI && openId !== a.id ? null : CLASSROOM_UI ? (
+								<StudentSubmitBox assignmentId={a.id} onSubmitted={() => void load(true)} legacy={legacyBody(a, form, fb)} />
+							) : (
+								legacyBody(a, form, fb)
+							)}
+						</div>
+					)
+				})
+			)}
+		</div>
+	)
+
+	function legacyBody(a: AssignmentWithStatus, form: { content: string; link: string }, fb: SubmissionOut | undefined) {
+		return (
+			<>
 							{a.submission_status === "graded" ? (
 								<div className="mt-3 rounded-md bg-emerald-500/10 p-3 text-sm text-emerald-600 dark:text-emerald-300">
 									Score: {a.marks} / {a.max_marks}
@@ -178,10 +213,7 @@ export default function AssignmentStudentPanel() {
 									</button>
 								</div>
 							)}
-						</div>
-					)
-				})
-			)}
-		</div>
-	)
+			</>
+		)
+	}
 }
