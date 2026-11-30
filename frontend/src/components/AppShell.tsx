@@ -27,6 +27,7 @@ import { useMockInterviewNavItem } from "@/components/mock-interview/mockIntervi
 import { useInterviewOpsNavItem } from "@/components/interview-operations/opsApi"
 import { useCompanyProfilesNavItem } from "@/components/interview-company-profiles/companyProfilesApi"
 import { usePlacementHubNavItem } from "@/components/placement-hub/placementApi"
+import { useRecruitmentNavItem } from "@/components/placement-recruitment/useRecruitmentAccess"
 import { Skeleton } from "@/components/ui/states"
 import { FACE_ENABLED } from "@/components/face/FaceUnavailableNotice"
 import { ACCOUNT_PASSWORD_PATH, passwordManagementEnabled } from "@/components/account/passwordPolicy"
@@ -117,6 +118,8 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 	const companyProfilesNavItem = useCompanyProfilesNavItem(user?.role)
 	// Phase 9.2: Placement Hub; null (no request) unless its build flag is on.
 	const placementHubNavItem = usePlacementHubNavItem(user?.role)
+	// CA-07: Placements & Recruitment; null (no request) unless its build flag is on.
+	const recruitmentNavItem = useRecruitmentNavItem(user?.role)
 
 	// L8: mobile navigation drawer (only reachable below the `md` breakpoint).
 	const [navOpen, setNavOpen] = useState(false)
@@ -210,7 +213,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 	const nav = (
 		passwordNavItem && user.must_change_password
 			? [passwordNavItem]
-			: [...baseNav, studentHubNavItem, classroomNavItem, instituteAdminNavItem, placementHubNavItem, mockInterviewNavItem, interviewOpsNavItem, companyProfilesNavItem, passwordNavItem]
+			: [...baseNav, studentHubNavItem, classroomNavItem, instituteAdminNavItem, placementHubNavItem, recruitmentNavItem, mockInterviewNavItem, interviewOpsNavItem, companyProfilesNavItem, passwordNavItem]
 	).filter((item): item is NonNullable<typeof item> => item !== null)
 
 	const isActive = (href: string) => isNavItemActive(href, pathname)
