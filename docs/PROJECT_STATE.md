@@ -1,6 +1,6 @@
 # CampusAI — Project State (product level)
 
-**Last updated:** 2026-11-29 (CA-03 closed by the owner; local commits only — see `docs/SESSION_HANDOFF_CA-03.md` §18).
+**Last updated:** 2026-11-30 (CA-04 implemented and verified locally, IN PROGRESS pending owner review — `docs/SESSION_HANDOFF_CA-04.md`; CA-03 closed 2026-11-29).
 
 This file records the **phase execution status** of the master roadmap (`docs/ROADMAP.md`). It does not repeat other
 documents:
@@ -23,12 +23,13 @@ scheme and is not renamed; **`CA-10` = Analytics, Communication & Platform Optim
 | CA-01 — Multi-Tenant Security & Isolation | **Deferred by owner** (uncommitted work preserved in `D:\Campus_Ai-tenant-hardening`) |
 | CA-02 — Pilot Readiness & Release Acceptance | **Deferred by owner** |
 | CA-03 — Account & Password Management | **CLOSED (Owner Accepted with Documented Limitations)**, 2026-11-29. CA-03.1–CA-03.6 accepted; CA-03.7 lockout, CA-03.8 forgot-password email (pending an email provider), CA-03.9 session management / logout everywhere DEFERRED. Flags default off. Committed locally on `feature/ca-03-account-password` (`8155947` backend, `ffaf9c7` tests, `3b78b4b` frontend, `a5fb4fc` docs, plus a docs-only closure commit); not pushed, no PR, not merged, not deployed. Evidence (chronology): full backend suite 878 passed / 0 failed / 34 skipped, `tests_pg_api` 247 passed / 2 skipped, Postgres RLS 34 passed — all **before** the final login-vs-reset fix; **after** it: targeted backend regression 85 passed, SQLite concurrency 11 passed, Postgres lock 5 passed. Migration up/down/up on disposable PostgreSQL 16 passed; frontend unit 230 passed, tsc passed, lint 0 errors (2 existing warnings); browser workflows A–D 40/40 and E 12/12 before the final fixes. Not rerun after the final fix: full backend / Postgres API / RLS suites, browser workflows; Playwright smoke not run; 2 Redis tests skipped — accepted by the owner. `docs/SESSION_HANDOFF_CA-03.md` §18 |
-| CA-04 — Institute Administration & Academic Structure | **PLANNED — NOT STARTED** (next planned phase) |
+| CA-04 — Institute Administration & Academic Structure | **IN PROGRESS — implemented, final verification recorded, awaiting owner review** (2026-11-29/30). Worktree `D:\Campus_Ai-ca-04`, branch `feature/ca-04-institute-administration` from CA-03 HEAD `2c6b93c`. 14 of 15 steps Verified; CA-04.11 enforcement deferred to CA-05 by owner decision. Flags `INSTITUTE_ADMIN_ENABLED` / `NEXT_PUBLIC_INSTITUTE_ADMIN_ENABLED` default off. Migration `c4a7e1d2b3f5` (8 RLS tables + nullable columns). Final suites: backend 920 passed / 0 failed / 34 skipped; `tests_pg_api` 253 passed / 2 skipped; PG RLS + isolation 54 passed (+4 rerun); PG migration up/down/up OK; frontend unit 246/246, tsc OK, lint 0 errors; Playwright smoke 4/4 + CA-04 browser workflow 2/2. Not pushed, no PR, not merged, not deployed. `docs/SESSION_HANDOFF_CA-04.md` |
 | CA-05 … CA-11 | Future planned phases |
 
 ## Next-session starting point
-**CA-04 — Institute Administration & Academic Structure** is the next planned phase — **PLANNED, NOT STARTED**. Start it
-only with explicit owner authorization in a new session. Separately, the CA-03 release (push of
+**CA-04** awaits owner review (`docs/SESSION_HANDOFF_CA-04.md` §9–§10). **CA-05 — Teaching & Classroom Management** is the
+next planned phase; it must also enforce the CA-04.11 teacher-to-assigned-class restriction. Start it only with explicit
+owner authorization in a new session. Separately, the CA-03 release (push of
 `feature/ca-03-account-password`, PR, merge, per-environment flag decision, migration on real databases) awaits owner
 approval; nothing has been pushed.
 
@@ -45,7 +46,9 @@ approval; nothing has been pushed.
   - `D:\Campus_Ai-tenant-hardening` — `fix/tenant-section-hardening` @ `9a11af7`, uncommitted CA-01 work.
   - `D:\Campus_Ai` — original protected checkout, `feature/student-approval` @ `7f99e0b`.
 - **Alembic:** 62 revisions, head `f3a5c7e9b1d2` on `origin/main`. CA-03 branch (local): 63 revisions, head
-  `b8d4f6a2c1e3` (`users.must_change_password`, `password_changed_at`, `token_version`).
+  `b8d4f6a2c1e3` (`users.must_change_password`, `password_changed_at`, `token_version`). CA-04 branch (local): 64
+  revisions, head `c4a7e1d2b3f5`.
+- **CA-04 worktree:** `D:\Campus_Ai-ca-04` — `feature/ca-04-institute-administration` from `2c6b93c` (CA-03 HEAD).
 - **Last recorded full backend run:** 835 passed / 0 failed / 34 skipped (2026-11-25, release handoff §4). PostgreSQL
   and RLS suite results are historical runs only.
 

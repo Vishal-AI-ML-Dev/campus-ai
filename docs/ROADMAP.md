@@ -22,7 +22,7 @@ a `CA-` identifier. The earlier "Phase 0 / 10–20" numbers below are recorded o
 | CA-01 | Multi-Tenant Security & Isolation | Phase 10 | **DEFERRED BY OWNER** (scope preserved; not cancelled, not completed) |
 | CA-02 | Pilot Readiness & Release Acceptance | Phase 11 | **DEFERRED BY OWNER** (scope preserved; not cancelled, not completed) |
 | CA-03 | Account & Password Management | Phase 12 | **CLOSED (Owner Accepted with Documented Limitations)** — CA-03.1–.6 accepted; CA-03.7–.9 deferred |
-| CA-04 | Institute Administration & Academic Structure | Phase 13 | **PLANNED — NOT STARTED** (next planned phase) |
+| CA-04 | Institute Administration & Academic Structure | Phase 13 | **IN PROGRESS** — implemented + verified locally, awaiting owner review |
 | CA-05 | Teaching & Classroom Management | Phase 14 | Future planned |
 | CA-06 | Student Experience & Lifecycle | Phase 15 | Future planned |
 | CA-07 | Placement & Recruitment Management | Phase 16 | Future planned |
@@ -97,10 +97,14 @@ fix (targeted regression after it) — accepted limitation. Record: `docs/SESSIO
 - Faculty-to-subject and section mapping
 - Institute reports and exports
 
-**STATUS: PLANNED — NOT STARTED.** Next planned phase; begins only with explicit owner authorization.
+**STATUS: IN PROGRESS (2026-11-29/30).** Implemented on `feature/ca-04-institute-administration` (worktree
+`D:\Campus_Ai-ca-04`, based on CA-03 HEAD `2c6b93c`), flags `INSTITUTE_ADMIN_ENABLED` /
+`NEXT_PUBLIC_INSTITUTE_ADMIN_ENABLED` default off. CA-04.1–.10 and .12–.15 Verified; CA-04.11 mapping done, enforcement
+in teacher routes deferred to CA-05 (owner decision). Final regression recorded; not pushed/merged/deployed; closes
+only with owner approval. Record: `docs/SESSION_HANDOFF_CA-04.md`.
 
 ## CA-05 — Teaching & Classroom Management
-- Assigned subject/section permissions
+- Assigned subject/section permissions (enforce the CA-04 faculty mappings: `services.institute_admin.assigned_section_ids` / `assigned_subject_ids`)
 - Attendance correction and audit
 - Complete assignment lifecycle
 - Deadlines and late submissions
