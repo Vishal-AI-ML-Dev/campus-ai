@@ -24,7 +24,7 @@ a `CA-` identifier. The earlier "Phase 0 / 10–20" numbers below are recorded o
 | CA-03 | Account & Password Management | Phase 12 | **CLOSED (Owner Accepted with Documented Limitations)** — CA-03.1–.6 accepted; CA-03.7–.9 deferred |
 | CA-04 | Institute Administration & Academic Structure | Phase 13 | **CLOSED (Owner Accepted with Documented Limitations)** — CA-04.11 enforcement transferred to CA-05 |
 | CA-05 | Teaching & Classroom Management | Phase 14 | **CLOSED (Owner Accepted with Documented Limitations)** — storage verified on a local Supabase Storage server only; enforcement only with the flag on |
-| CA-06 | Student Experience & Lifecycle | Phase 15 | **PLANNED — NOT STARTED** (next planned phase) |
+| CA-06 | Student Experience & Lifecycle | Phase 15 | **IMPLEMENTED AND VERIFIED LOCALLY — AWAITING OWNER ACCEPTANCE** (reminder delivery, interview/offer-expiry items deferred) |
 | CA-07 | Placement & Recruitment Management | Phase 16 | Future planned |
 | CA-08 | AI Career Intelligence & RAG Engineering | Phase 17 | Future planned |
 | CA-09 | AI Mock Interview & Assessment Platform | Phase 18 | Future planned |
@@ -128,9 +128,13 @@ skipped, PG API 256 + 2 skipped (both then passed on a disposable Redis), RLS 54
 - Teacher announcements
 
 ## CA-06 — Student Experience & Lifecycle
-**STATUS: PLANNED — NOT STARTED.** Begins only with explicit owner authorization. Base: the latest committed CA-05
-closure HEAD on `feature/ca-05-teaching-classroom` (not `origin/main`); proposed branch
-`feature/ca-06-student-experience`, proposed worktree `D:\Campus_Ai-ca-06` (not created yet).
+**STATUS: IMPLEMENTED AND VERIFIED LOCALLY — AWAITING OWNER ACCEPTANCE, 2026-11-30.** Worktree `D:\Campus_Ai-ca-06`,
+branch `feature/ca-06-student-experience` from CA-05 closure HEAD `8ab18ef`; local commits `fec19c9`, `c41a669`,
+`f931406`, `d3f5f9c` + docs; flags off by default; migration `e6f9a3b5d7c8` (`student_profiles`, RLS). Final regression:
+backend 998/0/36 skipped, PG API 261/2 skipped (Redis), RLS 54, migration up/down/up passed, frontend unit 285/285, tsc
+clean, ESLint 0 errors, browser smoke 4/4 + CA-06 3/3 + CA-05 4/4 + CA-04 2/2. Deferred: scheduled/e-mail reminders,
+interview schedules and offer-expiry notifications/enforcement (CA-07), subject-wise attendance. Record:
+`docs/SESSION_HANDOFF_CA-06.md`. Not pushed/merged/deployed.
 - Student profile and academic dashboard
 - Academic progress and attendance history
 - Assignment dashboard and submissions

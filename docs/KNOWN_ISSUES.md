@@ -1,6 +1,6 @@
 # CampusAI — Known Issues (product gaps)
 
-**Last updated:** 2026-11-30 (CA-05 closed by the owner with documented limitations; CA-04 closed with documented limitations; CA-03 closed; notes below). Source: read-only product gap discovery audit of the release
+**Last updated:** 2026-11-30 (CA-06 implemented on its branch — limitations S1–S8 below; CA-05 closed by the owner with documented limitations; CA-04 closed with documented limitations; CA-03 closed; notes below). Source: read-only product gap discovery audit of the release
 baseline (`origin/main` `9a11af7`), checked against source code. Nothing listed here has been fixed on `main`; CA-03 branch notes are marked inline.
 
 **Release blockers, pilot limitations and risks** (AI caps, dependency advisories, CI, staging, email alerts, backups,
@@ -73,6 +73,18 @@ departments/sections/subjects; exports are not rate-limited.
 | C4 | Deadline changes do not recompute `is_late` of existing submissions (by design) | — |
 | C5 | Result scope follows the student's current section (moved students: admin corrects) | future |
 | C6 | ~~Assignment grade visibility~~ — **decided by the owner**: grades/feedback visible immediately; subject results keep the publish workflow; late status fixed at submission time | — |
+
+## CA-06 limitations (branch `feature/ca-06-student-experience`; `docs/SESSION_HANDOFF_CA-06.md` §13)
+| # | Limitation | Next |
+|---|---|---|
+| S1 | Reminders are computed in-app only; no scheduled / e-mail / push delivery (no scheduler, no e-mail provider) | CA-02 / CA-10 |
+| S2 | No interview-round or schedule data exists, so neither tracking nor notifications for interviews; offer expiry is shown, not enforced | CA-07 |
+| S3 | Attendance is recorded per day per section, so subject-wise attendance cannot be shown | future data-model decision |
+| S4 | Résumé PDF font (DejaVu Sans) lacks Indic scripts (e.g. Devanagari): such characters print as missing glyphs | add a Noto font + shaping if needed |
+| S5 | Doubts module reused unchanged; teacher-side doubt scoping still open (CA-05 C3) | CA-10 |
+| S6 | `/student/export` and `/student/resume.pdf` are not rate-limited beyond authentication (own bounded data; per-IP limits would throttle a campus NAT) | CA-10 |
+| S7 | Stored study-material files open through the existing `/files/sign-download`; not exercised against real storage in CA-06 | hosted storage verification (CA-05 A2) |
+| S8 | Pre-existing (not CA-06): with CA-05 off, the legacy `POST /assignments` looks up the section without a tenant check; the CA-06 notification it triggers is still limited to the creator's own institute | CA-01 |
 
 ## Redundancies (for CA-10 cleanup)
 Legacy placement pages alongside Placement Hub v2 (two eligibility engines, three analytics surfaces); orphan
