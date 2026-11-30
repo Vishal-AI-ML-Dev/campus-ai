@@ -123,8 +123,10 @@ test("A-H: student home, profile, academics, assignments, grades, notifications,
 	expect(graded.ok(), await graded.text()).toBeTruthy();
 	await openTab(page, "Grades");
 	await expect(panel(page).getByText(title)).toBeVisible();
-	await expect(panel(page).getByText("17 / 20")).toBeVisible();
-	await expect(panel(page).getByText("Clear work " + RUN)).toBeVisible();
+	// Scope to this run's grade row: earlier runs on the same database leave other graded work.
+	const gradeRow = panel(page).getByRole("listitem").filter({ hasText: title }).filter({ hasText: "Clear work " + RUN }).first();
+	await expect(gradeRow.getByText("17 / 20")).toBeVisible();
+	await expect(gradeRow.getByText("Clear work " + RUN)).toBeVisible();
 	expect((await student.post(`/assignments/${asg.id}/submit`, { content: "overwrite" })).status()).toBe(409);
 
 	// F. notification centre: academic filter, mark all read
