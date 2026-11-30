@@ -16,6 +16,8 @@ import { useEffect, useState } from "react"
 import { api } from "@/lib/api"
 import { useCurrentUser, type Role } from "@/lib/auth"
 import { useDashboardNav } from "@/components/AppShell"
+import HomePanel from "@/components/student/HomePanel"
+import { studentExperienceEnabled } from "@/components/student/studentCore"
 
 // Short blurb per quick-link, keyed by destination href.
 const BLURBS: Record<string, string> = {
@@ -28,6 +30,7 @@ const BLURBS: Record<string, string> = {
 	"/dashboard/offers": "View placement offers and accept or decline them.",
 	"/dashboard/mentor": "Ask the AI mentor, grounded on your verified profile.",
 	"/dashboard/verify": "Review and verify student skill & project claims.",
+	"/dashboard/student": "Your classes, work, results, portfolio and placement in one place.",
 	"/dashboard/gradebook": "Manage subjects and enter student marks.",
 	"/dashboard/drives": "Post placement drives and check eligibility.",
 	"/dashboard/applications": "Review applicants and shortlist candidates.",
@@ -59,6 +62,8 @@ const BLURBS: Record<string, string> = {
 	"/dashboard/interview-company-profiles": "Company profiles that focus practice interviews.",
 }
 
+const STUDENT_HUB_UI = studentExperienceEnabled()
+
 const ROLE_TAGLINE: Record<Role, string> = {
 	student: "Build a verified profile and stay placement-ready.",
 	teacher: "Verify student claims and manage your classes.",
@@ -82,6 +87,13 @@ export default function DashboardHome() {
 			<p className="mt-2 text-slate-500 dark:text-slate-400">{ROLE_TAGLINE[user.role]}</p>
 
 			{user.role === "admin" && <AdminStats />}
+
+			{/* CA-06: the student's own summary (build flag on; hidden if the server has it off). */}
+			{user.role === "student" && STUDENT_HUB_UI ? (
+				<div className="mt-6">
+					<HomePanel hideWhenOff />
+				</div>
+			) : null}
 
 			{/* Internal college feeds are hidden from external recruiters. */}
 			{user.role !== "recruiter" && (

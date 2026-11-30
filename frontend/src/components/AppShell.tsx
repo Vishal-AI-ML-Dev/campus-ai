@@ -32,6 +32,7 @@ import { FACE_ENABLED } from "@/components/face/FaceUnavailableNotice"
 import { ACCOUNT_PASSWORD_PATH, passwordManagementEnabled } from "@/components/account/passwordPolicy"
 import { INSTITUTE_ADMIN_PATH, instituteAdminEnabled } from "@/components/institute-admin/instituteAdminCore"
 import { CLASSROOM_PATH, classroomEnabled } from "@/components/classroom/classroomCore"
+import { STUDENT_PATH, studentExperienceEnabled } from "@/components/student/studentCore"
 
 // CA-03 build flag (NEXT_PUBLIC_PASSWORD_MANAGEMENT_ENABLED, default off).
 const PASSWORD_MANAGEMENT_UI = passwordManagementEnabled()
@@ -39,6 +40,8 @@ const PASSWORD_MANAGEMENT_UI = passwordManagementEnabled()
 const INSTITUTE_ADMIN_UI = instituteAdminEnabled()
 // CA-05 build flag (NEXT_PUBLIC_TEACHING_CLASSROOM_ENABLED, default off).
 const CLASSROOM_UI = classroomEnabled()
+// CA-06 build flag (NEXT_PUBLIC_STUDENT_EXPERIENCE_ENABLED, default off).
+const STUDENT_HUB_UI = studentExperienceEnabled()
 
 const FACE_NAV_HREFS = new Set(["/dashboard/face-enroll", "/dashboard/face-attendance"])
 
@@ -199,10 +202,15 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 		CLASSROOM_UI && (user.role === "teacher" || user.role === "admin")
 			? { label: "Classroom", href: CLASSROOM_PATH, icon: "\u{1F4DA}" }
 			: null
+	// CA-06: the student hub for students, only with the flag on.
+	const studentHubNavItem: NavItem | null =
+		STUDENT_HUB_UI && user.role === "student"
+			? { label: "My Student Hub", href: STUDENT_PATH, icon: "\u{1F393}" }
+			: null
 	const nav = (
 		passwordNavItem && user.must_change_password
 			? [passwordNavItem]
-			: [...baseNav, classroomNavItem, instituteAdminNavItem, placementHubNavItem, mockInterviewNavItem, interviewOpsNavItem, companyProfilesNavItem, passwordNavItem]
+			: [...baseNav, studentHubNavItem, classroomNavItem, instituteAdminNavItem, placementHubNavItem, mockInterviewNavItem, interviewOpsNavItem, companyProfilesNavItem, passwordNavItem]
 	).filter((item): item is NonNullable<typeof item> => item !== null)
 
 	const isActive = (href: string) => isNavItemActive(href, pathname)

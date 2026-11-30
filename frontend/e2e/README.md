@@ -8,6 +8,7 @@
 | --- | --- |
 | `smoke.spec.ts` | Logs in as each role and opens every dashboard page, recording HTTP 4xx/5xx, uncaught JS errors, `console.error` and error-boundary text. |
 | `demo-capture.spec.ts` | Captures screenshots for documentation. Configured through `DEMO_*` variables (see `../demo.env.example`). |
+| `student-experience.spec.ts` | CA-06 student hub workflows A-N on a local stack (backend `STUDENT_EXPERIENCE_ENABLED` + `TEACHING_CLASSROOM_ENABLED` with the institutes listed, frontend built with `NEXT_PUBLIC_STUDENT_EXPERIENCE_ENABLED=true`); synthetic accounts from `E2E_*` variables listed in the spec header. |
 
 ## Targets
 
