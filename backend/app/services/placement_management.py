@@ -514,6 +514,11 @@ def apply(db: Session, student: User, drive_id: int) -> Application:
     blockers = apply_blockers(ctx)
     if blockers:
         raise _http(status.HTTP_400_BAD_REQUEST, blockers[0])
+    # CA-07 (no-op while off): no new applications once the company is
+    # deactivated or no longer verified.
+    from app.services import placement_recruitment as ca07
+
+    ca07.check_company_open_for_applications(db, drive)
 
     existing = db.scalar(
         select(Application.id).where(

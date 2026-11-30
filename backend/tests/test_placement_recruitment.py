@@ -489,6 +489,21 @@ def test_scenario_d_deadline_and_unpublished(client, w, session, ca07, monkeypat
     assert apply(client, w["h_s1"], cancelled).status_code == 400
 
 
+def test_no_applications_after_company_deactivated_or_unverified(client, w, session, ca07):
+    ca07(w["a"])
+    h = w["h_tpo"]
+    cid = mk_company(client, h)
+    did = mk_drive(client, h, cid)
+    client.post(f"{R}/companies/{cid}/active", json={"active": False, "reason": "Paused"}, headers=h)
+    r = apply(client, w["h_s1"], did)
+    assert r.status_code == 400 and "not accepting" in r.json()["detail"]
+    client.post(f"{R}/companies/{cid}/active", json={"active": True}, headers=h)
+    client.post(f"{R}/companies/{cid}/verification", json={"status": "pending"}, headers=h)
+    assert apply(client, w["h_s1"], did).status_code == 400
+    client.post(f"{R}/companies/{cid}/verification", json={"status": "verified"}, headers=h)
+    assert apply(client, w["h_s1"], did).status_code == 201
+
+
 def test_drive_edit_locks_criteria_once_applications_exist(client, w, session, ca07):
     ca07(w["a"])
     h = w["h_tpo"]

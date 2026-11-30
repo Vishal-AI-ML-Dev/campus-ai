@@ -933,6 +933,19 @@ def check_publishable(db: Session, drive: Drive) -> None:
         raise conflict("The company is inactive; reactivate it before publishing the drive.")
 
 
+def check_company_open_for_applications(db: Session, drive: Drive) -> None:
+    """Hook (v2 apply): with CA-07 on, a drive whose company was deactivated or
+    lost its verification after publishing takes no new applications."""
+    if not enabled_for_tenant(drive.tenant_id) or drive.recruiter_id is None:
+        return
+    company = db.get(Recruiter, drive.recruiter_id)
+    if company is None or company.tenant_id != drive.tenant_id:
+        return
+    verification, active = company_state(get_profile(db, company), company)
+    if verification != "verified" or not active:
+        raise _http(status.HTTP_400_BAD_REQUEST, "This drive is not accepting applications.")
+
+
 def record_drive_lifecycle(db: Session, actor: User, drive: Drive, current: str, to: str) -> None:
     """Hook (v2 lifecycle): history + the cancellation reason (CA-07 on only)."""
     if not enabled_for_tenant(drive.tenant_id):
