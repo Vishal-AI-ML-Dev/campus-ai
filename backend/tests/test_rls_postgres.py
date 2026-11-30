@@ -82,6 +82,15 @@ RLS_TABLES = [
     "mock_interview_sessions",
     "mock_interview_turns",
     "mock_interview_reports",
+    # CA-04 institute administration (migration c4a7e1d2b3f5).
+    "institute_profiles",
+    "academic_years",
+    "academic_terms",
+    "batches",
+    "faculty_subject_assignments",
+    "faculty_section_assignments",
+    "student_progression_runs",
+    "student_enrollments",
 ]
 
 
