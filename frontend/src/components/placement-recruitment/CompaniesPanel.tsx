@@ -6,9 +6,9 @@
 import { useState } from "react"
 import { api } from "@/lib/api"
 import { useApiResource } from "@/lib/useApiResource"
-import { Card, ConfirmButton, Field, Notice, Table, inputClass, primaryBtn, secondaryBtn, td, useAction } from "@/components/institute-admin/ui"
+import { Badge, Card, ConfirmButton, Field, Notice, Table, inputClass, primaryBtn, secondaryBtn, td, useAction } from "@/components/institute-admin/ui"
 import { EmptyState, ErrorState, LoadingState } from "@/components/ui/states"
-import { API, fmtDate, label, lifecycleTone, query, safeHref, verificationTone } from "./recruitmentCore"
+import { API, fmtDate, lifecycleTone, query, safeHref, verificationLabel, verificationTone } from "./recruitmentCore"
 import type { Company, CompanyDetail, RecruiterRecord } from "./recruitmentApi"
 import { HistoryList, Pager, ReasonButton, StatusBadge, Toggle, usePaged } from "./shared"
 
@@ -165,7 +165,7 @@ export default function CompaniesPanel() {
 								</td>
 								<td className={td}>{c.industry ?? "—"}</td>
 								<td className={td}>
-									<StatusBadge tone={verificationTone(c.verification_status)} value={c.verification_status} />
+									<Badge tone={verificationTone(c.verification_status)}>{verificationLabel(c.verification_status)}</Badge>
 								</td>
 								<td className={td}>{c.is_active ? <StatusBadge tone="green" value="active" /> : <StatusBadge tone="red" value="inactive" />}</td>
 								<td className={td}>{c.recruiter_count}</td>
@@ -209,7 +209,7 @@ function CompanyDetailCard({ id, onChanged }: { id: number; onChanged: () => voi
 			title={c.company_name}
 			actions={
 				<span className="flex flex-wrap gap-2">
-					<StatusBadge tone={verificationTone(c.verification_status)} value={c.verification_status} />
+					<Badge tone={verificationTone(c.verification_status)}>{verificationLabel(c.verification_status)}</Badge>
 					{c.is_active ? <StatusBadge tone="green" value="active" /> : <StatusBadge tone="red" value="inactive" />}
 				</span>
 			}
@@ -240,7 +240,7 @@ function CompanyDetailCard({ id, onChanged }: { id: number; onChanged: () => voi
 					<div><dt className="text-xs text-slate-500">Headquarters</dt><dd>{c.headquarters ?? "—"}</dd></div>
 					<div><dt className="text-xs text-slate-500">Website</dt><dd>{website ? <a className="text-indigo-600 hover:underline dark:text-indigo-300" href={website} target="_blank" rel="noopener noreferrer">{c.website}</a> : "—"}</dd></div>
 					<div><dt className="text-xs text-slate-500">Contact</dt><dd>{[c.contact_name, c.contact_email, c.contact_phone].filter(Boolean).join(" · ") || "—"}</dd></div>
-					<div><dt className="text-xs text-slate-500">Verification</dt><dd>{label(c.verification_status)}{c.verified_by_name ? ` by ${c.verified_by_name} on ${fmtDate(c.verified_at)}` : ""}{c.verification_note ? ` — ${c.verification_note}` : ""}</dd></div>
+					<div><dt className="text-xs text-slate-500">Verification</dt><dd>{verificationLabel(c.verification_status)}{c.verified_by_name ? ` by ${c.verified_by_name} on ${fmtDate(c.verified_at)}` : ""}{c.verification_note ? ` — ${c.verification_note}` : ""}</dd></div>
 					<div><dt className="text-xs text-slate-500">Placed students (accepted offers)</dt><dd>{c.placed_students}</dd></div>
 					{c.about ? <div className="sm:col-span-2"><dt className="text-xs text-slate-500">About</dt><dd className="whitespace-pre-line">{c.about}</dd></div> : null}
 					{!c.is_active && c.status_note ? <div className="sm:col-span-2"><dt className="text-xs text-slate-500">Deactivation reason</dt><dd>{c.status_note}</dd></div> : null}

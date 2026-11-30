@@ -32,6 +32,7 @@ import {
 	slotProblems,
 	stageTone,
 	tabsFor,
+	verificationLabel,
 	verificationTone,
 } from "../../src/components/placement-recruitment/recruitmentCore.ts"
 
@@ -89,6 +90,9 @@ describe("formatting", () => {
 		assert.equal(verificationTone("verified"), "green")
 		assert.equal(verificationTone("rejected"), "red")
 		assert.equal(verificationTone("pending"), "amber")
+		assert.equal(verificationLabel("rejected"), "Rejected") // never the application wording "Not selected"
+		assert.equal(verificationLabel("pending"), "Pending verification")
+		assert.equal(label("verified"), "Verified")
 		assert.equal(lifecycleTone("cancelled"), "red")
 		assert.equal(offerTone("expired"), "red")
 		assert.equal(offerTone("accepted"), "green")

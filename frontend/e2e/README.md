@@ -9,6 +9,7 @@
 | `smoke.spec.ts` | Logs in as each role and opens every dashboard page, recording HTTP 4xx/5xx, uncaught JS errors, `console.error` and error-boundary text. |
 | `demo-capture.spec.ts` | Captures screenshots for documentation. Configured through `DEMO_*` variables (see `../demo.env.example`). |
 | `student-experience.spec.ts` | CA-06 student hub workflows A-N on a local stack (backend `STUDENT_EXPERIENCE_ENABLED` + `TEACHING_CLASSROOM_ENABLED` with the institutes listed, frontend built with `NEXT_PUBLIC_STUDENT_EXPERIENCE_ENABLED=true`); synthetic accounts from `E2E_*` variables listed in the spec header. |
+| `placement-recruitment.spec.ts` | CA-07 workflows on a local stack (backend `PLACEMENT_MANAGEMENT_*` + `PLACEMENT_RECRUITMENT_*` with institute A listed and institute B not listed; frontend built with `NEXT_PUBLIC_PLACEMENT_MANAGEMENT_ENABLED=true` and `NEXT_PUBLIC_PLACEMENT_RECRUITMENT_ENABLED=true`); `E2E_*` accounts listed in the spec header. In Git Bash set `MSYS_NO_PATHCONV=1` (or leave `NEXT_PUBLIC_API_PREFIX` unset) when building, otherwise `/v1` is rewritten to a Windows path. |
 
 ## Targets
 

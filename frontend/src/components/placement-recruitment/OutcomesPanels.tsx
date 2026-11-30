@@ -44,7 +44,7 @@ export function OffersPanel() {
 				<p className="mb-3 text-xs text-slate-500">
 					An offer expires after its response date (end of that day, UTC). There is no background scheduler: expiry is applied whenever offers are viewed or answered, and by “Run expiry check”. Acceptance after the date is always refused.
 				</p>
-				{issuing ? <IssueOffer onDone={() => { setIssuing(false); paged.reload() }} /> : null}
+				{issuing ? <IssueOffer onDone={() => { setIssuing(false); paged.reload(); action.setSuccess("Offer issued; the student has been notified.") }} /> : null}
 				{action.error ? <Notice kind="error">{action.error}</Notice> : null}
 				{action.success ? <Notice kind="success">{action.success}</Notice> : null}
 				<select className={`${inputClass} mb-3 max-w-xs`} value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Offer status filter">
@@ -104,7 +104,7 @@ function IssueOffer({ onDone }: { onDone: () => void }) {
 						package_lpa: pkg === "" ? null : Number(pkg), note: note.trim() || null,
 					})
 					onDone()
-				}, "Offer issued; the student has been notified.")
+				})
 			}}
 		>
 			<div className="grid gap-3 sm:grid-cols-3">
@@ -192,7 +192,7 @@ export function PlacementsPanel({ access }: { access: Access }) {
 				</Table>
 			)}
 			<Pager paged={paged} />
-			{editing ? <CorrectRecord record={editing} onDone={() => { setEditing(null); paged.reload() }} onCancel={() => setEditing(null)} /> : null}
+			{editing ? <CorrectRecord record={editing} onDone={() => { setEditing(null); paged.reload(); action.setSuccess("Record corrected; the change is in its history.") }} onCancel={() => setEditing(null)} /> : null}
 			{historyId !== null ? <div className="mt-3"><HistoryList path={`${API}/placements/${historyId}/history`} /></div> : null}
 		</Card>
 	)

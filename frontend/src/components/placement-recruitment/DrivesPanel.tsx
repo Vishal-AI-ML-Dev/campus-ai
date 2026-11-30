@@ -26,6 +26,7 @@ import {
 	query,
 	slotProblems,
 	stageTone,
+	verificationLabel,
 	type SlotForm,
 } from "./recruitmentCore"
 import type { Applicant, ApplicationDetail, Candidate, ItemResult, Options, RecruitmentDrive, Round } from "./recruitmentApi"
@@ -120,7 +121,7 @@ function DriveFormFields({ form, setForm, options }: { form: DriveForm; setForm:
 					<select className={inputClass} value={form.company_id} onChange={set("company_id")}>
 						<option value="">Choose…</option>
 						{usable.map((c) => (
-							<option key={c.id} value={c.id}>{c.name} ({label(c.verification_status)})</option>
+							<option key={c.id} value={c.id}>{c.name} ({verificationLabel(c.verification_status)})</option>
 						))}
 					</select>
 				</Field>
@@ -618,8 +619,8 @@ function RoundCandidates({ drive, round, onChanged }: { drive: RecruitmentDrive;
 				</Table>
 			)}
 			<Pager paged={paged} />
-			{scheduling ? <ScheduleForm cand={scheduling} onDone={() => { setScheduling(null); reload() }} onCancel={() => setScheduling(null)} /> : null}
-			{resulting ? <ResultForm cand={resulting.c} correct={resulting.correct} path={resulting.correct ? `${API}/candidates/${resulting.c.id}/correct` : `${API}/candidates/${resulting.c.id}/result`} onDone={() => { setResulting(null); reload() }} onCancel={() => setResulting(null)} /> : null}
+			{scheduling ? <ScheduleForm cand={scheduling} onDone={() => { setScheduling(null); reload(); action.setSuccess("Schedule saved; the student has been notified.") }} onCancel={() => setScheduling(null)} /> : null}
+			{resulting ? <ResultForm cand={resulting.c} correct={resulting.correct} path={resulting.correct ? `${API}/candidates/${resulting.c.id}/correct` : `${API}/candidates/${resulting.c.id}/result`} onDone={() => { setResulting(null); reload(); action.setSuccess(resulting.correct ? "Result corrected; the student has been notified." : "Draft result saved.") }} onCancel={() => setResulting(null)} /> : null}
 			{historyId !== null ? <div className="mt-3"><HistoryList path={`${API}/candidates/${historyId}/history`} /></div> : null}
 		</div>
 	)

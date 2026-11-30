@@ -157,9 +157,11 @@ function RecruiterRounds({ driveId }: { driveId: number }) {
 	const [roundId, setRoundId] = useState<number | null>(null)
 	const cands = useApiResource<Candidate[]>(roundId ? `${API}/recruiter/rounds/${roundId}/candidates` : null)
 	const [editing, setEditing] = useState<Candidate | null>(null)
+	const [saved, setSaved] = useState(false)
 	if (rounds.error) return <ErrorState message={rounds.error} onRetry={rounds.reload} />
 	return (
 		<Card title="Interview rounds">
+			{saved ? <Notice kind="success">Draft result saved. The placement office publishes results.</Notice> : null}
 			<div className="flex flex-wrap gap-2">
 				{(rounds.data ?? []).map((r) => (
 					<button key={r.id} type="button" className={secondaryBtn} aria-pressed={roundId === r.id} onClick={() => setRoundId(r.id)}>
@@ -185,7 +187,7 @@ function RecruiterRounds({ driveId }: { driveId: number }) {
 					</div>
 				)
 			) : null}
-			{editing ? <ResultForm cand={editing} correct={false} path={`${API}/recruiter/candidates/${editing.id}/result`} onDone={() => { setEditing(null); cands.reload() }} onCancel={() => setEditing(null)} /> : null}
+			{editing ? <ResultForm cand={editing} correct={false} path={`${API}/recruiter/candidates/${editing.id}/result`} onDone={() => { setEditing(null); cands.reload(); setSaved(true) }} onCancel={() => setEditing(null)} /> : null}
 		</Card>
 	)
 }

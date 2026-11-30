@@ -79,6 +79,11 @@ export function verificationTone(status: string): Tone {
 	return status === "verified" ? "green" : status === "rejected" ? "red" : "amber"
 }
 
+/** Company verification wording (distinct from an application's "rejected"). */
+export function verificationLabel(status: string): string {
+	return ({ pending: "Pending verification", verified: "Verified", rejected: "Rejected" } as Record<string, string>)[status] ?? status
+}
+
 export function lifecycleTone(lifecycle: string): Tone {
 	return ({ draft: "slate", published: "green", closed: "amber", completed: "indigo", cancelled: "red" } as Record<string, Tone>)[lifecycle] ?? "slate"
 }
@@ -140,6 +145,10 @@ const LABELS: Record<string, string> = {
 	draft: "Draft",
 	published: "Published",
 	closed: "Closed",
+	verified: "Verified",
+	active: "Active",
+	inactive: "Inactive",
+	delivered: "Delivered",
 }
 
 export function label(value: string | null | undefined): string {
