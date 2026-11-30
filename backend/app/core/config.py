@@ -299,6 +299,13 @@ class Settings(BaseSettings):
     # either way; they only change through the flag-gated routes.
     PASSWORD_MANAGEMENT_ENABLED: bool = False
 
+    # CA-04 Institute Administration & Academic Structure (institute profile,
+    # academic years/terms, batches, archival, faculty mappings, enrolment,
+    # promotion, graduation, reports and exports under /institute-admin).
+    # Off (default) = every /institute-admin route is a 404 and the existing
+    # admin routes behave exactly as before.
+    INSTITUTE_ADMIN_ENABLED: bool = False
+
     @property
     def docs_enabled(self) -> bool:
         """Swagger UI, ReDoc and /openapi.json (Phase 7).

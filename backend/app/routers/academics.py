@@ -71,6 +71,11 @@ def create_subject(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Department not found"
         )
+    if department.archived_at is not None:
+        # CA-04.7: an archived department takes no new subjects.
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail="The department is archived"
+        )
     subject = Subject(
         tenant_id=department.tenant_id,
         name=payload.name,

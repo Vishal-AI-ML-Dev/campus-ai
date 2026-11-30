@@ -97,6 +97,18 @@ from app.models.placement_management import (
 )
 from app.models.placement_campaigns import PlacementCampaign, PlacementCampaignStudent
 
+# CA-04 institute administration & academic structure.
+from app.models.institute_admin import (
+    InstituteProfile,
+    AcademicYear,
+    AcademicTerm,
+    Batch,
+    FacultySubjectAssignment,
+    FacultySectionAssignment,
+    StudentEnrollment,
+    StudentProgressionRun,
+)
+
 __all__ = [
     "Base",
     "UserRole",
@@ -169,4 +181,12 @@ __all__ = [
     "PlacementDriveSettings",
     "PlacementDriveDepartment",
     "PlacementApplicationEvent",
+    "InstituteProfile",
+    "AcademicYear",
+    "AcademicTerm",
+    "Batch",
+    "FacultySubjectAssignment",
+    "FacultySectionAssignment",
+    "StudentEnrollment",
+    "StudentProgressionRun",
 ]

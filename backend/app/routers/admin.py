@@ -21,15 +21,17 @@ from fastapi import (
     Depends,
     File,
     HTTPException,
+    Query,
     Response,
     UploadFile,
     status,
 )
-from sqlalchemy import select
+from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.routers.audit import record_audit
+from app.services import institute_admin as institute_admin_svc
 from app.core.db import get_db
 from app.models import Department, Section, User, UserRole
 from pagination import Pagination, paginate, pagination_params
@@ -89,6 +91,7 @@ def list_users(
     role: UserRole | None = None,
     is_active: bool | None = None,
     approval_pending: bool | None = None,
+    q: str | None = Query(default=None, max_length=100),
     db: Session = Depends(get_db),
     admin: User = Depends(admin_only),
     page: Pagination = Depends(pagination_params),
@@ -97,8 +100,14 @@ def list_users(
 
     ``approval_pending=true`` lists only sign-up requests awaiting approval;
     ``is_active=false`` lists every inactive account (pending or disabled).
+    ``q`` (CA-04, optional) matches name or email, case-insensitively.
     """
     stmt = select(User).where(User.tenant_id == admin.tenant_id).order_by(User.id)
+    if q and q.strip():
+        like = f"%{q.strip().lower()}%"
+        stmt = stmt.where(
+            or_(func.lower(User.full_name).like(like), func.lower(User.email).like(like))
+        )
     if role is not None:
         stmt = stmt.where(User.role == role)
     if is_active is not None:
@@ -180,6 +189,16 @@ def update_user_role(
             status_code=status.HTTP_409_CONFLICT,
             detail="This sign-up request is pending; approve or decline it first",
         )
+    if (
+        institute_admin_svc.enabled()
+        and user.role == UserRole.admin
+        and payload.role != UserRole.admin
+    ):
+        # CA-04.3: never leave the institute without an active administrator
+        # (tenant lock: two admins demoting each other cannot both succeed).
+        institute_admin_svc.lock_tenant(db, admin.tenant_id)
+        db.refresh(user)
+        institute_admin_svc.guard_last_active_admin(db, admin.tenant_id, user)
     user.role = payload.role
     record_audit(
         db,
@@ -236,12 +255,29 @@ def update_user_status(
         db.commit()
         db.refresh(user)
         return user
+    sessions_note = ""
+    if institute_admin_svc.enabled() and not payload.is_active and user.is_active:
+        # CA-04.3 (flag on): keep at least one active administrator, and end
+        # every session of the disabled account at once (access tokens via
+        # token_version, refresh tokens revoked) instead of relying only on
+        # the per-request is_active check.
+        institute_admin_svc.lock_tenant(db, admin.tenant_id)
+        # Same users-row lock as refresh rotation / password change (CA-03.5),
+        # so no refresh can slip a new session in between.
+        user = lock_user_row(db, user.id)
+        institute_admin_svc.guard_last_active_admin(db, admin.tenant_id, user)
+        user.token_version = (user.token_version or 0) + 1
+        revoked = revoke_all_refresh_tokens(db, user.id)
+        sessions_note = f"; {revoked} session(s) revoked"
     user.is_active = payload.is_active
     record_audit(
         db,
         admin,
         action="user.status_change",
-        summary=f"{'Enabled' if payload.is_active else 'Disabled'} account {user.email}",
+        summary=(
+            f"{'Enabled' if payload.is_active else 'Disabled'} account {user.email}"
+            + sessions_note
+        ),
         target_type="user",
         target_id=user.id,
     )
@@ -481,6 +517,11 @@ def create_section(
     if department is None or department.tenant_id != admin.tenant_id:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Department not found"
+        )
+    if department.archived_at is not None:
+        # CA-04.7: an archived department takes no new sections.
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail="The department is archived"
         )
     section = Section(
         tenant_id=department.tenant_id,

@@ -107,6 +107,7 @@ from app.routers.eca import router as eca_router
 from app.routers.face import router as face_router
 from app.routers.files import router as files_router
 from app.routers.institute import router as institute_router
+from app.routers.institute_admin import router as institute_admin_router
 from app.routers.internship import router as internship_router
 from app.routers.leads import router as leads_router
 from app.routers.leaveod import router as leaveod_router
@@ -355,6 +356,8 @@ FEATURE_ROUTERS = [
     placement_insights_router,
     # Phase 10.5: content-free browser error reports (CLIENT_ERROR_REPORTING_ENABLED; 404 when off).
     client_errors_router,
+    # CA-04: institute administration & academic structure (INSTITUTE_ADMIN_ENABLED; 404 when off).
+    institute_admin_router,
 ]
 
 for _feature_router in FEATURE_ROUTERS:

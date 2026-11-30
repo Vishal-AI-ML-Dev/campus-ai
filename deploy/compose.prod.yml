@@ -94,6 +94,7 @@ x-backend-env: &backend_env
   CLIENT_ERROR_REPORTING_ENABLED: ${CLIENT_ERROR_REPORTING_ENABLED:-false}
   # CA-03 account & password management (off until approved).
   PASSWORD_MANAGEMENT_ENABLED: ${PASSWORD_MANAGEMENT_ENABLED:-false}
+  INSTITUTE_ADMIN_ENABLED: ${INSTITUTE_ADMIN_ENABLED:-false}
   # Git commit of the release (shown by /version; gate G10).
   BUILD_COMMIT: ${BUILD_COMMIT:-}
 
