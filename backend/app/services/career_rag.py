@@ -349,8 +349,34 @@ def retrieve(db: Session, user: User, query: str) -> tuple[list[dict], list[str]
 # --------------------------------------------------------------------------
 _CITE = re.compile(r"\[\s*(S\d{1,2})\s*\]")
 _GUARANTEE = re.compile(r"\b(guarantee[sd]?|assured|100\s*%\s*(placement|job)|definitely (get|land) (a|the) (job|offer|placement))\b", re.I)
-_MONEY = re.compile(r"(₹|rs\.?|inr|\$|usd|lpa|lakhs?|lakh per annum|ctc|salary of|per month)\s*[\d,.]*|\b\d[\d,.]*\s*(lpa|lakhs?|k per month)\b", re.I)
+# A money figure needs an actual number and whole-word currency terms (live Groq finding
+# 2026-12-01: the earlier pattern flagged "rs" inside "person" with no figure at all).
+_MONEY = re.compile(
+    r"(?:₹|\brs\.?|\binr\b|\$|\busd\b)\s*\d[\d,.]*(?:\s*(?:lpa|lakhs?|crores?|cr|k)\b)?"
+    r"|\b\d[\d,.]*\s*(?:lpa|lakhs?(?:\s+per\s+annum)?|crores?|k\s+per\s+month)\b"
+    r"|\b(?:ctc|salary|package|stipend)\s+of\s+(?:₹|rs\.?|inr|\$|usd)?\s*\d[\d,.]*",
+    re.I,
+)
 _CLAIM = re.compile(r"\byou (?:have|know|are (?:skilled|proficient|experienced) in|are an expert in|mastered)\s+([^.,;\n]{2,60})", re.I)
+
+_WORD = re.compile(r"[a-z0-9]{4,}")
+_STOP = frozenset("""about above after again also because been before being below between both could does doing
+during each from further have having here into itself just more most other over same should some such than that
+their them then there these they this those through under until very were what when where which while will with
+would your yours student students institute""".split())
+# A source the model names only in used_sources (no inline [S#]) is accepted when the
+# answer shares at least this many content words with that passage; with no source
+# named at all but knowledge_status "answered/partially_from_sources", the backend
+# attributes a passage only on the stronger overlap. Both cases are flagged.
+CLAIMED_SUPPORT_WORDS = 3
+ATTRIBUTED_SUPPORT_WORDS = 5
+
+
+def _support(answer: str, passage_text: str) -> int:
+    """Number of distinct content words (4+ chars, not stop words) shared by answer and passage."""
+    a = {w for w in _WORD.findall(answer.lower()) if w not in _STOP}
+    return len(a & {w for w in _WORD.findall(passage_text.lower()) if w not in _STOP})
+
 
 GENERAL_NOTE = "General guidance - not from your institute's approved documents."
 INSUFFICIENT_NOTE = "Your institute's approved documents do not contain enough information to answer this."
@@ -365,15 +391,26 @@ def postprocess(raw: dict, passages: list[dict], evidence_skills: set[str], prof
         ref = ref.upper()
         if ref in valid_refs and ref not in cited:
             cited.append(ref)
-    for ref in raw.get("used_sources") or []:
-        ref = str(ref).strip().upper()
-        if ref in valid_refs and ref not in cited and re.search(rf"\[\s*{ref}\s*\]", answer):
-            cited.append(ref)
+    status_hint = raw.get("knowledge_status")
+    by_ref = {p["ref"]: p for p in passages}
+    if status_hint != "not_in_sources":
+        # Real models often name the source only in used_sources (inline markers are
+        # already in `cited`): accept it when it is a passage that was actually sent AND
+        # the answer demonstrably uses its content.
+        for ref in raw.get("used_sources") or []:
+            ref = str(ref).strip().upper()
+            if ref in valid_refs and ref not in cited and _support(answer, by_ref[ref]["text"]) >= CLAIMED_SUPPORT_WORDS:
+                cited.append(ref)
+                flags.append("citation_from_used_sources")
+        if not cited and status_hint in ("answered_from_sources", "partially_from_sources"):
+            best = max(passages, key=lambda x: _support(answer, x["text"]), default=None)
+            if best is not None and _support(answer, best["text"]) >= ATTRIBUTED_SUPPORT_WORDS:
+                cited.append(best["ref"])
+                flags.append("citation_attributed_by_overlap")
     invalid = [r for r in _CITE.findall(answer) if r.upper() not in valid_refs]
     if invalid:
         flags.append("removed_invalid_citations")
         answer = _CITE.sub(lambda m: m.group(0) if m.group(1).upper() in valid_refs else "", answer)
-    status_hint = raw.get("knowledge_status")
     if cited:
         grounding = "grounded"
     elif passages and status_hint == "not_in_sources":

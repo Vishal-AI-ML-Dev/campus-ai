@@ -50,7 +50,7 @@ IMPLEMENTED = built and unit/API-tested, but a dependency could not be exercised
 
 | Module | Status | What exists (CA-08 on for the institute) |
 |---|---|---|
-| A AI Career Mentor | **VERIFIED (offline generator) / real provider NOT VERIFIED** | Ask, continue, list, open, delete conversations (own only; other students / institutes 404, staff 403); consent required; profile context only with its own consent and without names, e-mails, phones, URLs or ids; RAG passages + citations; grounding label (`grounded` / `general` / `insufficient`); notes for guarantees, unsupported figures and unverified skill claims; history replay (last 10 turns); provider outage → 503 with nothing saved. Browser: grounded answer with clickable citation + snippet, honest unanswerable answer, outage message. Real Groq/Gemini answers were **not** run (no credentials) |
+| A AI Career Mentor | **VERIFIED (offline generator) + live Groq `openai/gpt-oss-120b` end-to-end (local, synthetic; §17)** | Ask, continue, list, open, delete conversations (own only; other students / institutes 404, staff 403); consent required; profile context only with its own consent and without names, e-mails, phones, URLs or ids; RAG passages + citations; grounding label (`grounded` / `general` / `insufficient`); notes for guarantees, unsupported figures and unverified skill claims; history replay (last 10 turns); provider outage → 503 with nothing saved. Browser: grounded answer with clickable citation + snippet, honest unanswerable answer, outage message. Real Groq verified locally on 2 synthetic questions (§17); Gemini not run |
 | B Document ingestion & knowledge management | **VERIFIED** | Admin/TPO upload (PDF, DOCX, PPTX, TXT, MD; extension + content sniffing; size, page, character, zip-entry and XML-DTD limits); metadata, status `uploaded → processing → indexed` / `failed` (with a user-safe reason); retry (failed or stuck > 15 min), re-index, re-index all, delete (vectors first; nothing deleted if the vector store is down); filters (status, category, title/file search) with pagination; preview of first passages; staff retrieval check; audit log for upload / failure / retry / re-index / delete. Browser: upload → indexed, isolation |
 | C Chunking & embeddings | **VERIFIED** | Configurable size/overlap (`CAREER_CHUNK_SIZE` 1200 / `CAREER_CHUNK_OVERLAP` 200 characters), never across a page or section, provenance (page / slide, section heading), duplicate passages dropped, idempotent re-index (`processing_version`), local fastembed `sentence-transformers/all-MiniLM-L6-v2` (384 dims); test embedder `hash` |
 | D Qdrant integration | **VERIFIED (real Qdrant 1.18.3 server + in-process engine)** | Collection per model+dimension `campus_career_kb__sentence-transformers-all-minilm-l6-v2__384`, payload indexes `tenant_id`, `document_id`, filtered search/delete, dimension check, health/status, connection failure handling. Existing `career_kb` and face collections untouched (tested) |
@@ -247,3 +247,25 @@ Frontend: `/dashboard/career` (students), `/dashboard/career-knowledge` (institu
 
 Disposable containers `ca08-pg-test` and `ca08-qdrant-test` were stopped at the end of the session; no owner container or
 Qdrant data was touched.
+
+## 17. Live Groq validation (owner-approved, 2026-12-01)
+Scope: owner-approved limited test. `LLM_PROVIDER=groq`, `GROQ_MODEL=openai/gpt-oss-120b` set **only** in the local CA-08 worker
+process; key loaded from the owner's existing local secret source into the process environment (never printed, logged, copied
+or committed; the secret-bearing local file was added to that repository's local `.git/info/exclude`). `LLM_MAX_RETRIES=0`,
+`LLM_TIMEOUT_SECONDS=30`, Sentry/Langfuse off. Disposable Qdrant container + `zz_test_*` collections; synthetic institute,
+student and document; SQLite test DB. Project and production defaults unchanged (`GROQ_MODEL` default still
+`llama-3.3-70b-versatile`, which Groq's model list does not show for this account — R21).
+
+| Check | Result |
+|---|---|
+| Model list (free, authenticated GET) | 200; `openai/gpt-oss-120b` listed, `llama-3.3-70b-versatile` not listed |
+| Minimal completion (`ai-worker/tests/test_career_live_groq.py`, worker provider factory, max 300 tokens) | **passed**: exact reply `CAMPUSAI_GROQ_LIVE_OK`, served model `openai/gpt-oss-120b`, 1 174 ms, 84 in / 28 out tokens |
+| Mentor → RAG → Qdrant → Groq (`backend/tests/test_career_live_groq.py`), run 1 | **failed** on citations: correct answer ("three portfolio projects") but labelled `general`, no citation — the model did not put `[S1]` inline. Fixed (R22: prompt + backend acceptance rule, unit-tested) |
+| Same, run 2 (after fix) | **passed**: upload → 2 chunks → fastembed 384-d → Qdrant; answer 1 correct, `grounded`, 1 citation = the synthetic document (flag `citation_from_used_sources`); answer 2 honestly says the documents do not cover hostel curfew/fee, `insufficient`, no citations, no invented time/fee; consent absent → 403 with **zero** worker requests (no search, no generation); consent revoked → 403, zero requests; exactly 2 generation calls (no retries); document delete removed all vectors |
+| Usage ledger (governance on in the test) | 2 rows, `ok`, provider `groq`, model `openai/gpt-oss-120b`: 533 in / 143 out tokens, 1 039 ms LLM; 535 in / 462 out, 1 467 ms; cost `None` (no `AI_PRICE_TABLE`, none invented); no question/document text in the rows |
+| Secret / content leakage | key and `gsk_` prefix: 0 hits in both worker logs, test outputs and the worktree; worker logs contain no document or question text |
+| Second live finding | false "unsupported salary figure" note on answer 2 ("in pe**rs**on"); regex fixed + unit test (R23), not re-run live |
+
+Paid Groq generation calls in total: 4 (1 smoke + 1 in run 1 + 2 in run 2). Not covered: Gemini, résumé wording / ATS advice
+with a real model, provider error paths against the real API (covered only by mocked tests), staging.
+

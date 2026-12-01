@@ -247,6 +247,55 @@ def test_postprocess_grounding_labels_and_checks():
     assert "unsupported_figures" not in ok["quality_flags"]
 
 
+def test_postprocess_used_sources_without_inline_marker():
+    """Live Groq finding (2026-12-01): real models may name the source only in used_sources."""
+    doc = [{"ref": "S1", "document_id": 9, "title": "Live guide", "category": "policy", "page": None, "section": "Guide",
+            "chunk_index": 0, "score": 0.7,
+            "text": "The fictional demo student should complete three portfolio projects before the demo review."}]
+    answer = "The fictional demo student should complete three portfolio projects before the demo review."
+    # Named in used_sources + answer uses the passage -> cited, flagged.
+    out = rag.postprocess({"answer": answer, "used_sources": ["S1"], "knowledge_status": "answered_from_sources"},
+                          doc, set(), False)
+    assert out["grounding"] == "grounded" and [c["document_id"] for c in out["citations"]] == [9]
+    assert "citation_from_used_sources" in out["quality_flags"]
+    # Named in used_sources but the answer does not use the passage -> not cited.
+    off = rag.postprocess({"answer": "Practise mock interviews weekly.", "used_sources": ["S1"],
+                           "knowledge_status": "answered_from_sources"}, doc, set(), False)
+    assert off["citations"] == [] and off["grounding"] == "general"
+    # A source that was never sent is never accepted (the real passage may be attributed instead).
+    fake = rag.postprocess({"answer": answer, "used_sources": ["S3"], "knowledge_status": "answered_from_sources"},
+                           doc, set(), False)
+    assert [c["ref"] for c in fake["citations"]] == ["S1"] and "citation_attributed_by_overlap" in fake["quality_flags"]
+    # No source named, model says it answered from sources, strong overlap -> attributed, flagged.
+    attr = rag.postprocess({"answer": answer, "used_sources": [], "knowledge_status": "answered_from_sources"},
+                           doc, set(), False)
+    assert attr["grounding"] == "grounded" and "citation_attributed_by_overlap" in attr["quality_flags"]
+    # Weak overlap -> no attribution.
+    weak = rag.postprocess({"answer": "Complete your projects early.", "knowledge_status": "answered_from_sources"},
+                           doc, set(), False)
+    assert weak["citations"] == []
+    # Model says not in sources -> never attributed, labelled insufficient even if words overlap.
+    ins = rag.postprocess({"answer": "The demo review guide does not cover hostel fees for the fictional student.",
+                           "used_sources": ["S1"], "knowledge_status": "not_in_sources"}, doc, set(), False)
+    assert ins["citations"] == [] and ins["grounding"] == "insufficient"
+    # Unknown / missing status and no named source -> no attribution (conservative).
+    unk = rag.postprocess({"answer": answer}, doc, set(), False)
+    assert unk["citations"] == [] and unk["grounding"] == "general"
+
+
+def test_money_check_needs_a_real_figure():
+    """Live Groq finding (2026-12-01): 'person' must not count as a salary figure."""
+    clean = ("Visit the office in person for the first hours. Persons, offers, careers, internships, "
+             "a USD-denominated budget, the CTC component and per month planning are words, not figures.")
+    assert "unsupported_figures" not in rag.postprocess({"answer": clean}, _passages(), set(), False)["quality_flags"]
+    for risky in ("Expect ₹5 lakh.", "Expect Rs. 40,000 per month.", "Pay is $1200.", "Freshers get 10 LPA.",
+                  "A salary of 9 lakhs.", "Package of ₹ 12 LPA.", "INR 30000 stipend.", "Around 3 crore CTC."):
+        out = rag.postprocess({"answer": risky}, _passages(), set(), False)
+        assert "unsupported_figures" in out["quality_flags"], risky
+    assert "unsupported_figures" not in rag.postprocess({"answer": "Average package 6 LPA [S1]."}, _passages(), set(),
+                                                         False)["quality_flags"]
+
+
 def test_generation_is_not_retried_after_a_worker_error(monkeypatch):
     """A 5xx may already have spent an LLM call: CA-08 generation never repeats it."""
     import httpx

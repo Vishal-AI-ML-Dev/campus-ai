@@ -116,7 +116,7 @@ R1–R20 are CA-08 issue identifiers (not severities), distinct from CA-06 S1–
 
 | # | Limitation | Next |
 |---|---|---|
-| R1 | Real Groq/Gemini generation **not executed** (no credentials in this worktree): mentor, résumé wording and ATS advice verified only with the offline test generator and the failure path; prompt/JSON compliance of real models unverified | owner: run with a provider key on a staging stack before pilot |
+| R1 | **Partly resolved 2026-12-01:** a real Groq call and the real Mentor → RAG → Qdrant → Groq workflow passed locally with `openai/gpt-oss-120b` (owner-approved, synthetic data, 4 paid calls). Still **not** run: Gemini, résumé wording and ATS advice with a real model, other Groq models, any staging stack | owner: résumé/ATS live check + staging run before pilot |
 | R2 | CA-08 mentor answers are returned whole (not token-streamed); the legacy streaming mentor is unchanged | future |
 | R3 | Per-user request limits are in-process memory (reset on restart, per process); durable caps need `AI_GOVERNANCE_ENABLED` | enable governance with caps in production (already required, OQ-2) |
 | R4 | Usage, latency and tokens are recorded only while AI governance is on; cost only with `AI_PRICE_TABLE` (no prices invented) | owner configuration |
@@ -128,7 +128,7 @@ R1–R20 are CA-08 issue identifiers (not severities), distinct from CA-06 S1–
 | R10 | With the AI worker down a mentor question takes ≈ 12 s to fail (transport retries for search and generation) | tune retries |
 | R11 | Skill vocabulary (≈ 95 skills) and 9 goal profiles are built-in English reference data; ATS misses unknown synonyms | extend with institute input |
 | R12 | Prompt-injection defence is pattern-based + delimiting; novel phrasing can get through to the model (whose instructions still forbid acting on it) | ongoing |
-| R13 | Hallucination controls are partly deterministic; real-model evaluation pending R1 | with R1 |
+| R13 | Hallucination controls are partly deterministic; real-model behaviour observed on 2 synthetic questions only (correct fact; honest "not covered"), no systematic faithfulness evaluation | with R1 |
 | R14 | CampusAI has no certification records; certifications on a résumé are student-entered text and not proof-score evidence | future data model |
 | R15 | Retrieval evaluation uses a small synthetic dataset; threshold 0.35 tuned on it | re-evaluate on real documents |
 | R16 | On this machine Windows Application Control blocks the worker venv's `python.exe`; worker tests ran with the base interpreter + venv packages, so 6 pre-existing Sentry-privacy subprocess tests could not run (not CA-08 code) | run worker suite in CI / normal host |
@@ -136,6 +136,9 @@ R1–R20 are CA-08 issue identifiers (not severities), distinct from CA-06 S1–
 | R18 | With CA-08 on for an institute, the legacy `/mentor`, `/resume/generate` and `/resume/ats-score` routes require AI consent (intended, closes M8 there) | — |
 | R19 | Provider fallback (Groq ↔ Gemini) is not implemented; one configured provider is used | future |
 | R20 | The RQ (Redis) path of indexing jobs was not run against Redis in CA-08 (in-process path verified) | next full regression with Redis |
+| R21 | The project / production default `GROQ_MODEL=llama-3.3-70b-versatile` is **not listed** by Groq's model API for the owner's account (checked 2026-12-01); `openai/gpt-oss-120b` is. Defaults deliberately unchanged | owner decision on the default model before any live use |
+| R22 | Live finding, fixed: real models may name a source only in `used_sources`; the backend now accepts it only for a passage actually sent and with ≥ 3 shared content words (flag `citation_from_used_sources`), or attributes on ≥ 5 shared words when the model says it answered from sources (flag `citation_attributed_by_overlap`). Lexical overlap is a heuristic, not proof of faithfulness | monitor flags in pilot |
+| R23 | Live finding, fixed: the salary-figure check flagged ordinary words ("pe**rs**on"); it now needs a real number and whole-word currency terms | — |
 
 ## Redundancies (for CA-10 cleanup)
 Legacy placement pages alongside Placement Hub v2 (two eligibility engines, three analytics surfaces); orphan
