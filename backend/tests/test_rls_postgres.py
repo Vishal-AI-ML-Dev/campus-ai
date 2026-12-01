@@ -110,6 +110,9 @@ RLS_TABLES = [
     "placement_records",
     "placement_notification_log",
     "placement_department_viewers",
+    # CA-07 correction round (migration a3c5e7f9b1d2).
+    "placement_principal_viewers",
+    "placement_offer_upgrades",
 ]
 
 

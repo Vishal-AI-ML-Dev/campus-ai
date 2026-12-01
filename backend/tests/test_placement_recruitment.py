@@ -15,6 +15,7 @@ de-duplication.
 from __future__ import annotations
 
 from datetime import date, datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
@@ -32,6 +33,17 @@ U = models.UserRole
 
 def _now():
     return datetime.now(timezone.utc)
+
+
+IST = ZoneInfo("Asia/Kolkata")  # the default institute time zone (Policy E)
+
+
+def ist_today() -> date:
+    return datetime.now(IST).date()
+
+
+def at_ist(d: date, hh: int, mm: int = 0) -> datetime:
+    return datetime(d.year, d.month, d.day, hh, mm, tzinfo=IST).astimezone(timezone.utc)
 
 
 def iso(dt: datetime) -> str:
@@ -245,13 +257,13 @@ def test_flag_off_existing_offer_flow_unchanged(client, w, session, ca07):
     its date can still be answered) and no CA-07 rows are written."""
     ca07(w["a"])
     cid, did, app_id = pipeline(client, w, session)
-    r = client.post(f"{R}/offers", json={"application_id": app_id, "expires_on": date.today().isoformat()},
+    r = client.post(f"{R}/offers", json={"application_id": app_id, "expires_on": ist_today().isoformat()},
                     headers=w["h_tpo"])
     assert r.status_code == 201, r.text
     offer_id = r.json()["id"]
     settings.PLACEMENT_RECRUITMENT_ENABLED = False  # monkeypatched attr; restored by the fixture
     offer = session.get(models.Offer, offer_id)
-    offer.expires_on = date.today() - timedelta(days=3)
+    offer.expires_on = ist_today() - timedelta(days=3)
     session.commit()
     r = client.patch(f"/v1/recruiters/offers/{offer_id}/respond", json={"accept": True}, headers=w["h_s1"])
     assert r.status_code == 200 and r.json()["status"] == "accepted"
@@ -279,7 +291,8 @@ def test_role_matrix(client, w, ca07):
     for who in ("h_teacher", "h_hod", "h_s1"):
         assert client.get(f"{R}/reports/summary", headers=w[who]).status_code == 403
     acc = client.get(f"{R}/access", headers=w["h_admin"]).json()
-    assert acc["can_manage"] and acc["is_principal"]
+    # Policy G: an admin keeps full rights but is NOT the read-only principal role.
+    assert acc["can_manage"] and acc["is_admin"] and not acc["is_principal"] and acc["can_see_packages"]
     acc = client.get(f"{R}/access", headers=w["h_s1"]).json()
     assert acc["is_student"] and not acc["can_manage"]
     # Students cannot set eligibility / scores: unknown fields are refused.
@@ -672,7 +685,7 @@ def test_recruiter_scope_rounds_and_results(client, w, session, ca07):
     # Recruiters cannot publish, schedule, issue offers or read other modules.
     assert client.post(f"{R}/rounds/{rid}/publish", headers=h_rec).status_code == 403
     assert client.get(f"{R}/companies", headers=h_rec).status_code == 403
-    assert client.post(f"{R}/offers", json={"application_id": app_id, "expires_on": date.today().isoformat()},
+    assert client.post(f"{R}/offers", json={"application_id": app_id, "expires_on": ist_today().isoformat()},
                        headers=h_rec).status_code == 403
     # Once the TPO rejects the application, the candidate disappears for the recruiter.
     client.patch(f"{P}/applications/{app_id}/status", json={"status": "rejected", "note": "x"}, headers=h)
@@ -700,9 +713,9 @@ def test_scenario_a_full_successful_placement(client, w, session, ca07):
     client.post(f"{R}/rounds/{r1}/publish", headers=h)    # rounds completed
     r = client.patch(f"{P}/applications/{app_id}/status", json={"status": "selected"}, headers=h)
     assert r.status_code == 200                           # selected
-    exp = date.today() + timedelta(days=5)
+    exp = ist_today() + timedelta(days=5)
     r = client.post(f"{R}/offers", json={"application_id": app_id, "expires_on": exp.isoformat(), "package_lpa": 14.5,
-                                         "joining_date": (date.today() + timedelta(days=60)).isoformat()}, headers=h)
+                                         "joining_date": (ist_today() + timedelta(days=60)).isoformat()}, headers=h)
     assert r.status_code == 201, r.text                    # offer issued
     offer = r.json()
     assert offer["can_respond"] and offer["days_left"] == 5 and offer["company_name"] == "Acme Corp"
@@ -727,18 +740,19 @@ def test_scenario_f_offer_expiry_enforced(client, w, session, ca07, monkeypatch)
     ca07(w["a"])
     h = w["h_tpo"]
     cid, did, app_id = pipeline(client, w, session)
-    today = date.today()
+    today = ist_today()
     offer = client.post(f"{R}/offers", json={"application_id": app_id, "expires_on": (today + timedelta(days=1)).isoformat()},
                         headers=h).json()
+    assert offer["timezone"] == "Asia/Kolkata"
     # Warning within EXPIRY_WARNING_DAYS, only once.
     journey(client, w["h_s1"])
     journey(client, w["h_s1"])
     assert len(notifications(session, w["s1"], "offer_expiring")) == 1
-    # Last valid day (inclusive): still acceptable by date.
-    monkeypatch.setattr(svc, "_today", lambda: today + timedelta(days=1))
+    # Last valid day (inclusive, institute-local): still acceptable at 23:59 IST.
+    monkeypatch.setattr(svc, "_now", lambda: at_ist(today + timedelta(days=1), 23, 59))
     assert journey(client, w["h_s1"])["offers"][0]["can_respond"] is True
-    # The day after: expired - shown, enforced, final.
-    monkeypatch.setattr(svc, "_today", lambda: today + timedelta(days=2))
+    # The next local day: expired - shown, enforced, final.
+    monkeypatch.setattr(svc, "_now", lambda: at_ist(today + timedelta(days=2), 0, 0))
     r = client.post(f"{R}/me/offers/{offer['id']}/respond", json={"accept": True}, headers=w["h_s1"])
     assert r.status_code == 409 and "expired" in r.json()["detail"]
     r = client.patch(f"/v1/recruiters/offers/{offer['id']}/respond", json={"accept": True}, headers=w["h_s1"])
@@ -751,12 +765,17 @@ def test_scenario_f_offer_expiry_enforced(client, w, session, ca07, monkeypatch)
     assert len(notifications(session, w["s1"], "offer_expired")) == 1
     assert len(notifications(session, w["tpo"], "offer_expired")) == 1
     assert [x["status"] for x in client.get(f"{R}/offers?status=expired", headers=h).json()] == ["expired"]
-    # A new offer may be issued on the same application afterwards (row reused, history kept).
-    r = client.post(f"{R}/offers", json={"application_id": app_id, "expires_on": (today + timedelta(days=9)).isoformat()},
-                    headers=h)
+    # A new offer may be issued on the same application afterwards (row reused):
+    # a reason is required and the earlier terms stay in the history (D11).
+    body = {"application_id": app_id, "expires_on": (today + timedelta(days=9)).isoformat(), "package_lpa": 15.0}
+    assert client.post(f"{R}/offers", json=body, headers=h).status_code == 422
+    r = client.post(f"{R}/offers", json={**body, "reason": "Revised terms after expiry"}, headers=h)
     assert r.status_code == 201 and r.json()["id"] == offer["id"]
-    assert [e["action"] for e in client.get(f"{R}/offers/{offer['id']}/history", headers=h).json()] == [
-        "issued", "expired", "issued"]
+    hist = client.get(f"{R}/offers/{offer['id']}/history", headers=h).json()
+    assert [e["action"] for e in hist] == ["issued", "expired", "reissued"]
+    assert hist[0]["details"]["terms"]["package_lpa"] == 12.0
+    assert hist[2]["details"]["previous_terms"]["package_lpa"] == 12.0
+    assert hist[2]["details"]["terms"]["package_lpa"] == 15.0 and hist[2]["note"] == "Revised terms after expiry"
 
 
 def test_offer_rules_and_withdrawal(client, w, session, ca07):
@@ -765,10 +784,10 @@ def test_offer_rules_and_withdrawal(client, w, session, ca07):
     cid = mk_company(client, h)
     did = mk_drive(client, h, cid)
     app_id = apply(client, w["h_s1"], did).json()["id"]
-    exp = (date.today() + timedelta(days=3)).isoformat()
+    exp = (ist_today() + timedelta(days=3)).isoformat()
     assert client.post(f"{R}/offers", json={"application_id": app_id, "expires_on": exp}, headers=h).status_code == 409
     shortlist(client, h, app_id)
-    past = (date.today() - timedelta(days=1)).isoformat()
+    past = (ist_today() - timedelta(days=1)).isoformat()
     assert client.post(f"{R}/offers", json={"application_id": app_id, "expires_on": past}, headers=h).status_code == 422
     assert client.post(f"{R}/offers", json={"application_id": app_id}, headers=h).status_code == 422
     client.post(f"{R}/companies/{cid}/active", json={"active": False, "reason": "Paused"}, headers=h)
@@ -793,7 +812,7 @@ def test_recruiter_portal_offer_rules_when_on(client, w, session, ca07):
     _c, h_rec = recruiter_login(client, w, cid)
     body = {"application_id": app_id}
     assert client.post("/v1/recruiters/me/offers", json=body, headers=h_rec).status_code == 422  # deadline required
-    body["expires_on"] = (date.today() + timedelta(days=4)).isoformat()
+    body["expires_on"] = (ist_today() + timedelta(days=4)).isoformat()
     r = client.post("/v1/recruiters/me/offers", json=body, headers=h_rec)
     assert r.status_code == 201, r.text
     oid = r.json()["id"]
@@ -808,30 +827,41 @@ def test_placement_record_correction_sync_and_double_counting(client, w, session
     gid = mk_company(client, h, "Globex")
     d1 = mk_drive(client, h, cid)
     d2 = mk_drive(client, h, gid, package_lpa=20.0)
-    exp = (date.today() + timedelta(days=3)).isoformat()
+    exp = (ist_today() + timedelta(days=3)).isoformat()
     offers = []
     for did in (d1, d2):
         aid = apply(client, w["h_s1"], did).json()["id"]
         shortlist(client, h, aid)
         offers.append(client.post(f"{R}/offers", json={"application_id": aid, "expires_on": exp}, headers=h).json())
-    for o in offers:
-        assert client.post(f"{R}/me/offers/{o['id']}/respond", json={"accept": True}, headers=w["h_s1"]).status_code == 200
+    # Policy C: one active accepted offer; the second needs an approved upgrade.
+    assert client.post(f"{R}/me/offers/{offers[0]['id']}/respond", json={"accept": True}, headers=w["h_s1"]).status_code == 200
+    r = client.post(f"{R}/me/offers/{offers[1]['id']}/respond", json={"accept": True}, headers=w["h_s1"])
+    assert r.status_code == 409 and "approve" in r.json()["detail"]
+    r = client.post(f"{R}/offers/{offers[1]['id']}/upgrade-approval", json={"reason": "Better offer"}, headers=h)
+    assert r.status_code == 200 and r.json()["upgrade_approved"] and r.json()["has_other_accepted_offer"]
+    assert client.post(f"{R}/me/offers/{offers[1]['id']}/respond", json={"accept": True}, headers=w["h_s1"]).status_code == 200
+    statuses = {o["id"]: o["status"] for o in client.get(f"{R}/offers", headers=h).json()}
+    assert statuses[offers[0]["id"]] == "revoked" and statuses[offers[1]["id"]] == "accepted"
     rep = client.get(f"{R}/reports/summary", headers=h).json()
-    assert rep["totals"]["placed"] == 1 and rep["totals"]["offers_accepted"] == 2       # one student, two offers
-    assert rep["packages"] == {"students_with_package": 1, "highest": 20.0, "lowest": 20.0, "average": 20.0,
-                               "median": 20.0}
+    assert rep["totals"]["placed"] == 1 and rep["totals"]["offers_accepted"] == 1       # one active placement
+    assert rep["packages"]["highest"] == 20.0 and rep["packages"]["students_with_package"] == 1
     recs = client.get(f"{R}/placements", headers=h).json()
-    assert len(recs) == 2
-    rid = recs[0]["id"]
-    body = {"role_title": recs[0]["role_title"], "package_lpa": 21.0, "joining_date": None, "location": None,
-            "notes": None, "reason": ""}
+    assert sorted(r["status"] for r in recs) == ["cancelled", "confirmed"]
+    active = next(r for r in recs if r["status"] == "confirmed")
+    rid = active["id"]
+    body = {"role_title": active["role_title"], "package_lpa": 21.0, "joining_date": None, "location": None,
+            "notes": None, "reason": "", "expected_version": active["version"]}
     assert client.put(f"{R}/placements/{rid}", json=body, headers=h).status_code == 422
     body["reason"] = "Revised offer letter"
     r = client.put(f"{R}/placements/{rid}", json=body, headers=h)
-    assert r.status_code == 200 and r.json()["package_lpa"] == 21.0
+    assert r.status_code == 200 and r.json()["package_lpa"] == 21.0 and r.json()["version"] == active["version"] + 1
     ev = client.get(f"{R}/placements/{rid}/history", headers=h).json()[-1]
     assert ev["action"] == "corrected" and ev["details"]["old"]["package_lpa"] != 21.0
+    assert client.put(f"{R}/placements/{rid}", json=body, headers=h).status_code == 409  # stale version
+    body["expected_version"] = active["version"] + 1
     assert client.put(f"{R}/placements/{rid}", json=body, headers=h).status_code == 409  # nothing to correct
+    # The correction reaches the report (records are the source of truth).
+    assert client.get(f"{R}/reports/summary", headers=h).json()["packages"]["highest"] == 21.0
     # An offer accepted before CA-07 was enabled gets its record via sync.
     settings.PLACEMENT_RECRUITMENT_ENABLED = False
     did3 = models.Drive(tenant_id=w["a"].id, company_name="Acme Corp", role_title="Ops", is_open=True, recruiter_id=cid)
@@ -855,17 +885,19 @@ def test_placement_record_correction_sync_and_double_counting(client, w, session
 def test_hod_department_scope(client, w, session, ca07):
     ca07(w["a"], w["b"])
     h = w["h_tpo"]
-    # Only an admin grants; only to an active teacher; only own-institute departments.
+    # Policy F: TPO/admin grant; teachers and students cannot; only to an active
+    # teacher; only own-institute departments.
     body = {"user_id": w["hod"].id, "department_id": w["cse"].id}
-    assert client.post(f"{R}/department-access", json=body, headers=h).status_code == 403
+    for who in ("h_teacher", "h_s1", "h_hod"):
+        assert client.post(f"{R}/department-access", json=body, headers=w[who]).status_code == 403
     assert client.post(f"{R}/department-access", json={"user_id": w["s1"].id, "department_id": w["cse"].id},
                        headers=w["h_admin"]).status_code == 422
     assert client.post(f"{R}/department-access", json={"user_id": w["hod"].id, "department_id": w["dept_b"].id},
                        headers=w["h_admin"]).status_code == 422
-    assert client.post(f"{R}/department-access", json=body, headers=w["h_admin"]).status_code == 201
+    assert client.post(f"{R}/department-access", json=body, headers=h).status_code == 201  # TPO grants
     assert client.post(f"{R}/department-access", json=body, headers=w["h_admin"]).status_code == 409
     cid = mk_company(client, h)
-    exp = (date.today() + timedelta(days=3)).isoformat()
+    exp = (ist_today() + timedelta(days=3)).isoformat()
     for who in ("h_s1", "h_s3"):  # CSE and ME placements
         did = mk_drive(client, h, cid, role_title=f"Role {who}")
         aid = apply(client, w[who], did).json()["id"]
@@ -878,12 +910,13 @@ def test_hod_department_scope(client, w, session, ca07):
     assert client.get(f"{R}/reports/summary?department_id={w['me'].id}", headers=w["h_hod"]).status_code == 403
     recs = client.get(f"{R}/placements", headers=w["h_hod"]).json()
     assert [r["department_name"] for r in recs] == ["Computer Science"]
+    assert all("package_lpa" not in r and "notes" not in r for r in recs)  # Policy F: no individual package
     me_rec = client.get(f"{R}/placements", headers=h).json()
     me_id = next(r["id"] for r in me_rec if r["department_name"] == "Mechanical")
     assert client.get(f"{R}/placements/{me_id}", headers=w["h_hod"]).status_code == 404
     assert client.put(f"{R}/placements/{me_id}", json={}, headers=w["h_hod"]).status_code in (403, 422)
     assert client.get(f"{R}/reports/summary", headers=w["h_teacher"]).status_code == 403
-    full = client.get(f"{R}/reports/summary", headers=w["h_admin"]).json()  # principal = institute-wide
+    full = client.get(f"{R}/reports/summary", headers=w["h_admin"]).json()  # admin keeps institute-wide access
     assert full["totals"]["placed"] == 2 and full["scope"]["institute_wide"] is True
     viewer_id = client.get(f"{R}/department-access", headers=h).json()[0]["id"]
     assert client.delete(f"{R}/department-access/{viewer_id}", headers=w["h_admin"]).status_code == 204
@@ -902,7 +935,7 @@ def test_scenario_g_tenant_isolation(client, w, session, ca07):
     cand_id = cands(client, h, rid)[0]["id"]
     contact = client.post(f"{R}/companies/{cid}/recruiters", json={"full_name": "X", "email": "x@acme.example.com"},
                           headers=h).json()["id"]
-    exp = (date.today() + timedelta(days=3)).isoformat()
+    exp = (ist_today() + timedelta(days=3)).isoformat()
     oid = client.post(f"{R}/offers", json={"application_id": app_id, "expires_on": exp}, headers=h).json()["id"]
     client.post(f"{R}/me/offers/{oid}/respond", json={"accept": True}, headers=w["h_s1"])
     rec_id = client.get(f"{R}/placements", headers=h).json()[0]["id"]
