@@ -563,13 +563,15 @@ class OfferIssueIn(_In):
     joining_date: date | None = None
     expires_on: date
     note: str | None = Field(default=None, max_length=1000)
+    # Required when an earlier offer on the same application is re-issued (D11).
+    reason: str | None = Field(default=None, max_length=500)
 
     @field_validator("role_title", "location")
     @classmethod
     def _line(cls, v: str | None) -> str | None:
         return clean_text(v)
 
-    @field_validator("note")
+    @field_validator("note", "reason")
     @classmethod
     def _note(cls, v: str | None) -> str | None:
         return clean_text(v, multiline=True)
@@ -585,6 +587,32 @@ class OfferWithdrawIn(_In):
         if v is None:
             raise ValueError("A reason is required")
         return v
+
+
+class _ReasonIn(_In):
+    reason: str = Field(min_length=3, max_length=500)
+
+    @field_validator("reason")
+    @classmethod
+    def _reason(cls, v: str) -> str:
+        v = clean_text(v, multiline=True)
+        if v is None or len(v) < 3:
+            raise ValueError("A reason (at least 3 characters) is required")
+        return v
+
+
+class OfferRevokeIn(_ReasonIn):
+    """Policy A: ``revoked`` (company / placement office) or ``student_reneged``."""
+
+    kind: Literal["revoked", "student_reneged"] = "revoked"
+
+
+class OfferUpgradeIn(_ReasonIn):
+    """Policy C: approve this open offer as an upgrade of the student's accepted one."""
+
+
+class RevocationRequestIn(_ReasonIn):
+    """Policy A: a recruiter asks the placement office to revoke an accepted offer."""
 
 
 class OfferRespondIn(_In):
@@ -619,6 +647,13 @@ class RecruitmentOfferOut(BaseModel):
     issued_at: datetime
     responded_at: datetime | None
     placement_record_id: int | None
+    timezone: str = Field(description="Institute IANA time zone of the deadline (Policy E).")
+    deadline_at: datetime | None = Field(
+        description="First instant (UTC) at which the offer is expired: the local midnight after expires_on."
+    )
+    has_other_accepted_offer: bool
+    upgrade_approved: bool
+    revocation_requested: bool
 
 
 class ExpirySweepOut(BaseModel):
@@ -647,6 +682,29 @@ class PlacementRecordOut(BaseModel):
     status: RecordStatus
     notes: str | None
     updated_at: datetime
+    version: int
+
+
+class PlacementRecordReadOut(BaseModel):
+    """HOD / principal view (Policies F/G): no individual package, no notes."""
+
+    id: int
+    offer_id: int
+    application_id: int
+    drive_id: int
+    company_id: int
+    company_name: str
+    student_id: int
+    student_name: str
+    role_title: str
+    location: str | None
+    joining_date: date | None
+    placed_on: date
+    department_id: int | None
+    department_name: str | None
+    graduation_year: int | None
+    status: RecordStatus
+    updated_at: datetime
 
 
 class PlacementRecordUpdateIn(_In):
@@ -656,6 +714,7 @@ class PlacementRecordUpdateIn(_In):
     joining_date: date | None = None
     notes: str | None = Field(default=None, max_length=500)
     reason: str = Field(min_length=1, max_length=500)
+    expected_version: int = Field(ge=1, description="The record version you saw (optimistic concurrency).")
 
     @field_validator("role_title")
     @classmethod
@@ -732,10 +791,34 @@ class JourneyOut(BaseModel):
 class AccessOut(BaseModel):
     role: str
     can_manage: bool
-    is_principal: bool
-    department_ids: list[int]
+    is_principal: bool = Field(description="Teacher with the read-only principal oversight grant (Policy G).")
+    is_admin: bool
+    department_ids: list[int] = Field(description="HOD department grants (read-only, Policy F).")
+    can_see_packages: bool
     is_recruiter: bool
     is_student: bool
+    timezone: str
+
+
+class PrincipalViewerIn(_In):
+    user_id: int = Field(gt=0)
+
+
+class PrincipalViewerOut(BaseModel):
+    id: int
+    user_id: int
+    user_name: str
+    user_email: str
+    created_at: datetime
+
+
+class SettingsOut(BaseModel):
+    timezone: str
+    default_timezone: str
+
+
+class SettingsIn(_In):
+    timezone: str = Field(min_length=1, max_length=64)
 
 
 class ViewerIn(_In):

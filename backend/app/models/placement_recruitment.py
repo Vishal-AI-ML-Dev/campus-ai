@@ -328,7 +328,10 @@ class PlacementActivityEvent(Base):
 
 
 class PlacementRecord(Base):
-    """Final placement record: one per accepted offer (D7)."""
+    """Final placement record: one per accepted offer (D7). ``confirmed`` = an
+    active placement; ``cancelled`` = its offer was revoked or superseded (kept
+    for history, never deleted). The offer/application/drive foreign keys do
+    not cascade, so a final record cannot vanish with a parent row."""
 
     __tablename__ = "placement_records"
     __table_args__ = (
@@ -342,13 +345,13 @@ class PlacementRecord(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False, index=True)
     offer_id: Mapped[int] = mapped_column(
-        Integer, ForeignKey("offers.id", ondelete="CASCADE", name="fk_placement_records_offer"), nullable=False
+        Integer, ForeignKey("offers.id", name="fk_placement_records_offer"), nullable=False
     )
     application_id: Mapped[int] = mapped_column(
-        Integer, ForeignKey("applications.id", ondelete="CASCADE", name="fk_placement_records_application"), nullable=False
+        Integer, ForeignKey("applications.id", name="fk_placement_records_application"), nullable=False
     )
     drive_id: Mapped[int] = mapped_column(
-        Integer, ForeignKey("drives.id", ondelete="CASCADE", name="fk_placement_records_drive"), nullable=False
+        Integer, ForeignKey("drives.id", name="fk_placement_records_drive"), nullable=False
     )
     company_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
     student_id: Mapped[int] = mapped_column(Integer, nullable=False)
@@ -365,6 +368,8 @@ class PlacementRecord(Base):
     graduation_year: Mapped[int | None] = mapped_column(Integer, nullable=True)
     status: Mapped[str] = mapped_column(String(12), nullable=False, default="confirmed")
     notes: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    # Correction round: optimistic concurrency for corrections / cancellation.
+    version: Mapped[int] = mapped_column(Integer, nullable=False, default=1, server_default="1")
     created_by_id: Mapped[int | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL", name="fk_placement_records_created_by"), nullable=True
     )
@@ -425,6 +430,59 @@ class PlacementDepartmentViewer(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 
 
+class PlacementPrincipalViewer(Base):
+    """Principal oversight (correction round, Policy G): a teacher account may
+    read institute-wide placement summaries. Read-only; grants no admin power."""
+
+    __tablename__ = "placement_principal_viewers"
+    __table_args__ = (
+        _user_fk("user_id", "fk_placement_principal_viewers_user"),
+        UniqueConstraint("tenant_id", "user_id", name="uq_placement_principal_viewers"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False, index=True)
+    user_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
+    granted_by_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL", name="fk_placement_principal_viewers_granted_by"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+UPGRADE_STATUS_VALUES = ("approved", "completed", "cancelled")
+
+
+class PlacementOfferUpgrade(Base):
+    """TPO/admin approval that lets a student who already accepted an offer
+    accept ``offer_id`` instead (Policy C). The earlier offer stays accepted
+    until the new one is actually accepted; then, atomically, it is revoked
+    (superseded) and its record cancelled."""
+
+    __tablename__ = "placement_offer_upgrades"
+    __table_args__ = (
+        UniqueConstraint("offer_id", name="uq_placement_offer_upgrades_offer"),
+        _user_fk("student_id", "fk_placement_offer_upgrades_student"),
+        CheckConstraint(_in_list("status", UPGRADE_STATUS_VALUES), name="ck_placement_offer_upgrades_status"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False, index=True)
+    student_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
+    offer_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("offers.id", ondelete="CASCADE", name="fk_placement_offer_upgrades_offer"), nullable=False
+    )
+    replaces_offer_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("offers.id", ondelete="CASCADE", name="fk_placement_offer_upgrades_replaces"), nullable=False
+    )
+    reason: Mapped[str] = mapped_column(String(500), nullable=False)
+    status: Mapped[str] = mapped_column(String(12), nullable=False, default="approved")
+    approved_by_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL", name="fk_placement_offer_upgrades_approved_by"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
 RLS_TABLES = (
     "placement_company_profiles",
     "placement_recruiter_contacts",
@@ -436,4 +494,6 @@ RLS_TABLES = (
     "placement_records",
     "placement_notification_log",
     "placement_department_viewers",
+    "placement_principal_viewers",
+    "placement_offer_upgrades",
 )

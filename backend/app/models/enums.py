@@ -80,8 +80,12 @@ class OfferStatus(str, enum.Enum):
       declined  -> student declined the offer
       withdrawn -> recruiter pulled the offer back (only while still extended)
       expired   -> CA-07 (decision D6): the response deadline (`expires_on`,
-                   inclusive, UTC date) passed while still extended. Only set
-                   by the CA-07 expiry sweep while CA-07 is on; final.
+                   inclusive, a calendar date in the institute's time zone)
+                   passed while still extended. Only set while CA-07 is on; final.
+      revoked   -> CA-07 correction round (Policy A/C): an ACCEPTED offer was
+                   revoked by the TPO/admin (company revocation, student
+                   reneging, or superseded by an approved upgrade). Final; the
+                   placement record is cancelled, never deleted.
     """
 
     extended = "extended"
@@ -89,6 +93,7 @@ class OfferStatus(str, enum.Enum):
     declined = "declined"
     withdrawn = "withdrawn"
     expired = "expired"
+    revoked = "revoked"
 
 
 class ECACategory(str, enum.Enum):
@@ -216,4 +221,7 @@ class NotificationType(str, enum.Enum):
     offer_expired = "offer_expired"
     offer_response = "offer_response"
     placement_confirmed = "placement_confirmed"
+    offer_revoked = "offer_revoked"
+    offer_revocation_requested = "offer_revocation_requested"
+    offer_upgrade_approved = "offer_upgrade_approved"
     generic = "generic"

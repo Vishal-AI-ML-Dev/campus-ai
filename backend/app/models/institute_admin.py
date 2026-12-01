@@ -112,6 +112,9 @@ class InstituteProfile(Base):
     academic_year_start_month: Mapped[int] = mapped_column(
         Integer, nullable=False, default=7, server_default=text("7")
     )
+    # CA-07 correction round (Policy E): IANA time zone for date-only deadlines
+    # (offer expiry, placement dates). NULL = the default Asia/Kolkata.
+    timezone: Mapped[str | None] = mapped_column(String(64), nullable=True)
     updated_by_id: Mapped[int | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL", name="fk_institute_profiles_updated_by"),
         nullable=True,

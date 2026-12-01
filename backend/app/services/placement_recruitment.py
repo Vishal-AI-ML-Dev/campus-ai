@@ -2,7 +2,8 @@
 
 Builds on Placement Hub v2 (``services/placement_management.py``): drives,
 lifecycle, eligibility, applications, status history and withdrawal are reused,
-not duplicated. Decisions D1-D11: ``docs/SESSION_HANDOFF_CA-07.md`` §3.
+not duplicated. Decisions D1-D12 and the correction-round policies A-G:
+``docs/SESSION_HANDOFF_CA-07.md`` §3 and §17.
 
 * Gate (D1): PLACEMENT_RECRUITMENT_ENABLED + institute in
   PLACEMENT_RECRUITMENT_TENANT_IDS (empty = nobody) + Placement Hub v2 on for
@@ -17,16 +18,29 @@ not duplicated. Decisions D1-D11: ``docs/SESSION_HANDOFF_CA-07.md`` §3.
   silent overwrite.
 * History: append-only ``placement_activity_events`` + ``audit_logs``. Audit
   summaries carry ids and statuses only (no names, feedback or salaries).
-* Time: server UTC. Offer expiry (D6): expired when the UTC date is after
-  ``expires_on``. No scheduler exists: ``sweep_expiry`` runs on every offer
-  read/response and on demand.
+* Time (Policy E): timestamps are UTC; date-only deadlines are calendar
+  dates in the institute's IANA time zone (``institute_profiles.timezone``,
+  default Asia/Kolkata). An offer stays acceptable through the end of
+  ``expires_on`` locally and is expired from the next local midnight. No
+  scheduler exists: ``sweep_expiry`` runs on every offer read/response and on
+  demand.
+* Offers (Policies A-D): one active accepted offer per student; a second one
+  only through a TPO/admin-approved upgrade (atomic, under the per-student
+  lock); accepted offers are revoked only by TPO/admin with a reason; the
+  placement record is then cancelled, never deleted.
+* Read-only oversight (Policies F/G): HOD = teacher with department grants,
+  principal = teacher with an institute-wide oversight grant; neither sees
+  individual packages.
 """
 
 from __future__ import annotations
 
+import logging
 from collections import defaultdict
-from datetime import date, datetime, timedelta, timezone
+from dataclasses import dataclass
+from datetime import date, datetime, time, timedelta, timezone, tzinfo
 from statistics import median
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError, available_timezones
 
 from fastapi import Depends, HTTPException, status
 from sqlalchemy import and_, case, func, or_, select, update
@@ -40,6 +54,7 @@ from app.models import (
     ApplicationStatus,
     Department,
     Drive,
+    InstituteProfile,
     InviteStatus,
     NotificationType,
     Offer,
@@ -52,6 +67,8 @@ from app.models import (
     PlacementDriveDetails,
     PlacementDriveSettings,
     PlacementNotificationLog,
+    PlacementOfferUpgrade,
+    PlacementPrincipalViewer,
     PlacementRecord,
     PlacementRecruiterContact,
     PlacementRound,
@@ -62,6 +79,7 @@ from app.models import (
     RecruiterUser,
     Section,
     StudentEnrollment,
+    StudentPlacementProfile,
     User,
     UserRole,
 )
@@ -70,7 +88,14 @@ from app.services import classroom
 from app.services import placement_management as pm
 from app.services.notifications import notify
 
+logger = logging.getLogger(__name__)
+
 MANAGERS = (UserRole.tpo, UserRole.admin)
+DEFAULT_TIMEZONE = "Asia/Kolkata"
+# India has had no DST since 1945: an exact fallback if the server has no tz database.
+_IST_FIXED = timezone(timedelta(hours=5, minutes=30), DEFAULT_TIMEZONE)
+# Package aggregates shown to read-only viewers need at least this many students.
+PACKAGE_MIN_GROUP = 5
 VISIBLE_TO_RECRUITER = (ApplicationStatus.shortlisted, ApplicationStatus.selected)
 EXPIRY_WARNING_DAYS = 2
 SWEEP_LIMIT = 500
@@ -144,12 +169,98 @@ def _now() -> datetime:
 
 
 def _today() -> date:
-    """UTC calendar date (D6). Patched in tests to simulate time passing."""
+    """UTC calendar date. Only for non-deadline bookkeeping; offer deadlines use
+    ``local_today`` (institute time zone, Policy E)."""
     return _now().date()
 
 
 def _aware(dt: datetime | None) -> datetime | None:
     return pm._aware(dt)
+
+
+# --- Institute time zone (Policy E) -------------------------------------------------
+def zone_for(name: str | None) -> tzinfo | None:
+    """The tzinfo for an IANA name, or None when it cannot be resolved here."""
+    if not name:
+        return None
+    try:
+        return ZoneInfo(name)
+    except (ZoneInfoNotFoundError, ValueError, OSError, KeyError):
+        return _IST_FIXED if name == DEFAULT_TIMEZONE else None
+
+
+def valid_timezone_name(name: str) -> bool:
+    if zone_for(name) is None:
+        return False
+    known = available_timezones()
+    return name in known if known else name == DEFAULT_TIMEZONE
+
+
+def institute_timezone(db: Session, tenant_id: int) -> tuple[str, tzinfo]:
+    """(name, tzinfo) of the institute; an unset or unusable value falls back to
+    the default (logged, never guessed from the client)."""
+    stored = db.scalar(select(InstituteProfile.timezone).where(InstituteProfile.tenant_id == tenant_id))
+    zone = zone_for(stored)
+    if zone is None:
+        if stored:
+            logger.warning("CA-07: institute %s has an unusable time zone; using %s", tenant_id, DEFAULT_TIMEZONE)
+        return DEFAULT_TIMEZONE, zone_for(DEFAULT_TIMEZONE)
+    return stored, zone
+
+
+def local_date(moment: datetime, zone: tzinfo) -> date:
+    return _aware(moment).astimezone(zone).date()
+
+
+def local_today(db: Session, tenant_id: int) -> date:
+    return local_date(_now(), institute_timezone(db, tenant_id)[1])
+
+
+def deadline_utc(expires_on: date, zone: tzinfo) -> datetime:
+    """First instant AFTER the deadline: the next local midnight, in UTC."""
+    nxt = datetime.combine(expires_on + timedelta(days=1), time.min).replace(tzinfo=zone)
+    return nxt.astimezone(timezone.utc)
+
+
+def offer_expired(offer: Offer, zone: tzinfo, now: datetime | None = None) -> bool:
+    return offer.expires_on is not None and (now or _now()) >= deadline_utc(offer.expires_on, zone)
+
+
+def set_timezone(db: Session, actor: User, name: str) -> str:
+    if actor.role != UserRole.admin:
+        raise forbidden()
+    if not valid_timezone_name(name):
+        raise _http(422, f"Unknown or unsupported time zone '{name}'. Use an IANA name such as Asia/Kolkata.")
+    profile = db.scalar(select(InstituteProfile).where(InstituteProfile.tenant_id == actor.tenant_id))
+    old = profile.timezone if profile is not None else None
+    if profile is None:
+        profile = InstituteProfile(tenant_id=actor.tenant_id)
+        db.add(profile)
+    profile.timezone = name
+    profile.updated_by_id = actor.id
+    record_audit(db, actor, "recruitment.timezone",
+                 f"Placement time zone {old or DEFAULT_TIMEZONE + ' (default)'} -> {name}", "tenant", actor.tenant_id)
+    db.commit()
+    return name
+
+
+# --- Read-only oversight scope (Policies F/G) ---------------------------------------
+@dataclass(frozen=True)
+class ReadScope:
+    """Who reads reports/records: ``manager`` (TPO/admin, full detail),
+    ``principal`` (institute-wide, read-only) or ``hod`` (granted departments,
+    read-only). Only managers see individual packages."""
+
+    kind: str
+    department_ids: tuple[int, ...] | None
+
+    @property
+    def can_see_packages(self) -> bool:
+        return self.kind == "manager"
+
+    @property
+    def departments(self) -> list[int] | None:
+        return list(self.department_ids) if self.department_ids is not None else None
 
 
 def viewer_department_ids(db: Session, user: User) -> list[int]:
@@ -163,27 +274,45 @@ def viewer_department_ids(db: Session, user: User) -> list[int]:
     )
 
 
-def report_scope(db: Session, user: User) -> list[int] | None:
-    """None = the whole institute (TPO / admin = principal, D4); a list = the
-    departments a teacher was granted (HOD); anyone else 403."""
+def is_principal_viewer(db: Session, user: User) -> bool:
+    if user.role != UserRole.teacher:
+        return False
+    return db.scalar(
+        select(PlacementPrincipalViewer.id).where(
+            PlacementPrincipalViewer.tenant_id == user.tenant_id, PlacementPrincipalViewer.user_id == user.id
+        )
+    ) is not None
+
+
+def report_scope(db: Session, user: User) -> ReadScope:
+    """TPO/admin = manager; a teacher with the principal grant = institute-wide
+    read-only; a teacher with department grants = HOD; anyone else 403. Only an
+    explicit grant makes a teacher a reader (never the role alone)."""
     if user.role in MANAGERS:
-        return None
+        return ReadScope("manager", None)
     if user.role == UserRole.teacher:
+        if is_principal_viewer(db, user):
+            return ReadScope("principal", None)
         depts = viewer_department_ids(db, user)
         if depts:
-            return depts
+            return ReadScope("hod", tuple(depts))
     raise forbidden()
 
 
 def access(db: Session, user: User) -> dict:
-    depts = viewer_department_ids(db, user) if user.role == UserRole.teacher else []
+    teacher = user.role == UserRole.teacher
+    principal = teacher and is_principal_viewer(db, user)
+    depts = viewer_department_ids(db, user) if teacher and not principal else []
     return dict(
         role=user.role.value,
         can_manage=user.role in MANAGERS,
-        is_principal=user.role == UserRole.admin,
+        is_principal=principal,
+        is_admin=user.role == UserRole.admin,
         department_ids=depts,
+        can_see_packages=user.role in MANAGERS,
         is_recruiter=user.role == UserRole.recruiter,
         is_student=user.role == UserRole.student,
+        timezone=institute_timezone(db, user.tenant_id)[0],
     )
 
 
@@ -209,21 +338,21 @@ def add_event(
     to_value: str | None = None,
     details: dict | None = None,
     note: str | None = None,
-) -> None:
-    db.add(
-        PlacementActivityEvent(
-            tenant_id=tenant_id if tenant_id is not None else actor.tenant_id,
-            entity_type=entity_type,
-            entity_id=entity_id,
-            action=action,
-            from_value=from_value,
-            to_value=to_value,
-            details_json=details,
-            note=note,
-            actor_id=actor.id if actor is not None else None,
-            actor_role=actor.role.value if actor is not None else "system",
-        )
+) -> PlacementActivityEvent:
+    event = PlacementActivityEvent(
+        tenant_id=tenant_id if tenant_id is not None else actor.tenant_id,
+        entity_type=entity_type,
+        entity_id=entity_id,
+        action=action,
+        from_value=from_value,
+        to_value=to_value,
+        details_json=details,
+        note=note[:500] if note else note,
+        actor_id=actor.id if actor is not None else None,
+        actor_role=actor.role.value if actor is not None else "system",
     )
+    db.add(event)
+    return event
 
 
 def list_events(db: Session, tenant_id: int, entity_type: str, entity_id: int) -> list[dict]:
@@ -1952,11 +2081,21 @@ def correct_result(db: Session, actor: User, cand, rnd, drive, data):
 # =============================================================================
 # Offers (Module I) + expiry (D6)
 # =============================================================================
-def offer_expired_by_date(offer: Offer, today: date | None = None) -> bool:
-    return offer.expires_on is not None and (today or _today()) > offer.expires_on
+def offer_terms(offer: Offer) -> dict:
+    """Immutable snapshot of an offer's terms for its history (D11)."""
+    return dict(
+        company_id=offer.recruiter_id, drive_id=offer.drive_id, role_title=offer.role_title,
+        package_lpa=offer.package_lpa, location=offer.location,
+        joining_date=offer.joining_date.isoformat() if offer.joining_date else None,
+        expires_on=offer.expires_on.isoformat() if offer.expires_on else None, note=offer.note,
+    )
 
 
-def _expire_one(db: Session, offer: Offer, actor: User | None) -> bool:
+def _deadline_text(expires_on: date | None, tz_name: str) -> str:
+    return f"{expires_on.isoformat()} (end of day, {tz_name} time)" if expires_on else "no deadline"
+
+
+def _expire_one(db: Session, offer: Offer, actor: User | None, tz_name: str) -> bool:
     result = db.execute(
         update(Offer)
         .where(Offer.id == offer.id, Offer.tenant_id == offer.tenant_id, Offer.status == OfferStatus.extended)
@@ -1966,11 +2105,11 @@ def _expire_one(db: Session, offer: Offer, actor: User | None) -> bool:
     if result.rowcount != 1:
         return False
     add_event(db, actor, "offer", offer.id, "expired", tenant_id=offer.tenant_id, from_value="extended", to_value="expired",
-              details={"expires_on": offer.expires_on.isoformat() if offer.expires_on else None})
+              details={"expires_on": offer.expires_on.isoformat() if offer.expires_on else None, "timezone": tz_name})
     send(db, tenant_id=offer.tenant_id, user_id=offer.student_id,
          key=f"offer:{offer.id}:expired:{offer.expires_on.isoformat() if offer.expires_on else ''}",
          event_type=NotificationType.offer_expired.value, title=f"Offer expired: {offer.role_title}",
-         body="The response deadline has passed.", link=STUDENT_LINK)
+         body=f"The response deadline ({_deadline_text(offer.expires_on, tz_name)}) has passed.", link=STUDENT_LINK)
     if offer.created_by_id:
         issuer = db.get(User, offer.created_by_id)
         if issuer is not None and issuer.tenant_id == offer.tenant_id and issuer.is_active:
@@ -1983,10 +2122,12 @@ def _expire_one(db: Session, offer: Offer, actor: User | None) -> bool:
 
 def sweep_expiry(db: Session, tenant_id: int) -> dict:
     """Idempotent: expire overdue offers and warn about offers that expire
-    within EXPIRY_WARNING_DAYS (one warning per offer and deadline)."""
+    within EXPIRY_WARNING_DAYS (one warning per offer and deadline). "Overdue"
+    = the institute-local date is after ``expires_on`` (Policy E)."""
     if not enabled_for_tenant(tenant_id):
         return dict(expired=0, warned=0)
-    today = _today()
+    tz_name, zone = institute_timezone(db, tenant_id)
+    today = local_date(_now(), zone)
     expired = warned = 0
     try:
         for offer in db.scalars(
@@ -1996,7 +2137,7 @@ def sweep_expiry(db: Session, tenant_id: int) -> dict:
             .order_by(Offer.id)
             .limit(SWEEP_LIMIT)
         ).all():
-            if _expire_one(db, offer, None):
+            if _expire_one(db, offer, None, tz_name):
                 expired += 1
         for offer in db.scalars(
             select(Offer)
@@ -2010,13 +2151,34 @@ def sweep_expiry(db: Session, tenant_id: int) -> dict:
                     key=f"offer:{offer.id}:expiring:{offer.expires_on.isoformat()}",
                     event_type=NotificationType.offer_expiring.value,
                     title=f"Offer expires {'today' if days == 0 else ('tomorrow' if days == 1 else f'in {days} days')}: {offer.role_title}",
-                    body=f"Respond by {offer.expires_on.isoformat()} (end of day, UTC).", link=STUDENT_LINK):
+                    body=f"Respond by {_deadline_text(offer.expires_on, tz_name)}.", link=STUDENT_LINK):
                 warned += 1
         db.commit()
     except IntegrityError:
         # A concurrent sweep delivered the same keys first; its result stands.
+        # Deadlines are still enforced by date on every response.
         db.rollback()
     return dict(expired=expired, warned=warned)
+
+
+def _cancel_approvals_for(db: Session, actor: User | None, offer: Offer, why: str) -> None:
+    """An upgrade approval belongs to one set of terms: re-issuing the offer
+    cancels it (the TPO approves the new terms again)."""
+    for approval in db.scalars(
+        select(PlacementOfferUpgrade).where(PlacementOfferUpgrade.tenant_id == offer.tenant_id,
+                                            PlacementOfferUpgrade.offer_id == offer.id,
+                                            PlacementOfferUpgrade.status == "approved")
+    ).all():
+        approval.status = "cancelled"
+        add_event(db, actor, "offer", offer.id, "upgrade_cancelled", tenant_id=offer.tenant_id, note=why)
+
+
+def _accepted_offers(db: Session, tenant_id: int, student_id: int, exclude_id: int | None = None) -> list[Offer]:
+    stmt = select(Offer).where(Offer.tenant_id == tenant_id, Offer.student_id == student_id,
+                               Offer.status == OfferStatus.accepted).order_by(Offer.responded_at.desc(), Offer.id.desc())
+    if exclude_id is not None:
+        stmt = stmt.where(Offer.id != exclude_id)
+    return list(db.scalars(stmt))
 
 
 def offers_out(db: Session, tenant_id: int, offers: list[Offer]) -> list[dict]:
@@ -2031,17 +2193,46 @@ def offers_out(db: Session, tenant_id: int, offers: list[Offer]) -> list[dict]:
             )
         ).all()
     )
+    ids = [o.id for o in offers]
     records = dict(
         db.execute(
             select(PlacementRecord.offer_id, PlacementRecord.id).where(
-                PlacementRecord.tenant_id == tenant_id, PlacementRecord.offer_id.in_([o.id for o in offers])
+                PlacementRecord.tenant_id == tenant_id, PlacementRecord.offer_id.in_(ids)
             )
         ).all()
     )
-    today = _today()
+    approved = set(
+        db.scalars(
+            select(PlacementOfferUpgrade.offer_id).where(
+                PlacementOfferUpgrade.tenant_id == tenant_id, PlacementOfferUpgrade.offer_id.in_(ids),
+                PlacementOfferUpgrade.status == "approved",
+            )
+        )
+    )
+    accepted_by_student: dict[int, set[int]] = defaultdict(set)
+    for oid, sid in db.execute(
+        select(Offer.id, Offer.student_id).where(
+            Offer.tenant_id == tenant_id, Offer.status == OfferStatus.accepted,
+            Offer.student_id.in_({o.student_id for o in offers}),
+        )
+    ).all():
+        accepted_by_student[sid].add(oid)
+    # A recruiter's request to revoke an accepted offer is pending while it is the
+    # newest event of that offer (any later status change supersedes it).
+    latest: dict[int, str] = {}
+    for oid, action in db.execute(
+        select(PlacementActivityEvent.entity_id, PlacementActivityEvent.action)
+        .where(PlacementActivityEvent.tenant_id == tenant_id, PlacementActivityEvent.entity_type == "offer",
+               PlacementActivityEvent.entity_id.in_(ids))
+        .order_by(PlacementActivityEvent.created_at, PlacementActivityEvent.id)
+    ).all():
+        latest[oid] = action
+    tz_name, zone = institute_timezone(db, tenant_id)
+    now = _now()
+    today = local_date(now, zone)
     out = []
     for o in offers:
-        open_ = o.status == OfferStatus.extended and not offer_expired_by_date(o, today)
+        open_ = o.status == OfferStatus.extended and not offer_expired(o, zone, now)
         out.append(
             dict(
                 id=o.id, application_id=o.application_id, drive_id=o.drive_id, company_id=o.recruiter_id,
@@ -2052,6 +2243,10 @@ def offers_out(db: Session, tenant_id: int, offers: list[Offer]) -> list[dict]:
                 days_left=(o.expires_on - today).days if (open_ and o.expires_on) else None,
                 can_respond=open_, note=o.note, student_response_note=o.student_response_note,
                 issued_at=o.created_at, responded_at=o.responded_at, placement_record_id=records.get(o.id),
+                timezone=tz_name, deadline_at=deadline_utc(o.expires_on, zone) if o.expires_on else None,
+                has_other_accepted_offer=bool(accepted_by_student[o.student_id] - {o.id}),
+                upgrade_approved=o.id in approved,
+                revocation_requested=o.status == OfferStatus.accepted and latest.get(o.id) == "revocation_requested",
             )
         )
     return out
@@ -2076,25 +2271,30 @@ def validate_company_for_offer(db: Session, company: Recruiter) -> None:
         raise conflict("This company is inactive.")
 
 
-def validate_expiry_date(expires_on: date | None) -> None:
+def validate_expiry_date(db: Session, tenant_id: int, expires_on: date | None) -> None:
+    """Deadlines are checked against the institute-local date (Policy E)."""
     if expires_on is None:
         raise _http(422, "An offer needs a response deadline (expires_on).")
-    if expires_on < _today():
-        raise _http(422, "The response deadline cannot be in the past.")
-    if expires_on > _today() + timedelta(days=366):
+    tz_name, zone = institute_timezone(db, tenant_id)
+    today = local_date(_now(), zone)
+    if expires_on < today:
+        raise _http(422, f"The response deadline cannot be in the past (today is {today.isoformat()} in {tz_name}).")
+    if expires_on > today + timedelta(days=366):
         raise _http(422, "The response deadline must be within a year.")
 
 
 def issue_offer(db: Session, actor: User, data) -> Offer:
-    """D11: the TPO/admin issues an offer on a shortlisted/selected application."""
+    """D11: the TPO/admin issues an offer on a shortlisted/selected application.
+    Re-issuing over an earlier (withdrawn/declined/expired/revoked) offer needs a
+    reason; the earlier terms stay in the offer history."""
     require_manager(actor)
     application, drive = require_application(db, actor.tenant_id, data.application_id)
     if drive.recruiter_id is None:
         raise conflict("Link the drive to a company before issuing offers.")
     company = require_company(db, actor.tenant_id, drive.recruiter_id)
     validate_company_for_offer(db, company)
-    validate_expiry_date(data.expires_on)
-    if data.joining_date is not None and data.joining_date < _today():
+    validate_expiry_date(db, actor.tenant_id, data.expires_on)
+    if data.joining_date is not None and data.joining_date < local_today(db, actor.tenant_id):
         raise _http(422, "The joining date cannot be in the past.")
     if pm.effective_lifecycle(drive, pm.get_settings(db, drive)) == "cancelled":
         raise conflict("This drive was cancelled.")
@@ -2105,6 +2305,10 @@ def issue_offer(db: Session, actor: User, data) -> Offer:
     existing = db.scalar(select(Offer).where(Offer.tenant_id == actor.tenant_id, Offer.application_id == application.id))
     if existing is not None and existing.status in (OfferStatus.extended, OfferStatus.accepted):
         raise conflict(f"An offer is already {existing.status.value} for this application.")
+    reason = getattr(data, "reason", None)
+    if existing is not None and not reason:
+        raise _http(422, f"This application already had an offer ({existing.status.value}). "
+                         "Give a reason to re-issue it; the earlier terms stay in the offer history.")
     terms = dict(
         recruiter_id=company.id, drive_id=drive.id, student_id=application.student_id,
         role_title=data.role_title or drive.role_title,
@@ -2113,6 +2317,7 @@ def issue_offer(db: Session, actor: User, data) -> Offer:
         joining_date=data.joining_date, expires_on=data.expires_on, note=data.note,
         status=OfferStatus.extended, created_by_id=actor.id, student_response_note=None, responded_at=None,
     )
+    previous_terms = offer_terms(existing) if existing is not None else None
     if existing is not None:
         offer = existing
         previous = existing.status.value
@@ -2127,12 +2332,17 @@ def issue_offer(db: Session, actor: User, data) -> Offer:
     except IntegrityError:
         db.rollback()
         raise conflict("An offer was issued at the same time. Reload and try again.")
-    add_event(db, actor, "offer", offer.id, "issued", from_value=previous, to_value="extended",
-              details={"expires_on": data.expires_on.isoformat()})
+    details = {"terms": offer_terms(offer)}
+    if previous_terms is not None:
+        details["previous_terms"] = previous_terms
+        _cancel_approvals_for(db, actor, offer, "The offer was re-issued with new terms.")
+    add_event(db, actor, "offer", offer.id, "reissued" if existing is not None else "issued", from_value=previous,
+              to_value="extended", note=reason, details=details)
+    tz_name, _zone = institute_timezone(db, actor.tenant_id)
     send(db, tenant_id=actor.tenant_id, user_id=offer.student_id,
          key=f"offer:{offer.id}:issued:{_now().isoformat()}", event_type=NotificationType.offer_extended.value,
          title=f"Offer received: {offer.role_title} at {company.company_name}",
-         body=f"Respond by {data.expires_on.isoformat()} (end of day, UTC).", link=STUDENT_LINK, actor_id=actor.id)
+         body=f"Respond by {_deadline_text(data.expires_on, tz_name)}.", link=STUDENT_LINK, actor_id=actor.id)
     record_audit(db, actor, "recruitment.offer_issue", f"Offer {offer.id} issued on application {application.id}",
                  "application", application.id)
     db.commit()
@@ -2141,10 +2351,12 @@ def issue_offer(db: Session, actor: User, data) -> Offer:
 
 
 def withdraw_offer(db: Session, actor: User, offer_id: int, reason: str) -> Offer:
+    """Withdraw an OPEN offer (accepted offers are revoked instead, Policy A)."""
     require_manager(actor)
     offer = db.get(Offer, offer_id)
     if offer is None or offer.tenant_id != actor.tenant_id:
         raise not_found("Offer")
+    pm.lock_student_for_placement(db, offer.tenant_id, offer.student_id)
     result = db.execute(
         update(Offer)
         .where(Offer.id == offer.id, Offer.tenant_id == actor.tenant_id, Offer.status == OfferStatus.extended)
@@ -2154,7 +2366,8 @@ def withdraw_offer(db: Session, actor: User, offer_id: int, reason: str) -> Offe
     if result.rowcount != 1:
         db.rollback()
         db.refresh(offer)
-        raise conflict(f"Only an open (extended) offer can be withdrawn; this one is {offer.status.value}.")
+        hint = " Use Revoke for an accepted offer." if offer.status == OfferStatus.accepted else ""
+        raise conflict(f"Only an open (extended) offer can be withdrawn; this one is {offer.status.value}.{hint}")
     add_event(db, actor, "offer", offer.id, "withdrawn", from_value="extended", to_value="withdrawn", note=reason)
     send(db, tenant_id=offer.tenant_id, user_id=offer.student_id, key=f"offer:{offer.id}:withdrawn:{_now().isoformat()}",
          event_type=NotificationType.offer_response.value, title=f"Offer withdrawn: {offer.role_title}",
@@ -2165,23 +2378,193 @@ def withdraw_offer(db: Session, actor: User, offer_id: int, reason: str) -> Offe
     return offer
 
 
+def _cancel_records(db: Session, actor: User | None, offer: Offer, reason: str, action: str) -> list[int]:
+    """Mark the offer's confirmed placement record(s) ``cancelled`` (never deleted)."""
+    cancelled = []
+    for record in db.scalars(
+        select(PlacementRecord).where(PlacementRecord.tenant_id == offer.tenant_id, PlacementRecord.offer_id == offer.id,
+                                      PlacementRecord.status == "confirmed")
+    ).all():
+        res = db.execute(
+            update(PlacementRecord)
+            .where(PlacementRecord.id == record.id, PlacementRecord.tenant_id == offer.tenant_id,
+                   PlacementRecord.status == "confirmed", PlacementRecord.version == record.version)
+            .values(status="cancelled", version=PlacementRecord.version + 1,
+                    updated_by_id=actor.id if actor else None, updated_at=_now())
+            .execution_options(synchronize_session=False)
+        )
+        if res.rowcount != 1:
+            db.rollback()
+            raise conflict(MSG_CHANGED)
+        add_event(db, actor, "placement_record", record.id, "cancelled", tenant_id=offer.tenant_id,
+                  from_value="confirmed", to_value="cancelled", note=reason, details={"offer_id": offer.id, "cause": action})
+        cancelled.append(record.id)
+    return cancelled
+
+
+def _revoke_accepted(db: Session, actor: User | None, offer: Offer, reason: str, action: str,
+                     details: dict | None = None) -> list[int]:
+    """accepted -> revoked (compare-and-set) + records cancelled + history.
+    Caller holds the per-student lock and commits (or rolls back) once."""
+    res = db.execute(
+        update(Offer)
+        .where(Offer.id == offer.id, Offer.tenant_id == offer.tenant_id, Offer.status == OfferStatus.accepted)
+        .values(status=OfferStatus.revoked)
+        .execution_options(synchronize_session=False)
+    )
+    if res.rowcount != 1:
+        db.rollback()
+        db.refresh(offer)
+        raise conflict(f"Only an accepted offer can be revoked; this one is {offer.status.value}.")
+    records = _cancel_records(db, actor, offer, reason, action)
+    add_event(db, actor, "offer", offer.id, action, tenant_id=offer.tenant_id, from_value="accepted",
+              to_value="revoked", note=reason,
+              details={"application_id": offer.application_id, "student_id": offer.student_id,
+                       "cancelled_records": records, **(details or {})})
+    # An upgrade approved against this offer has nothing left to replace.
+    for approval in db.scalars(
+        select(PlacementOfferUpgrade).where(PlacementOfferUpgrade.tenant_id == offer.tenant_id,
+                                            PlacementOfferUpgrade.replaces_offer_id == offer.id,
+                                            PlacementOfferUpgrade.status == "approved")
+    ).all():
+        approval.status = "cancelled"
+        add_event(db, actor, "offer", approval.offer_id, "upgrade_cancelled", tenant_id=offer.tenant_id,
+                  note=f"Offer {offer.id} it would replace is no longer accepted.")
+    return records
+
+
+REVOKE_KINDS = {"revoked": "Revoked by the placement office", "student_reneged": "Recorded as reneged by the student"}
+
+
+def revoke_offer(db: Session, actor: User, offer_id: int, reason: str, kind: str) -> Offer:
+    """Policy A/B: TPO/admin revokes an ACCEPTED offer (company revocation or the
+    student reneging). One transaction under the per-student lock: offer ->
+    revoked, its placement record -> cancelled, history, audit, notification.
+    The application is NOT changed (Policy D); correcting it is a separate action."""
+    require_manager(actor)
+    if kind not in REVOKE_KINDS:
+        raise _http(422, "Unknown revocation kind")
+    offer = db.get(Offer, offer_id)
+    if offer is None or offer.tenant_id != actor.tenant_id:
+        raise not_found("Offer")
+    pm.lock_student_for_placement(db, offer.tenant_id, offer.student_id)
+    db.refresh(offer)
+    records = _revoke_accepted(db, actor, offer, reason, kind)
+    still_placed = offer.student_id in pm.placed_student_ids(db, offer.tenant_id, [offer.student_id])
+    record_audit(db, actor, "recruitment.offer_revoke",
+                 f"Offer {offer.id} accepted -> revoked ({kind}); records cancelled: {len(records)}",
+                 "application", offer.application_id)
+    send(db, tenant_id=offer.tenant_id, user_id=offer.student_id, key=f"offer:{offer.id}:revoked",
+         event_type=NotificationType.offer_revoked.value, title=f"Offer revoked: {offer.role_title}",
+         body=f"{REVOKE_KINDS[kind]}. Reason: {reason}", link=STUDENT_LINK, actor_id=actor.id)
+    if offer.created_by_id and offer.created_by_id != actor.id:
+        issuer = db.get(User, offer.created_by_id)
+        if issuer is not None and issuer.tenant_id == offer.tenant_id and issuer.is_active:
+            send(db, tenant_id=offer.tenant_id, user_id=issuer.id, key=f"offer:{offer.id}:revoked-issuer",
+                 event_type=NotificationType.offer_revoked.value, title=f"Offer {offer.id} revoked",
+                 link=STAFF_OFFERS_LINK if issuer.role in MANAGERS else "/dashboard/recruiter-offers", actor_id=actor.id)
+    add_event(db, actor, "offer", offer.id, "placement_recalculated", details={"student_still_placed": still_placed})
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise conflict(MSG_CHANGED)
+    db.refresh(offer)
+    return offer
+
+
+def approve_upgrade(db: Session, actor: User, offer_id: int, reason: str) -> Offer:
+    """Policy C: allow the student to accept ``offer_id`` although they already
+    hold an accepted offer. Nothing changes until the student accepts."""
+    require_manager(actor)
+    offer = db.get(Offer, offer_id)
+    if offer is None or offer.tenant_id != actor.tenant_id:
+        raise not_found("Offer")
+    pm.lock_student_for_placement(db, offer.tenant_id, offer.student_id)
+    db.refresh(offer)
+    _name, zone = institute_timezone(db, offer.tenant_id)
+    if offer.status != OfferStatus.extended or offer_expired(offer, zone):
+        raise conflict("Only an open offer can be approved as an upgrade.")
+    current = _accepted_offers(db, offer.tenant_id, offer.student_id, exclude_id=offer.id)
+    if not current:
+        raise conflict("The student holds no accepted offer, so no upgrade approval is needed.")
+    approval = db.scalar(select(PlacementOfferUpgrade).where(PlacementOfferUpgrade.tenant_id == offer.tenant_id,
+                                                             PlacementOfferUpgrade.offer_id == offer.id))
+    if approval is not None and approval.status == "approved":
+        raise conflict("An upgrade is already approved for this offer.")
+    if approval is None:
+        approval = PlacementOfferUpgrade(tenant_id=offer.tenant_id, student_id=offer.student_id, offer_id=offer.id,
+                                         replaces_offer_id=current[0].id, reason=reason, approved_by_id=actor.id)
+        db.add(approval)
+    else:
+        approval.replaces_offer_id, approval.reason, approval.approved_by_id = current[0].id, reason, actor.id
+        approval.status, approval.completed_at = "approved", None
+    add_event(db, actor, "offer", offer.id, "upgrade_approved", note=reason,
+              details={"replaces_offer_id": current[0].id})
+    record_audit(db, actor, "recruitment.offer_upgrade_approve",
+                 f"Offer {offer.id} approved as an upgrade of offer {current[0].id}", "application", offer.application_id)
+    send(db, tenant_id=offer.tenant_id, user_id=offer.student_id, key=f"offer:{offer.id}:upgrade:{_now().isoformat()}",
+         event_type=NotificationType.offer_upgrade_approved.value,
+         title=f"You may accept: {offer.role_title}",
+         body="The placement office approved this offer as an upgrade. If you accept it, your earlier accepted "
+              "offer is released.", link=STUDENT_LINK, actor_id=actor.id)
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise conflict(MSG_CHANGED)
+    db.refresh(offer)
+    return offer
+
+
+MSG_ONE_OFFER = ("You have already accepted an offer. To accept another one, the placement office must first "
+                 "approve it as an upgrade.")
+
+
 def respond_to_offer(db: Session, student: User, offer_id: int, accept: bool, note: str | None,
                      expected_status: OfferStatus | None = None) -> Offer:
-    """Student response with expiry enforced by date (D6), one final decision
-    (compare-and-set under the per-student lock), and the placement record."""
+    """Student response (one transaction under the per-student lock):
+    * expiry by the institute-local date (Policy E);
+    * one final decision (compare-and-set, expected status);
+    * the application must still be shortlisted/selected to accept (Policy D);
+    * one active accepted offer (Policy C): a second acceptance needs an
+      approved upgrade; then the earlier offer is revoked (superseded) and its
+      record cancelled in the same transaction - if anything fails, nothing
+      changes and the earlier offer stays accepted;
+    * the placement record of the accepted offer."""
     offer = db.get(Offer, offer_id)
     if offer is None or offer.tenant_id != student.tenant_id or offer.student_id != student.id:
         raise not_found("Offer")
     pm.lock_student_for_placement(db, offer.tenant_id, offer.student_id)
     db.refresh(offer)
-    if offer.status == OfferStatus.extended and offer_expired_by_date(offer):
-        _expire_one(db, offer, None)
+    tz_name, zone = institute_timezone(db, offer.tenant_id)
+    if offer.status == OfferStatus.extended and offer_expired(offer, zone):
+        _expire_one(db, offer, None, tz_name)
         db.commit()
-        raise conflict(f"This offer expired on {offer.expires_on.isoformat()}; it can no longer be accepted or declined.")
+        raise conflict(f"This offer expired: the deadline was {_deadline_text(offer.expires_on, tz_name)}. "
+                       "It can no longer be accepted or declined.")
     if expected_status is not None and expected_status != offer.status:
         raise conflict(MSG_CHANGED)
     if offer.status != OfferStatus.extended:
         raise conflict(f"This offer is {offer.status.value} and can no longer be changed.")
+    superseded: list[Offer] = []
+    approval = None
+    if accept:
+        application = db.get(Application, offer.application_id)
+        if application is None or application.status not in VISIBLE_TO_RECRUITER:
+            current = application.status.value if application is not None else "missing"
+            raise conflict(f"Your application for this drive is '{current}', so this offer can no longer be accepted. "
+                           "Contact your placement office.")
+        superseded = _accepted_offers(db, offer.tenant_id, offer.student_id, exclude_id=offer.id)
+        if superseded:
+            approval = db.scalar(select(PlacementOfferUpgrade).where(
+                PlacementOfferUpgrade.tenant_id == offer.tenant_id, PlacementOfferUpgrade.offer_id == offer.id,
+                PlacementOfferUpgrade.status == "approved"))
+            if approval is None:
+                raise conflict(MSG_ONE_OFFER)
+            if approval.replaces_offer_id not in {o.id for o in superseded}:
+                raise conflict("Your accepted offer changed after the upgrade was approved. "
+                               "Ask the placement office to approve the upgrade again.")
     to = OfferStatus.accepted if accept else OfferStatus.declined
     now = _now()
     result = db.execute(
@@ -2197,6 +2580,14 @@ def respond_to_offer(db: Session, student: User, offer_id: int, accept: bool, no
     add_event(db, student, "offer", offer.id, to.value, from_value="extended", to_value=to.value)
     record_audit(db, student, "recruitment.offer_response", f"Offer {offer.id}: extended -> {to.value}",
                  "application", offer.application_id)
+    for old in superseded:
+        why = f"Superseded by offer {offer.id} (upgrade approved: {approval.reason})"
+        _revoke_accepted(db, student, old, why, "superseded", details={"replaced_by_offer_id": offer.id,
+                                                                       "approved_by_id": approval.approved_by_id})
+        record_audit(db, student, "recruitment.offer_supersede", f"Offer {old.id} superseded by offer {offer.id}",
+                     "application", old.application_id)
+    if approval is not None:
+        approval.status, approval.completed_at = "completed", now
     if offer.created_by_id:
         issuer = db.get(User, offer.created_by_id)
         if issuer is not None and issuer.tenant_id == offer.tenant_id and issuer.is_active:
@@ -2218,20 +2609,77 @@ def respond_to_offer(db: Session, student: User, offer_id: int, accept: bool, no
     return offer
 
 
+def request_revocation(db: Session, user: User, offer_id: int, reason: str) -> Offer:
+    """Policy A: a recruiter may ASK the placement office to revoke an accepted
+    offer of its company; only TPO/admin can execute it."""
+    company = recruiter_company(db, user)
+    offer = db.get(Offer, offer_id)
+    if offer is None or offer.tenant_id != user.tenant_id or offer.recruiter_id != company.id:
+        raise not_found("Offer")
+    if offer.status != OfferStatus.accepted:
+        raise conflict(f"Only an accepted offer needs a revocation request; this one is {offer.status.value}. "
+                       "Withdraw an open offer from your offers page.")
+    event = add_event(db, user, "offer", offer.id, "revocation_requested", note=reason)
+    db.flush()
+    managers = db.scalars(
+        select(User).where(User.tenant_id == user.tenant_id, User.role == UserRole.tpo, User.is_active.is_(True))
+        .order_by(User.id).limit(20)
+    ).all()
+    for staff in managers:
+        send(db, tenant_id=user.tenant_id, user_id=staff.id, key=f"offer:{offer.id}:revreq:{event.id}:{staff.id}",
+             event_type=NotificationType.offer_revocation_requested.value,
+             title=f"{company.company_name} asks to revoke offer {offer.id}", body=f"Reason: {reason}",
+             link=STAFF_OFFERS_LINK, actor_id=user.id)
+    record_audit(db, user, "recruitment.offer_revocation_request", f"Revocation of offer {offer.id} requested",
+                 "application", offer.application_id)
+    db.commit()
+    db.refresh(offer)
+    return offer
+
+
 def on_recruiter_offer(db: Session, recruiter_user: User, company: Recruiter, expires_on: date | None) -> None:
     """Hook (recruiter portal extend, CA-07 on): same company and deadline rules."""
     if not enabled_for_tenant(company.tenant_id):
         return
     validate_company_for_offer(db, company)
-    validate_expiry_date(expires_on)
+    validate_expiry_date(db, company.tenant_id, expires_on)
 
 
-def record_offer_event(db: Session, actor: User, offer: Offer, action: str, from_value: str | None, note: str | None = None) -> None:
-    """Hook (recruiter portal extend / withdraw, CA-07 on)."""
+def record_offer_event(db: Session, actor: User, offer: Offer, action: str, from_value: str | None, note: str | None = None,
+                       previous_terms: dict | None = None) -> None:
+    """Hook (recruiter portal extend / withdraw, CA-07 on). Issue events keep the
+    terms; a re-issue also keeps the previous terms (D11)."""
     if not enabled_for_tenant(offer.tenant_id):
         return
     db.flush()
-    add_event(db, actor, "offer", offer.id, action, from_value=from_value, to_value=offer.status.value, note=note)
+    details = None
+    if action == "issued":
+        details = {"terms": offer_terms(offer)}
+        if previous_terms is not None:
+            details["previous_terms"] = previous_terms
+            action = "reissued"
+            note = note or "Re-issued from the recruiter portal"
+            _cancel_approvals_for(db, actor, offer, "The offer was re-issued with new terms.")
+    add_event(db, actor, "offer", offer.id, action, from_value=from_value, to_value=offer.status.value, note=note,
+              details=details)
+
+
+def rejection_blocker(db: Session, application: Application) -> str | None:
+    """Policy D (CA-07 on): a selected application with an accepted offer or an
+    active placement record cannot be rejected directly; revoke first. The
+    caller holds the per-student lock."""
+    if not enabled_for_tenant(application.tenant_id):
+        return None
+    accepted = db.scalar(select(Offer.id).where(Offer.tenant_id == application.tenant_id,
+                                                Offer.application_id == application.id,
+                                                Offer.status == OfferStatus.accepted))
+    confirmed = db.scalar(select(PlacementRecord.id).where(PlacementRecord.tenant_id == application.tenant_id,
+                                                           PlacementRecord.application_id == application.id,
+                                                           PlacementRecord.status == "confirmed"))
+    if accepted is None and confirmed is None:
+        return None
+    return ("This application has an accepted offer and an active placement record. Revoke the offer first "
+            "(Placements & Recruitment > Offers); the application can then be corrected separately.")
 
 
 # =============================================================================
@@ -2247,15 +2695,17 @@ def create_record(db: Session, actor: User | None, offer: Offer) -> PlacementRec
     dept_id, dept_name, _sec = pm.departments_for(db, offer.tenant_id, [student])[student.id]
     profile = pm.get_profile(db, offer.tenant_id, student.id)
     company = db.get(Recruiter, offer.recruiter_id)
+    _tz, zone = institute_timezone(db, offer.tenant_id)
     record = PlacementRecord(
         tenant_id=offer.tenant_id, offer_id=offer.id, application_id=offer.application_id, drive_id=offer.drive_id,
         company_id=offer.recruiter_id, student_id=offer.student_id,
         company_name=company.company_name if company else "", role_title=offer.role_title,
         package_lpa=offer.package_lpa, location=offer.location, joining_date=offer.joining_date,
-        placed_on=(offer.responded_at.date() if offer.responded_at else _today()),
+        # Policy E: the institute-local date of the acceptance.
+        placed_on=local_date(offer.responded_at or _now(), zone),
         department_id=dept_id, department_name=dept_name,
         graduation_year=profile.graduation_year if profile else None,
-        status="confirmed", created_by_id=actor.id if actor else None,
+        status="confirmed", version=1, created_by_id=actor.id if actor else None,
     )
     db.add(record)
     db.flush()
@@ -2264,17 +2714,17 @@ def create_record(db: Session, actor: User | None, offer: Offer) -> PlacementRec
     return record
 
 
-def require_record(db: Session, tenant_id: int, record_id: int, scope: list[int] | None) -> PlacementRecord:
+def require_record(db: Session, tenant_id: int, record_id: int, scope: "ReadScope | None") -> PlacementRecord:
     record = db.get(PlacementRecord, record_id)
     if record is None or record.tenant_id != tenant_id:
         raise not_found("Placement record")
-    if scope is not None and record.department_id not in scope:
+    if scope is not None and scope.department_ids is not None and record.department_id not in scope.department_ids:
         raise not_found("Placement record")
     return record
 
 
 def records_stmt(tenant_id: int, scope: list[int] | None, department_id: int | None, graduation_year: int | None,
-                 company_id: int | None, q: str | None):
+                 company_id: int | None, q: str | None, status_filter: str | None = None):
     stmt = (
         select(PlacementRecord, User.full_name)
         .join(User, and_(User.id == PlacementRecord.student_id, User.tenant_id == tenant_id))
@@ -2289,6 +2739,8 @@ def records_stmt(tenant_id: int, scope: list[int] | None, department_id: int | N
         stmt = stmt.where(PlacementRecord.graduation_year == graduation_year)
     if company_id is not None:
         stmt = stmt.where(PlacementRecord.company_id == company_id)
+    if status_filter:
+        stmt = stmt.where(PlacementRecord.status == status_filter)
     if q:
         needle = f"%{pm.escape_like(q.strip().lower())}%"
         stmt = stmt.where(
@@ -2298,36 +2750,74 @@ def records_stmt(tenant_id: int, scope: list[int] | None, department_id: int | N
     return stmt
 
 
-def record_out(record: PlacementRecord, student_name: str) -> dict:
-    return dict(
+def record_out(record: PlacementRecord, student_name: str, show_package: bool = True) -> dict:
+    """Read-only viewers (HOD / principal) never get an individual package or the
+    free-text notes (which may quote one)."""
+    out = dict(
         id=record.id, offer_id=record.offer_id, application_id=record.application_id, drive_id=record.drive_id,
         company_id=record.company_id, company_name=record.company_name, student_id=record.student_id,
-        student_name=student_name, role_title=record.role_title, package_lpa=record.package_lpa,
-        location=record.location, joining_date=record.joining_date, placed_on=record.placed_on,
+        student_name=student_name, role_title=record.role_title, location=record.location,
+        joining_date=record.joining_date, placed_on=record.placed_on,
         department_id=record.department_id, department_name=record.department_name,
-        graduation_year=record.graduation_year, status=record.status, notes=record.notes, updated_at=record.updated_at,
+        graduation_year=record.graduation_year, status=record.status, updated_at=record.updated_at,
     )
+    if show_package:
+        out.update(package_lpa=record.package_lpa, notes=record.notes, version=record.version)
+    return out
+
+
+_SALARY_KEYS = ("package_lpa", "notes")
+
+
+def redact_history(events: list[dict]) -> list[dict]:
+    """Remove package/notes values from correction details for read-only viewers."""
+    out = []
+    for ev in events:
+        details = ev.get("details")
+        if isinstance(details, dict):
+            details = dict(details)
+            for part in ("old", "new"):
+                if isinstance(details.get(part), dict):
+                    details[part] = {k: ("(hidden)" if k in _SALARY_KEYS else v) for k, v in details[part].items()}
+            ev = {**ev, "details": details}
+        out.append(ev)
+    return out
 
 
 RECORD_EDIT_FIELDS = ("role_title", "package_lpa", "location", "joining_date", "notes")
 
 
 def correct_record(db: Session, actor: User, record: PlacementRecord, data) -> PlacementRecord:
+    """Audited correction (D9) with optimistic concurrency: the caller sends the
+    version it saw; a concurrent correction makes this one fail with 409."""
     require_manager(actor)
+    if record.status != "confirmed":
+        raise conflict("A cancelled placement record cannot be corrected.")
+    if data.expected_version != record.version:
+        raise conflict(MSG_CHANGED)
     old = {f: getattr(record, f) for f in RECORD_EDIT_FIELDS}
     new = {f: getattr(data, f) for f in RECORD_EDIT_FIELDS}
     changed = [f for f in RECORD_EDIT_FIELDS if old[f] != new[f]]
     if not changed:
         raise conflict("Nothing to correct.")
-    for f in changed:
-        setattr(record, f, new[f])
-    record.updated_by_id = actor.id
+    res = db.execute(
+        update(PlacementRecord)
+        .where(PlacementRecord.id == record.id, PlacementRecord.tenant_id == record.tenant_id,
+               PlacementRecord.version == data.expected_version, PlacementRecord.status == "confirmed")
+        .values(**{f: new[f] for f in changed}, version=PlacementRecord.version + 1, updated_by_id=actor.id,
+                updated_at=_now())
+        .execution_options(synchronize_session=False)
+    )
+    if res.rowcount != 1:
+        db.rollback()
+        raise conflict(MSG_CHANGED)
 
     def _s(v):
         return v.isoformat() if isinstance(v, date) else v
 
     add_event(db, actor, "placement_record", record.id, "corrected", note=data.reason,
-              details={"fields": changed, "old": {f: _s(old[f]) for f in changed}, "new": {f: _s(new[f]) for f in changed}})
+              details={"fields": changed, "old": {f: _s(old[f]) for f in changed}, "new": {f: _s(new[f]) for f in changed},
+                       "version": data.expected_version + 1})
     record_audit(db, actor, "recruitment.record_correct",
                  f"Placement record {record.id} corrected: {', '.join(changed)}", "placement_record", record.id)
     db.commit()
@@ -2491,8 +2981,18 @@ def viewers_out(db: Session, tenant_id: int):
     ]
 
 
+def _reader_candidate(db: Session, actor: User, user_id: int) -> User:
+    user = db.get(User, user_id)
+    if user is None or user.tenant_id != actor.tenant_id:
+        raise _http(422, "Unknown user id")
+    if user.role != UserRole.teacher or not user.is_active:
+        raise _http(422, "Only an active teacher account can be given read-only placement access.")
+    return user
+
+
 def grant_viewer(db: Session, actor: User, data) -> None:
-    if actor.role != UserRole.admin:
+    """HOD grant (Policy F): TPO or admin; a teacher never becomes HOD by role."""
+    if actor.role not in MANAGERS:
         raise forbidden()
     user = db.get(User, data.user_id)
     if user is None or user.tenant_id != actor.tenant_id:
@@ -2514,7 +3014,7 @@ def grant_viewer(db: Session, actor: User, data) -> None:
 
 
 def revoke_viewer(db: Session, actor: User, viewer_id: int) -> None:
-    if actor.role != UserRole.admin:
+    if actor.role not in MANAGERS:
         raise forbidden()
     viewer = db.get(PlacementDepartmentViewer, viewer_id)
     if viewer is None or viewer.tenant_id != actor.tenant_id:
@@ -2525,22 +3025,62 @@ def revoke_viewer(db: Session, actor: User, viewer_id: int) -> None:
     db.commit()
 
 
+def principals_out(db: Session, tenant_id: int) -> list[dict]:
+    rows = db.execute(
+        select(PlacementPrincipalViewer, User.full_name, User.email)
+        .join(User, and_(User.id == PlacementPrincipalViewer.user_id, User.tenant_id == tenant_id))
+        .where(PlacementPrincipalViewer.tenant_id == tenant_id)
+        .order_by(User.full_name)
+    ).all()
+    return [dict(id=v.id, user_id=v.user_id, user_name=n, user_email=e, created_at=v.created_at) for v, n, e in rows]
+
+
+def grant_principal(db: Session, actor: User, user_id: int) -> None:
+    """Principal oversight grant (Policy G): admin only; read-only institute-wide
+    summaries, no admin powers, no individual packages."""
+    if actor.role != UserRole.admin:
+        raise forbidden()
+    user = _reader_candidate(db, actor, user_id)
+    db.add(PlacementPrincipalViewer(tenant_id=actor.tenant_id, user_id=user.id, granted_by_id=actor.id))
+    record_audit(db, actor, "recruitment.principal_grant", f"User {user.id} granted principal placement oversight",
+                 "user", user.id)
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise conflict("This teacher already has principal oversight access.")
+
+
+def revoke_principal(db: Session, actor: User, grant_id: int) -> None:
+    if actor.role != UserRole.admin:
+        raise forbidden()
+    grant = db.get(PlacementPrincipalViewer, grant_id)
+    if grant is None or grant.tenant_id != actor.tenant_id:
+        raise not_found("Access grant")
+    record_audit(db, actor, "recruitment.principal_revoke", f"User {grant.user_id} principal placement oversight revoked",
+                 "user", grant.user_id)
+    db.delete(grant)
+    db.commit()
+
+
 # =============================================================================
 # Reports (Module L)
 # =============================================================================
 REPORT_DEFINITIONS = {
-    "registered_students": "Active student accounts in scope (department from the student's section; batch = graduation year on the placement profile).",
-    "applications": "Application rows of students in scope (withdrawn included).",
-    "applicants": "Distinct students in scope with at least one application.",
-    "eligible_at_apply": "Applications whose eligibility snapshot (taken at apply time, CA-07 on) was eligible.",
-    "shortlisted": "Distinct students with an application currently shortlisted or selected.",
-    "in_interview": "Distinct students with a scheduled interview whose result is not yet published, on a shortlisted application.",
-    "selected": "Distinct students with a selected application.",
-    "offers_accepted": "Accepted offer rows of students in scope.",
-    "placed": "Distinct students in scope with a selected application OR an accepted offer (approved definition P9-D4). Counted once however many offers they hold.",
-    "placement_percent": "placed / (registered students whose placement status is active or who have no profile, plus placed students of any status) x 100 (P9-D9).",
-    "packages": "Per placed student, the HIGHEST package among their accepted offers (LPA); students placed without an accepted offer have no package and are excluded from package statistics. Highest / average / median / lowest are over those per-student values.",
-    "conversion_percent": "selected applications / applications x 100 for a drive.",
+    "registered_students": "CURRENT: active student accounts in scope (department from the student's current section; batch = graduation year on the placement profile).",
+    "applications": "CURRENT: application rows of active students in scope (withdrawn included).",
+    "applicants": "CURRENT: distinct active students in scope with at least one application.",
+    "eligible_at_apply": "CURRENT: applications whose eligibility snapshot (taken at apply time, CA-07 on) was eligible.",
+    "shortlisted": "CURRENT: distinct active students with an application currently shortlisted or selected.",
+    "in_interview": "CURRENT: distinct active students with a scheduled interview whose result is not yet published, on a shortlisted application.",
+    "selected": "CURRENT: distinct active students with a selected application.",
+    "offers_accepted": "HISTORICAL: active (confirmed) placement records in scope - one per accepted offer that is not revoked. Revoked offers and cancelled records never count.",
+    "placed": "HISTORICAL: distinct students in scope who are placed - an active (confirmed) placement record, or a selected application without any revoked offer (P9-D4; a revoked offer removes the placement unless another valid one exists). Counted once however many records they hold. Deactivated accounts stay counted.",
+    "placement_percent": "placed / (current active students whose placement status is active or who have no profile, plus placed students not in that group) x 100 (P9-D9).",
+    "attribution": "Placed students are attributed to the department, batch and company stored on their active placement record at acceptance (snapshot). Students placed without a record (selected application, or an offer accepted before CA-07 without 'Create missing records') use their current section/profile; a record without a department is shown as 'Department not recorded' and is never attributed to a guessed department (HODs do not see it).",
+    "packages": "From active (confirmed) placement records, INCLUDING corrections: per placed student the highest package among their active records (normally one). Highest / average / median / lowest are over those per-student values. Read-only viewers (HOD / principal) get package aggregates only for groups of at least 5 students, never individual packages.",
+    "companies": "Institute-wide: all companies / verified companies. Department scope (HOD): only companies with applications or active placements of students in scope; drives are not counted.",
+    "conversion_percent": "selected applications / applications x 100 for a drive (current).",
 }
 
 
@@ -2548,189 +3088,247 @@ def _pct(n: int, d: int) -> float | None:
     return round(n / d * 100, 1) if d else None
 
 
-def report(db: Session, tenant_id: int, scope: list[int] | None, department_id: int | None,
+def _package_stats(values: list[float], reader: bool) -> dict:
+    hidden = reader and 0 < len(values) < PACKAGE_MIN_GROUP
+    if hidden or not values:
+        return dict(students_with_package=len(values), highest=None, lowest=None, average=None, median=None,
+                    suppressed=hidden)
+    return dict(students_with_package=len(values), highest=max(values), lowest=min(values),
+                average=round(sum(values) / len(values), 2), median=round(median(values), 2), suppressed=False)
+
+
+def report(db: Session, tenant_id: int, scope: ReadScope, department_id: int | None,
            graduation_year: int | None, company_id: int | None) -> dict:
+    """CA-07 report. CURRENT pipeline metrics are SQL aggregates over active
+    students (current department); HISTORICAL placement outcomes come from the
+    authoritative placement records (department/batch/company snapshot,
+    corrections included, cancelled/revoked excluded, deactivated accounts kept).
+    Only columns are loaded (no ORM rows of every student/application)."""
     sweep_expiry(db, tenant_id)
-    if scope is not None and department_id is not None and department_id not in scope:
+    reader = not scope.can_see_packages
+    allowed = scope.departments
+    if allowed is not None and department_id is not None and department_id not in allowed:
         raise forbidden()
-    dept_filter = [department_id] if department_id is not None else scope
+    dept_filter = [department_id] if department_id is not None else allowed
 
-    students = list(
-        db.scalars(
-            select(User).where(User.tenant_id == tenant_id, User.role == UserRole.student, User.is_active.is_(True))
-        )
-    )
-    depts = pm.departments_for(db, tenant_id, students)
-    profiles = pm.profiles_for(db, tenant_id, None)
-    in_scope = []
-    for s in students:
-        dept_id = depts[s.id][0]
-        if dept_filter is not None and dept_id not in dept_filter:
-            continue
-        prof = profiles.get(s.id)
-        if graduation_year is not None and (prof is None or prof.graduation_year != graduation_year):
-            continue
-        in_scope.append(s)
-    sids = {s.id for s in in_scope}
+    sec = and_(Section.id == User.section_id, Section.tenant_id == tenant_id)
+    prof = and_(StudentPlacementProfile.student_id == User.id, StudentPlacementProfile.tenant_id == tenant_id)
 
-    app_stmt = (
-        select(Application, Drive)
-        .join(Drive, and_(Drive.id == Application.drive_id, Drive.tenant_id == tenant_id))
-        .where(Application.tenant_id == tenant_id)
-    )
-    if company_id is not None:
-        app_stmt = app_stmt.where(Drive.recruiter_id == company_id)
-    apps = [(a, d) for a, d in db.execute(app_stmt).all() if a.student_id in sids]
-    app_ids = [a.id for a, _d in apps]
+    def scoped_students(stmt):
+        stmt = (stmt.outerjoin(Section, sec).outerjoin(StudentPlacementProfile, prof)
+                .where(User.tenant_id == tenant_id, User.role == UserRole.student, User.is_active.is_(True)))
+        if dept_filter is not None:
+            stmt = stmt.where(Section.department_id.in_(dept_filter))
+        if graduation_year is not None:
+            stmt = stmt.where(StudentPlacementProfile.graduation_year == graduation_year)
+        return stmt
 
-    offers = [
-        o for o in db.scalars(
-            select(Offer).where(Offer.tenant_id == tenant_id, Offer.status.in_(list(OfferStatus)))
-        )
-        if o.student_id in sids and (company_id is None or o.recruiter_id == company_id)
-    ]
+    in_pool = or_(StudentPlacementProfile.id.is_(None), StudentPlacementProfile.placement_status == "active")
+
+    # --- CURRENT: registered students and the placement pool (SQL aggregates) --------
+    registered = int(db.scalar(scoped_students(select(func.count(User.id)).select_from(User))) or 0)
+    reg_by_dept = dict(db.execute(scoped_students(select(Section.department_id, func.count(User.id)).select_from(User))
+                                  .group_by(Section.department_id)).all())
+    reg_by_batch = dict(db.execute(scoped_students(select(StudentPlacementProfile.graduation_year, func.count(User.id))
+                                                   .select_from(User)).group_by(StudentPlacementProfile.graduation_year)).all())
+    pool_ids = set(db.scalars(scoped_students(select(User.id).select_from(User)).where(in_pool)))
+
+    # --- CURRENT: applications of active students in scope ---------------------------
+    def scoped_apps(stmt):
+        stmt = scoped_students(stmt.join(Application, and_(Application.student_id == User.id,
+                                                           Application.tenant_id == tenant_id))
+                               .join(Drive, and_(Drive.id == Application.drive_id, Drive.tenant_id == tenant_id)))
+        if company_id is not None:
+            stmt = stmt.where(Drive.recruiter_id == company_id)
+        return stmt
+
+    statuses_sl = (ApplicationStatus.shortlisted, ApplicationStatus.selected)
+    apps_total, applicants, shortlisted, selected = db.execute(scoped_apps(select(
+        func.count(Application.id),
+        func.count(func.distinct(Application.student_id)),
+        func.count(func.distinct(case((Application.status.in_(statuses_sl), Application.student_id)))),
+        func.count(func.distinct(case((Application.status == ApplicationStatus.selected, Application.student_id)))),
+    ).select_from(User))).one()
+    snap_eligible = int(db.scalar(scoped_apps(select(func.count(PlacementApplicationSnapshot.id)).select_from(User))
+                                  .join(PlacementApplicationSnapshot,
+                                        and_(PlacementApplicationSnapshot.application_id == Application.id,
+                                             PlacementApplicationSnapshot.tenant_id == tenant_id))
+                                  .where(PlacementApplicationSnapshot.eligible.is_(True))) or 0)
+    in_interview = int(db.scalar(scoped_apps(select(func.count(func.distinct(PlacementRoundCandidate.student_id)))
+                                             .select_from(User))
+                                 .join(PlacementRoundCandidate,
+                                       and_(PlacementRoundCandidate.application_id == Application.id,
+                                            PlacementRoundCandidate.tenant_id == tenant_id))
+                                 .where(PlacementRoundCandidate.schedule_status == "scheduled",
+                                        PlacementRoundCandidate.result_status == "draft",
+                                        Application.status == ApplicationStatus.shortlisted)) or 0)
+    drive_rows = {
+        did: dict(drive_id=did, company_name=cname, role_title=title, applications=int(n), shortlisted=int(sl),
+                  selected=int(se), offers_accepted=0)
+        for did, cname, title, n, sl, se in db.execute(scoped_apps(select(
+            Drive.id, Drive.company_name, Drive.role_title, func.count(Application.id),
+            func.count(case((Application.status.in_(statuses_sl), Application.id))),
+            func.count(case((Application.status == ApplicationStatus.selected, Application.id))),
+        ).select_from(User)).group_by(Drive.id, Drive.company_name, Drive.role_title)).all()
+    }
+    company_rows: dict[int | None, dict] = {}
+    for cid, cname, ndrives, n, se in db.execute(scoped_apps(select(
+        Drive.recruiter_id, func.min(Drive.company_name), func.count(func.distinct(Drive.id)), func.count(Application.id),
+        func.count(func.distinct(case((Application.status == ApplicationStatus.selected, Application.student_id)))),
+    ).select_from(User)).group_by(Drive.recruiter_id)).all():
+        company_rows[cid] = dict(company_id=cid, company_name=cname, drives=int(ndrives), applications=int(n),
+                                 selected=int(se), offers_accepted=0, placed=set())
     offers_by_status: dict[str, int] = {s.value: 0 for s in OfferStatus}
-    for o in offers:
-        offers_by_status[o.status.value] += 1
-    accepted = [o for o in offers if o.status == OfferStatus.accepted]
+    offer_stmt = scoped_students(select(Offer.status, func.count(Offer.id)).select_from(User)
+                                 .join(Offer, and_(Offer.student_id == User.id, Offer.tenant_id == tenant_id)))
+    if company_id is not None:
+        offer_stmt = offer_stmt.where(Offer.recruiter_id == company_id)
+    for st, n in db.execute(offer_stmt.group_by(Offer.status)).all():
+        offers_by_status[(st.value if hasattr(st, "value") else str(st))] = int(n)
 
-    snap_eligible = 0
-    if app_ids:
-        snap_eligible = int(
-            db.scalar(
-                select(func.count(PlacementApplicationSnapshot.id)).where(
-                    PlacementApplicationSnapshot.tenant_id == tenant_id,
-                    PlacementApplicationSnapshot.application_id.in_(app_ids),
-                    PlacementApplicationSnapshot.eligible.is_(True),
-                )
-            )
-            or 0
-        )
-    in_interview: set[int] = set()
-    if app_ids:
-        for sid in db.scalars(
-            select(PlacementRoundCandidate.student_id)
-            .join(Application, Application.id == PlacementRoundCandidate.application_id)
-            .where(
-                PlacementRoundCandidate.tenant_id == tenant_id,
-                PlacementRoundCandidate.application_id.in_(app_ids),
-                PlacementRoundCandidate.schedule_status == "scheduled",
-                PlacementRoundCandidate.result_status == "draft",
-                Application.status == ApplicationStatus.shortlisted,
-            )
-        ):
-            in_interview.add(sid)
-
-    def distinct(statuses) -> set[int]:
-        return {a.student_id for a, _d in apps if a.status in statuses}
-
-    selected = distinct({ApplicationStatus.selected})
-    placed = selected | {o.student_id for o in accepted}
-    best: dict[int, float] = {}
-    for o in accepted:
-        if o.package_lpa is not None:
-            best[o.student_id] = max(best.get(o.student_id, 0.0), o.package_lpa)
-    pkg_values = sorted(best.values())
-
-    def pool(ids: set[int]) -> int:
-        return len({s for s in ids if (profiles.get(s) is None or profiles[s].placement_status == "active")} | (placed & ids))
-
-    totals = dict(
-        companies=int(db.scalar(select(func.count(Recruiter.id)).where(Recruiter.tenant_id == tenant_id)) or 0),
-        verified_companies=int(
-            db.scalar(
-                select(func.count(PlacementCompanyProfile.id)).where(
-                    PlacementCompanyProfile.tenant_id == tenant_id, PlacementCompanyProfile.verification_status == "verified"
-                )
-            )
-            or 0
-        ),
-        active_drives=int(
-            db.scalar(
-                select(func.count(Drive.id))
-                .outerjoin(PlacementDriveSettings, and_(PlacementDriveSettings.drive_id == Drive.id,
-                                                        PlacementDriveSettings.tenant_id == tenant_id))
-                .where(Drive.tenant_id == tenant_id, _lifecycle_expr(tenant_id) == "published")
-            )
-            or 0
-        ),
-        registered_students=len(sids),
-        applications=len(apps),
-        applicants=len({a.student_id for a, _d in apps}),
-        eligible_at_apply=snap_eligible,
-        shortlisted=len(distinct({ApplicationStatus.shortlisted, ApplicationStatus.selected})),
-        in_interview=len(in_interview),
-        selected=len(selected),
-        offers_accepted=len(accepted),
-        placed=len(placed),
-        placement_percent=_pct(len(placed), pool(sids)),
-    )
-    packages = dict(
-        students_with_package=len(pkg_values),
-        highest=max(pkg_values) if pkg_values else None,
-        lowest=min(pkg_values) if pkg_values else None,
-        average=round(sum(pkg_values) / len(pkg_values), 2) if pkg_values else None,
-        median=round(median(pkg_values), 2) if pkg_values else None,
-    )
+    # --- HISTORICAL: placed students (authoritative records + P9-D4 fallback) ---------
+    placed_all = pm.placed_student_ids(db, tenant_id)
+    rec_rows = db.execute(
+        select(PlacementRecord.student_id, PlacementRecord.company_id, PlacementRecord.company_name,
+               PlacementRecord.drive_id, PlacementRecord.package_lpa, PlacementRecord.department_id,
+               PlacementRecord.department_name, PlacementRecord.graduation_year)
+        .where(PlacementRecord.tenant_id == tenant_id, PlacementRecord.status == "confirmed")
+    ).all()
+    by_student: dict[int, list] = defaultdict(list)
+    for row in rec_rows:
+        by_student[row.student_id].append(row)
+    # Students placed WITHOUT an active record: current attribution (documented fallback).
+    fallback_ids = [sid for sid in placed_all if sid not in by_student]
+    fallback: dict[int, tuple] = {}
+    fallback_company: dict[int, set] = defaultdict(set)
+    if fallback_ids:
+        for sid, dept, year in db.execute(
+            select(User.id, Section.department_id, StudentPlacementProfile.graduation_year).select_from(User)
+            .outerjoin(Section, sec).outerjoin(StudentPlacementProfile, prof)
+            .where(User.tenant_id == tenant_id, User.id.in_(fallback_ids))
+        ).all():
+            fallback[sid] = (dept, year)
+        for sid, cid in db.execute(
+            select(Application.student_id, Drive.recruiter_id)
+            .join(Drive, and_(Drive.id == Application.drive_id, Drive.tenant_id == tenant_id))
+            .where(Application.tenant_id == tenant_id, Application.student_id.in_(fallback_ids),
+                   Application.status == ApplicationStatus.selected)
+        ).all():
+            fallback_company[sid].add(cid)
+        for sid, cid in db.execute(
+            select(Offer.student_id, Offer.recruiter_id).where(Offer.tenant_id == tenant_id, Offer.student_id.in_(fallback_ids),
+                                                              Offer.status == OfferStatus.accepted)
+        ).all():
+            fallback_company[sid].add(cid)
 
     dept_names = dict(db.execute(select(Department.id, Department.name).where(Department.tenant_id == tenant_id)).all())
-    by_dept_students: dict[int | None, set[int]] = defaultdict(set)
-    for s in in_scope:
-        by_dept_students[depts[s.id][0]].add(s.id)
+    placed: set[int] = set()
+    attributed: dict[int, tuple] = {}  # student -> (dept_id, dept_name, batch)
+    best: dict[int, float] = {}
+    active_records = 0
+    for sid in placed_all:
+        rows = by_student.get(sid)
+        if rows:
+            rows = [r for r in rows if company_id is None or r.company_id == company_id]
+            if not rows:
+                continue
+            top = max(rows, key=lambda r: (r.package_lpa if r.package_lpa is not None else -1.0))
+            dept, dname, year = top.department_id, top.department_name, top.graduation_year
+            if dept_filter is not None and dept not in dept_filter:
+                continue
+            if graduation_year is not None and year != graduation_year:
+                continue
+            placed.add(sid)
+            attributed[sid] = (dept, dname or ("Department not recorded" if dept is None else dept_names.get(dept)), year)
+            vals = [r.package_lpa for r in rows if r.package_lpa is not None]
+            if vals:
+                best[sid] = max(vals)
+            active_records += len(rows)
+            for r in rows:
+                if r.drive_id in drive_rows:
+                    drive_rows[r.drive_id]["offers_accepted"] += 1
+                row = company_rows.setdefault(r.company_id, dict(company_id=r.company_id, company_name=r.company_name,
+                                                                 drives=0, applications=0, selected=0,
+                                                                 offers_accepted=0, placed=set()))
+                row["offers_accepted"] += 1
+                row["placed"].add(sid)
+        else:
+            dept, year = fallback.get(sid, (None, None))
+            companies_of = fallback_company.get(sid, set())
+            if company_id is not None and company_id not in companies_of:
+                continue
+            if dept_filter is not None and dept not in dept_filter:
+                continue
+            if graduation_year is not None and year != graduation_year:
+                continue
+            placed.add(sid)
+            attributed[sid] = (dept, dept_names.get(dept, "Not assigned") if dept else "Not assigned", year)
+            for cid in companies_of:
+                if cid in company_rows:
+                    company_rows[cid]["placed"].add(sid)
+
+    pkg_values = sorted(best.values())
+    pool_size = len(pool_ids | placed)
+
+    if scope.departments is None and department_id is None:
+        companies = int(db.scalar(select(func.count(Recruiter.id)).where(Recruiter.tenant_id == tenant_id)) or 0)
+        verified_companies = int(db.scalar(
+            select(func.count(PlacementCompanyProfile.id)).where(
+                PlacementCompanyProfile.tenant_id == tenant_id, PlacementCompanyProfile.verification_status == "verified"
+            )) or 0)
+        active_drives = int(db.scalar(
+            select(func.count(Drive.id))
+            .outerjoin(PlacementDriveSettings, and_(PlacementDriveSettings.drive_id == Drive.id,
+                                                    PlacementDriveSettings.tenant_id == tenant_id))
+            .where(Drive.tenant_id == tenant_id, _lifecycle_expr(tenant_id) == "published")) or 0)
+    else:
+        # Department scope: only companies the scoped students actually engaged with.
+        engaged = {cid for cid in company_rows if cid is not None and (company_rows[cid]["applications"]
+                                                                        or company_rows[cid]["placed"])}
+        companies = len(engaged)
+        verified_companies = int(db.scalar(
+            select(func.count(PlacementCompanyProfile.id)).where(
+                PlacementCompanyProfile.tenant_id == tenant_id, PlacementCompanyProfile.verification_status == "verified",
+                PlacementCompanyProfile.company_id.in_(engaged or {0}))) or 0)
+        active_drives = None
+
+    totals = dict(
+        companies=companies, verified_companies=verified_companies, active_drives=active_drives,
+        registered_students=registered, applications=int(apps_total), applicants=int(applicants),
+        eligible_at_apply=snap_eligible, shortlisted=int(shortlisted), in_interview=in_interview,
+        selected=int(selected), offers_accepted=active_records, placed=len(placed),
+        placement_percent=_pct(len(placed), pool_size),
+    )
+
+    dept_keys = set(reg_by_dept) | {attributed[s][0] for s in placed}
     by_department = []
-    for dept_id, members in sorted(by_dept_students.items(), key=lambda kv: dept_names.get(kv[0], "~")):
-        p = placed & members
+    for dept in dept_keys:
+        members = {s for s in placed if attributed[s][0] == dept}
         vals = [best[s] for s in members if s in best]
+        stats = _package_stats(vals, reader)
         by_department.append(dict(
-            department_id=dept_id, department_name=dept_names.get(dept_id, "Not assigned"),
-            registered=len(members), placed=len(p), placement_percent=_pct(len(p), pool(members)),
-            highest_package=max(vals) if vals else None,
-            average_package=round(sum(vals) / len(vals), 2) if vals else None,
+            department_id=dept,
+            department_name=dept_names.get(dept) if dept is not None else "Not assigned / not recorded",
+            registered=int(reg_by_dept.get(dept, 0)), placed=len(members),
+            placement_percent=_pct(len(members), int(reg_by_dept.get(dept, 0)) + len([s for s in members if s not in pool_ids])),
+            highest_package=stats["highest"], average_package=stats["average"], package_suppressed=stats["suppressed"],
         ))
+    by_department.sort(key=lambda r: (r["department_id"] is None, (r["department_name"] or "~").lower()))
 
-    by_batch_students: dict[int | None, set[int]] = defaultdict(set)
-    for s in in_scope:
-        prof = profiles.get(s.id)
-        by_batch_students[prof.graduation_year if prof else None].add(s.id)
-    by_batch = [
-        dict(graduation_year=y, registered=len(m), placed=len(placed & m), placement_percent=_pct(len(placed & m), pool(m)))
-        for y, m in sorted(by_batch_students.items(), key=lambda kv: (kv[0] is None, kv[0] or 0))
-    ]
+    batch_keys = set(reg_by_batch) | {attributed[s][2] for s in placed}
+    by_batch = []
+    for year in sorted(batch_keys, key=lambda y: (y is None, y or 0)):
+        members = {s for s in placed if attributed[s][2] == year}
+        reg = int(reg_by_batch.get(year, 0))
+        by_batch.append(dict(graduation_year=year, registered=reg, placed=len(members),
+                             placement_percent=_pct(len(members), reg + len([s for s in members if s not in pool_ids]))))
 
-    company_rows: dict[int | None, dict] = {}
-    for a, d in apps:
-        row = company_rows.setdefault(d.recruiter_id, dict(company_id=d.recruiter_id, company_name=d.company_name,
-                                                           drives=set(), applications=0, selected=set(),
-                                                           offers_accepted=0, placed=set()))
-        row["drives"].add(d.id)
-        row["applications"] += 1
-        if a.status == ApplicationStatus.selected:
-            row["selected"].add(a.student_id)
-            row["placed"].add(a.student_id)
-    for o in accepted:
-        row = company_rows.get(o.recruiter_id)
-        if row is not None:
-            row["offers_accepted"] += 1
-            row["placed"].add(o.student_id)
     by_company = sorted(
-        (dict(company_id=r["company_id"], company_name=r["company_name"], drives=len(r["drives"]),
-              applications=r["applications"], selected=len(r["selected"]), offers_accepted=r["offers_accepted"],
+        (dict(company_id=r["company_id"], company_name=r["company_name"] or "", drives=r["drives"],
+              applications=r["applications"], selected=r["selected"], offers_accepted=r["offers_accepted"],
               placed_students=len(r["placed"])) for r in company_rows.values()),
         key=lambda r: (-r["placed_students"], r["company_name"].lower()),
     )
-
-    drive_rows: dict[int, dict] = {}
-    for a, d in apps:
-        row = drive_rows.setdefault(d.id, dict(drive_id=d.id, company_name=d.company_name, role_title=d.role_title,
-                                               applications=0, shortlisted=0, selected=0, offers_accepted=0))
-        row["applications"] += 1
-        if a.status in (ApplicationStatus.shortlisted, ApplicationStatus.selected):
-            row["shortlisted"] += 1
-        if a.status == ApplicationStatus.selected:
-            row["selected"] += 1
-    for o in accepted:
-        if o.drive_id in drive_rows:
-            drive_rows[o.drive_id]["offers_accepted"] += 1
     by_drive = sorted(
         ({**r, "conversion_percent": _pct(r["selected"], r["applications"])} for r in drive_rows.values()),
         key=lambda r: -r["drive_id"],
@@ -2738,10 +3336,11 @@ def report(db: Session, tenant_id: int, scope: list[int] | None, department_id: 
 
     return dict(
         scope=dict(department_ids=dept_filter, graduation_year=graduation_year, company_id=company_id,
-                   institute_wide=dept_filter is None),
+                   institute_wide=dept_filter is None, viewer=scope.kind, packages_visible=not reader,
+                   package_min_group=PACKAGE_MIN_GROUP if reader else None),
         definitions=REPORT_DEFINITIONS,
         totals=totals,
-        packages=packages,
+        packages=_package_stats(pkg_values, reader),
         by_department=by_department,
         by_company=by_company,
         by_batch=by_batch,
@@ -2785,4 +3384,3 @@ def options(db: Session, user: User) -> dict:
             ).all()
         ],
     )
-

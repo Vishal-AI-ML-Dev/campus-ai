@@ -6,8 +6,10 @@ Placement Hub v2 on for the institute; off = every route here is a 404.
 Roles (checked on the server for every route, never only in the UI):
 * TPO / admin ("managers"; admin = principal, D4): companies, recruiter records,
   drives, rounds, schedules, results, offers, placement records, reports.
-* Teacher with a department grant (HOD, D4): read-only reports and placement
-  records of the granted departments; without a grant 403.
+* Teacher with a department grant (HOD, Policy F) or the principal oversight
+  grant (Policy G): read-only reports and placement records (granted
+  departments / whole institute) WITHOUT individual packages; without a grant
+  403. Admin keeps its full rights; a principal grant never adds any.
 * Student: ``/me/...`` only - own journey, own offers; never feedback or scores.
 * Recruiter: ``/recruiter/...`` only - own company's drives and the
   shortlisted/selected candidates in their rounds; draft results only.
@@ -21,6 +23,7 @@ from __future__ import annotations
 from typing import Literal
 
 from fastapi import APIRouter, Depends, Query, Response, status
+from fastapi.encoders import jsonable_encoder
 from sqlalchemy.orm import Session
 
 from app.core.db import get_db
@@ -46,15 +49,21 @@ from app.schemas.placement_recruitment import (
     JourneyOut,
     NotificationLogOut,
     OfferIssueIn,
+    OfferRevokeIn,
+    OfferUpgradeIn,
     OfferRespondIn,
     OfferWithdrawIn,
     PlacementRecordOut,
+    PlacementRecordReadOut,
     PlacementRecordUpdateIn,
+    PrincipalViewerIn,
+    PrincipalViewerOut,
     PublishOut,
     RecruiterContactIn,
     RecruiterContactOut,
     RecruiterInviteIn,
     RecruiterInviteOut,
+    RevocationRequestIn,
     RecruitmentDriveOut,
     RecruitmentOfferOut,
     ReportOut,
@@ -64,6 +73,8 @@ from app.schemas.placement_recruitment import (
     RoundOut,
     RoundStatusIn,
     ScheduleIn,
+    SettingsIn,
+    SettingsOut,
     SyncOut,
     VerificationIn,
     ViewerIn,
@@ -393,7 +404,7 @@ def candidate_history(candidate_id: int, user: User = Depends(manager), db: Sess
 @router.get("/offers", response_model=list[RecruitmentOfferOut])
 def list_offers(
     response: Response,
-    status_filter: Literal["extended", "accepted", "declined", "withdrawn", "expired"] | None = Query(default=None, alias="status"),
+    status_filter: Literal["extended", "accepted", "declined", "withdrawn", "expired", "revoked"] | None = Query(default=None, alias="status"),
     drive_id: int | None = None,
     company_id: int | None = None,
     user: User = Depends(manager),
@@ -422,6 +433,21 @@ def withdraw_offer(offer_id: int, data: OfferWithdrawIn, user: User = Depends(ma
     return svc.offers_out(db, user.tenant_id, [offer])[0]
 
 
+@router.post("/offers/{offer_id}/revoke", response_model=RecruitmentOfferOut)
+def revoke_offer(offer_id: int, data: OfferRevokeIn, user: User = Depends(manager), db: Session = Depends(get_db)) -> dict:
+    """Policy A/B: revoke an ACCEPTED offer (or record the student reneging);
+    its placement record is cancelled in the same transaction."""
+    offer = svc.revoke_offer(db, user, offer_id, data.reason, data.kind)
+    return svc.offers_out(db, user.tenant_id, [offer])[0]
+
+
+@router.post("/offers/{offer_id}/upgrade-approval", response_model=RecruitmentOfferOut)
+def approve_upgrade(offer_id: int, data: OfferUpgradeIn, user: User = Depends(manager), db: Session = Depends(get_db)) -> dict:
+    """Policy C: let a student who already accepted an offer accept this one."""
+    offer = svc.approve_upgrade(db, user, offer_id, data.reason)
+    return svc.offers_out(db, user.tenant_id, [offer])[0]
+
+
 @router.get("/offers/{offer_id}/history", response_model=list[EventOut])
 def offer_history(offer_id: int, user: User = Depends(manager), db: Session = Depends(get_db)) -> list[dict]:
     offer = db.get(Offer, offer_id)
@@ -431,22 +457,29 @@ def offer_history(offer_id: int, user: User = Depends(manager), db: Session = De
 
 
 # --- Final placement records -------------------------------------------------------
-@router.get("/placements", response_model=list[PlacementRecordOut])
+def _records_json(rows, scope: svc.ReadScope) -> list:
+    """Managers get the full record; HOD / principal the package-free view."""
+    model = PlacementRecordOut if scope.can_see_packages else PlacementRecordReadOut
+    return [jsonable_encoder(model(**svc.record_out(r, name, scope.can_see_packages))) for r, name in rows]
+
+
+@router.get("/placements", response_model=None, responses={200: {"model": list[PlacementRecordOut]}})
 def list_placements(
     response: Response,
     department_id: int | None = None,
     graduation_year: int | None = Query(default=None, ge=2000, le=2100),
     company_id: int | None = None,
+    record_status: Literal["confirmed", "cancelled"] | None = Query(default=None, alias="status"),
     q: str | None = Query(default=None, max_length=100),
     user: User = Depends(any_user),
     db: Session = Depends(get_db),
     page: Pagination = Depends(pagination_params),
-) -> list[dict]:
+) -> list:
     scope = svc.report_scope(db, user)
-    if scope is not None and department_id is not None and department_id not in scope:
+    if scope.departments is not None and department_id is not None and department_id not in scope.departments:
         raise svc.forbidden()
-    stmt = svc.records_stmt(user.tenant_id, scope, department_id, graduation_year, company_id, q)
-    return [svc.record_out(r, name) for r, name in paginate_rows(db, response, stmt, page)]
+    stmt = svc.records_stmt(user.tenant_id, scope.departments, department_id, graduation_year, company_id, q, record_status)
+    return _records_json(paginate_rows(db, response, stmt, page), scope)
 
 
 @router.post("/placements/sync", response_model=SyncOut)
@@ -454,11 +487,12 @@ def sync_placements(user: User = Depends(manager), db: Session = Depends(get_db)
     return dict(created=svc.sync_records(db, user))
 
 
-@router.get("/placements/{record_id}", response_model=PlacementRecordOut)
-def get_placement(record_id: int, user: User = Depends(any_user), db: Session = Depends(get_db)) -> dict:
-    record = svc.require_record(db, user.tenant_id, record_id, svc.report_scope(db, user))
+@router.get("/placements/{record_id}", response_model=None, responses={200: {"model": PlacementRecordOut}})
+def get_placement(record_id: int, user: User = Depends(any_user), db: Session = Depends(get_db)):
+    scope = svc.report_scope(db, user)
+    record = svc.require_record(db, user.tenant_id, record_id, scope)
     student = db.get(User, record.student_id)
-    return svc.record_out(record, student.full_name if student else "(unknown)")
+    return _records_json([(record, student.full_name if student else "(unknown)")], scope)[0]
 
 
 @router.put("/placements/{record_id}", response_model=PlacementRecordOut)
@@ -470,8 +504,10 @@ def correct_placement(record_id: int, data: PlacementRecordUpdateIn, user: User 
 
 @router.get("/placements/{record_id}/history", response_model=list[EventOut])
 def placement_history(record_id: int, user: User = Depends(any_user), db: Session = Depends(get_db)) -> list[dict]:
-    record = svc.require_record(db, user.tenant_id, record_id, svc.report_scope(db, user))
-    return svc.list_events(db, user.tenant_id, "placement_record", record.id)
+    scope = svc.report_scope(db, user)
+    record = svc.require_record(db, user.tenant_id, record_id, scope)
+    events = svc.list_events(db, user.tenant_id, "placement_record", record.id)
+    return events if scope.can_see_packages else svc.redact_history(events)
 
 
 # --- Reports -----------------------------------------------------------------------
@@ -485,6 +521,18 @@ def report_summary(
 ) -> dict:
     scope = svc.report_scope(db, user)
     return svc.report(db, user.tenant_id, scope, department_id, graduation_year, company_id)
+
+
+# --- Institute placement settings (Policy E) ----------------------------------------
+@router.get("/settings", response_model=SettingsOut)
+def get_settings_(user: User = Depends(any_user), db: Session = Depends(get_db)) -> dict:
+    return dict(timezone=svc.institute_timezone(db, user.tenant_id)[0], default_timezone=svc.DEFAULT_TIMEZONE)
+
+
+@router.put("/settings", response_model=SettingsOut)
+def put_settings(data: SettingsIn, user: User = Depends(manager), db: Session = Depends(get_db)) -> dict:
+    """Admin only (checked in the service): the institute's IANA time zone."""
+    return dict(timezone=svc.set_timezone(db, user, data.timezone.strip()), default_timezone=svc.DEFAULT_TIMEZONE)
 
 
 # --- Notifications log (delivery observability) ------------------------------------
@@ -504,7 +552,7 @@ def notifications_log(
     ]
 
 
-# --- HOD access grants (D4) --------------------------------------------------------
+# --- Read-only oversight grants (Policies F/G) --------------------------------------
 @router.get("/department-access", response_model=list[ViewerOut])
 def list_viewers(user: User = Depends(manager), db: Session = Depends(get_db)) -> list[dict]:
     return svc.viewers_out(db, user.tenant_id)
@@ -519,6 +567,23 @@ def grant_viewer(data: ViewerIn, user: User = Depends(manager), db: Session = De
 @router.delete("/department-access/{viewer_id}", status_code=status.HTTP_204_NO_CONTENT)
 def revoke_viewer(viewer_id: int, user: User = Depends(manager), db: Session = Depends(get_db)) -> Response:
     svc.revoke_viewer(db, user, viewer_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.get("/principal-access", response_model=list[PrincipalViewerOut])
+def list_principals(user: User = Depends(manager), db: Session = Depends(get_db)) -> list[dict]:
+    return svc.principals_out(db, user.tenant_id)
+
+
+@router.post("/principal-access", response_model=list[PrincipalViewerOut], status_code=status.HTTP_201_CREATED)
+def grant_principal(data: PrincipalViewerIn, user: User = Depends(manager), db: Session = Depends(get_db)) -> list[dict]:
+    svc.grant_principal(db, user, data.user_id)
+    return svc.principals_out(db, user.tenant_id)
+
+
+@router.delete("/principal-access/{grant_id}", status_code=status.HTTP_204_NO_CONTENT)
+def revoke_principal(grant_id: int, user: User = Depends(manager), db: Session = Depends(get_db)) -> Response:
+    svc.revoke_principal(db, user, grant_id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
@@ -541,6 +606,23 @@ def recruiter_drives(user: User = Depends(recruiter), db: Session = Depends(get_
     drives = list(db.scalars(svc.drives_stmt(user.tenant_id, None, None, company.id)))
     visible = [d for d in svc.drives_out(db, user.tenant_id, drives) if d["settings"]["lifecycle"] != "draft"]
     return visible
+
+
+@router.get("/recruiter/offers", response_model=list[RecruitmentOfferOut])
+def recruiter_offers(user: User = Depends(recruiter), db: Session = Depends(get_db)) -> list[dict]:
+    """The company's accepted offers (to request a revocation, Policy A)."""
+    company = svc.recruiter_company(db, user)
+    offers = list(db.scalars(
+        svc.offers_stmt(user.tenant_id, "accepted", None, company.id).limit(500)
+    ))
+    return svc.offers_out(db, user.tenant_id, offers)
+
+
+@router.post("/recruiter/offers/{offer_id}/revocation-request", response_model=RecruitmentOfferOut)
+def recruiter_revocation_request(offer_id: int, data: RevocationRequestIn, user: User = Depends(recruiter),
+                                 db: Session = Depends(get_db)) -> dict:
+    offer = svc.request_revocation(db, user, offer_id, data.reason)
+    return svc.offers_out(db, user.tenant_id, [offer])[0]
 
 
 @router.get("/recruiter/drives/{drive_id}/rounds", response_model=list[RoundOut])

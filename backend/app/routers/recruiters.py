@@ -24,7 +24,7 @@ from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from app.core.rate_limit import limiter
-from sqlalchemy import func, select, text
+from sqlalchemy import func, select, text, update
 from sqlalchemy.orm import Session
 
 from app.routers.audit import record_audit
@@ -768,6 +768,8 @@ def extend_offer(
         )
 
     previous_status = existing.status.value if existing is not None else None
+    # CA-07 (D11): the earlier terms are kept in the offer history on re-issue.
+    previous_terms = ca07.offer_terms(existing) if existing is not None else None
     if existing is not None:
         # Reuse the withdrawn/declined row (unique per application).
         offer = existing
@@ -803,7 +805,9 @@ def extend_offer(
         )
         db.add(offer)
 
-    ca07.record_offer_event(db, current_user, offer, "issued", previous_status)
+    ca07.record_offer_event(
+        db, current_user, offer, "issued", previous_status, previous_terms=previous_terms
+    )
     record_audit(
         db,
         current_user,
@@ -844,14 +848,51 @@ def withdraw_offer(
     current_user: User = Depends(recruiter_only),
     db: Session = Depends(get_db),
 ) -> OfferOut:
-    """Withdraw a still-pending offer (recruiter). Accepted ones are locked."""
+    """Withdraw a still-pending offer (recruiter). Accepted ones are locked.
+
+    CA-07 correction round (race fix): takes the same per-student lock as the
+    student's acceptance, re-reads the offer, then writes with a
+    compare-and-set on ``status = extended`` - an accepted (or expired /
+    revoked) offer is never overwritten, even by a request that read it as
+    extended a moment earlier. Accepted offers are revoked only by the TPO.
+    """
     _link, recruiter = _recruiter_for_user(db, current_user)
     offer = db.get(Offer, offer_id)
-    if offer is None or offer.recruiter_id != recruiter.id:
+    if (
+        offer is None
+        or offer.recruiter_id != recruiter.id
+        or offer.tenant_id != current_user.tenant_id
+    ):
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Offer not found"
         )
+    from app.services.placement_management import lock_student_for_placement
+
+    lock_student_for_placement(db, offer.tenant_id, offer.student_id)
+    db.refresh(offer)
+    refused = HTTPException(
+        status_code=status.HTTP_409_CONFLICT,
+        detail=(
+            f"Only an extended offer can be withdrawn; this one is "
+            f"{offer.status.value}."
+        ),
+    )
     if offer.status != OfferStatus.extended:
+        raise refused
+    result = db.execute(
+        update(Offer)
+        .where(
+            Offer.id == offer.id,
+            Offer.tenant_id == offer.tenant_id,
+            Offer.recruiter_id == recruiter.id,
+            Offer.status == OfferStatus.extended,
+        )
+        .values(status=OfferStatus.withdrawn)
+        .execution_options(synchronize_session=False)
+    )
+    if result.rowcount != 1:
+        db.rollback()
+        db.refresh(offer)
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail=(
@@ -859,7 +900,7 @@ def withdraw_offer(
                 f"{offer.status.value}."
             ),
         )
-    offer.status = OfferStatus.withdrawn
+    db.refresh(offer)
     ca07.record_offer_event(db, current_user, offer, "withdrawn", OfferStatus.extended.value)
     record_audit(
         db,
@@ -954,8 +995,15 @@ def list_all_offers(
     response: Response,
     db: Session = Depends(get_db),
     page: Pagination = Depends(pagination_params),
+    current_user: User = Depends(get_current_user),
 ) -> list[OfferOut]:
-    """List every offer across all companies (TPO/admin oversight)."""
-    stmt = select(Offer).order_by(Offer.created_at.desc())
+    """List every offer across all companies of the caller's institute (TPO/admin
+    oversight). Explicit tenant filter (CA-07 correction round): isolation must
+    not rely on Postgres RLS alone."""
+    stmt = (
+        select(Offer)
+        .where(Offer.tenant_id == current_user.tenant_id)
+        .order_by(Offer.created_at.desc())
+    )
     offers = paginate(db, response, stmt, page)
     return [_offer_out(db, offer) for offer in offers]

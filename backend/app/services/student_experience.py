@@ -100,6 +100,9 @@ PLACEMENT_TYPES = {
     NotificationType.offer_expiring.value,
     NotificationType.offer_expired.value,
     NotificationType.offer_response.value,
+    NotificationType.offer_revoked.value,
+    NotificationType.offer_revocation_requested.value,
+    NotificationType.offer_upgrade_approved.value,
     NotificationType.placement_confirmed.value,
 }
 NOTIFICATION_CATEGORIES = ("academic", "placement", "general")

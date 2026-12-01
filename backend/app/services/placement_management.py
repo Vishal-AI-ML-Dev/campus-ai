@@ -205,10 +205,27 @@ def departments_for(db: Session, tenant_id: int, students: list[User]) -> dict[i
 
 
 def placed_student_ids(db: Session, tenant_id: int, student_ids: list[int] | None = None) -> set[int]:
-    """Placed = a `selected` application OR an `accepted` offer (P9-D4)."""
+    """Placed = a `selected` application OR an `accepted` offer (P9-D4).
+
+    CA-07 (only while on for the institute, Policy B): a selected application
+    whose offer was REVOKED no longer places the student; another selected
+    application or accepted offer still does."""
     sel = select(Application.student_id).where(
         Application.tenant_id == tenant_id, Application.status == ApplicationStatus.selected
     )
+    from app.services import placement_recruitment as ca07  # lazy: avoids an import cycle
+
+    if ca07.enabled_for_tenant(tenant_id):
+        revoked = (
+            select(Offer.id)
+            .where(
+                Offer.tenant_id == tenant_id,
+                Offer.application_id == Application.id,
+                Offer.status == OfferStatus.revoked,
+            )
+            .exists()
+        )
+        sel = sel.where(~revoked)
     acc = select(Offer.student_id).where(Offer.tenant_id == tenant_id, Offer.status == OfferStatus.accepted)
     if student_ids is not None:
         if not student_ids:
@@ -586,6 +603,14 @@ def change_application_status(
     cfg = get_settings(db, drive)
     if cfg is not None and cfg.lifecycle == "cancelled":
         raise _http(status.HTTP_409_CONFLICT, "This drive was cancelled; its applications are frozen.")
+    if to_status == ApplicationStatus.rejected:
+        # CA-07 Policy D (no-op while off): revoke an accepted offer first. The
+        # student lock above serialises this with offer acceptance.
+        from app.services import placement_recruitment as ca07
+
+        blocker = ca07.rejection_blocker(db, application)
+        if blocker:
+            raise _http(status.HTTP_409_CONFLICT, blocker)
 
     current = application.status
     if expected_status is not None and expected_status != current:
@@ -1083,6 +1108,16 @@ def bulk_change_status(
     if cfg is not None and cfg.lifecycle == "cancelled":
         raise _http(status.HTTP_409_CONFLICT, "This drive was cancelled; its applications are frozen.")
     ids = [i for i, _e in items]
+    from app.services import placement_recruitment as ca07
+
+    guard_rejection = to_status == ApplicationStatus.rejected and ca07.enabled_for_tenant(actor.tenant_id)
+    if guard_rejection and not dry_run:
+        # CA-07 Policy D: lock every affected student (ascending id = one global
+        # order, deadlock-free) before reading the state we check.
+        for sid in sorted(set(db.scalars(select(Application.student_id).where(
+            Application.tenant_id == actor.tenant_id, Application.drive_id == drive.id, Application.id.in_(ids)
+        )))):
+            lock_student_for_placement(db, actor.tenant_id, sid)
     apps = {
         a.id: a
         for a in db.scalars(
@@ -1114,6 +1149,8 @@ def bulk_change_status(
             )
         elif current in NOTE_REQUIRED_FROM and not note:
             res.update(error_code="note_required", detail="A note is required to correct a final decision.")
+        elif guard_rejection and (blocker := ca07.rejection_blocker(db, application)):
+            res.update(error_code="invalid_transition", detail=blocker)
         else:
             res["ok"] = True
         results.append(res)
