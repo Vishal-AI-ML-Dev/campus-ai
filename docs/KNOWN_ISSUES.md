@@ -1,6 +1,6 @@
 # CampusAI — Known Issues (product gaps)
 
-**Last updated:** 2026-12-01 (CA-07 closed by the owner with documented limitations — P2, P6, P8, P9 resolved during CA-07, P1, P3–P5, P7, P10–P15 still open; CA-06 closed by the owner with documented limitations S1–S8 below — still open; CA-05 closed by the owner with documented limitations; CA-04 closed with documented limitations; CA-03 closed; notes below). Source: read-only product gap discovery audit of the release
+**Last updated:** 2026-12-01 (CA-08 implemented on its branch, awaiting owner review — limitations R1–R20 below, M8 addressed for CA-08-enabled institutes; CA-07 closed by the owner with documented limitations — P2, P6, P8, P9 resolved during CA-07, P1, P3–P5, P7, P10–P15 still open; CA-06 closed by the owner with documented limitations S1–S8 below — still open; CA-05 closed by the owner with documented limitations; CA-04 closed with documented limitations; CA-03 closed; notes below). Source: read-only product gap discovery audit of the release
 baseline (`origin/main` `9a11af7`), checked against source code. Nothing listed here has been fixed on `main`; CA-03 branch notes are marked inline.
 
 **Release blockers, pilot limitations and risks** (AI caps, dependency advisories, CI, staging, email alerts, backups,
@@ -18,7 +18,7 @@ repeated here. Phase IDs below use the official CampusAI `CA-` scheme (`docs/ROA
 | M5 | Resubmitting an assignment after grading erases marks and feedback; deadlines not enforced or flagged — **addressed by CA-05 on `feature/ca-05-teaching-classroom` while `TEACHING_CLASSROOM_ENABLED` is on for the institute (graded work locked unless the teacher allows one resubmission; old version + grade kept; server-side deadlines and late flag). Acceptance correction `a1fb016`: also fixed with the flag off — the legacy route locks graded work (409) and archives earlier versions; legacy grading records every grade/overwrite** | `backend/app/routers/assignments.py` `submit_assignment` | CA-05 |
 | M6 | No verified server-side size limit for signed uploads (extension allow-list only) — bucket setting **needs verification**. CA-05 assignment attachments (flag on) are uploaded through the API with a server-side size cap and signature check, verified against a local Supabase Storage server (`docs/SESSION_HANDOFF_CA-05.md` §14.3); the hosted bucket limit for the legacy signed-URL routes is still unverified | `backend/app/routers/files.py`; `README.md` §7 | CA-02 / CA-10 |
 | M7 | No privacy policy, terms or consent at registration | no such routes under `frontend/src/app/` | not yet assigned |
-| M8 | No notice/consent for student data sent to third-party LLMs (mentor, résumé, ATS, proof score); only a video privacy notice exists | `VideoPrivacyNotice.tsx` only; provider terms OQ-3 open | CA-08 |
+| M8 | No notice/consent for student data sent to third-party LLMs (mentor, résumé, ATS, proof score); only a video privacy notice exists — **CA-08 branch (flag on for the institute): versioned AI notice + recorded, revocable consent enforced on CA-08 and on the legacy mentor / résumé / ATS routes; unchanged while CA-08 is off; provider terms OQ-3 still open** | `VideoPrivacyNotice.tsx` only; provider terms OQ-3 open | CA-08 |
 
 ## Other confirmed gaps (selection; full list in the audit report)
 - Password minimum is 6 characters; bcrypt silently ignores bytes beyond 72 (`backend/app/core/security.py`). → CA-03
@@ -110,6 +110,32 @@ P1–P10 are issue identifiers (not severities) and are distinct from CA-06 S1�
 | P15 | Not CA-07 code — found during the CA-07 browser regression: the student Overview can show a section announcement in two widgets (generic `AnnouncementsFeed` and the CA-06 Home "Announcements" card), so `classroom.spec.ts` E+F (strict `getByText(annTitle)`) failed once in three runs (passed 4/4 alone and in the other two serial runs). No CA-05/CA-06 file changed on the CA-07 branch | CA-05/CA-06 owner: decide whether both widgets should show it; make the spec assertion scoped |
 
 Note (closure, 2026-12-01): round Rename / History controls exist in the CA-07 drive rounds UI since `50e51ea`; their API routes are tested, but no browser or unit test exercises the two controls (`docs/SESSION_HANDOFF_CA-07.md` §18.1).
+
+## CA-08 limitations (open; branch `feature/ca-08-ai-career-intelligence`, awaiting owner review — `docs/SESSION_HANDOFF_CA-08.md` §13)
+R1–R20 are CA-08 issue identifiers (not severities), distinct from CA-06 S1–S8 and CA-07 P1–P15.
+
+| # | Limitation | Next |
+|---|---|---|
+| R1 | Real Groq/Gemini generation **not executed** (no credentials in this worktree): mentor, résumé wording and ATS advice verified only with the offline test generator and the failure path; prompt/JSON compliance of real models unverified | owner: run with a provider key on a staging stack before pilot |
+| R2 | CA-08 mentor answers are returned whole (not token-streamed); the legacy streaming mentor is unchanged | future |
+| R3 | Per-user request limits are in-process memory (reset on restart, per process); durable caps need `AI_GOVERNANCE_ENABLED` | enable governance with caps in production (already required, OQ-2) |
+| R4 | Usage, latency and tokens are recorded only while AI governance is on; cost only with `AI_PRICE_TABLE` (no prices invented) | owner configuration |
+| R5 | Data sent to the external LLM provider follows the provider's retention; CampusAI cannot delete it (disclosed in the notice; provider terms OQ-3 open) | owner / legal |
+| R6 | Indic scripts in résumé PDFs: no Noto font is bundled (licence review + shaping engine `uharfbuzz` not added); Devanagari etc. print as missing glyphs (same as CA-06 S4). The renderer loads `NotoSansDevanagari-Regular/Bold.ttf` automatically if they are added to `app/assets/fonts` | owner decision on fonts + dependency |
+| R7 | Extraction runs in the web process (bounded); no OCR, so scanned PDFs fail visibly | move to a worker queue if large uploads are common |
+| R8 | Original files are kept only when Supabase Storage is configured (not exercised in CA-08); otherwise re-extraction needs a re-upload | hosted storage verification (CA-05 A2) |
+| R9 | No scheduler: no automatic retention purge; conversations and analyses stay until the student deletes them (or account/institute deletion); stuck indexing jobs need a manual Retry after 15 min | CA-02 / CA-10 |
+| R10 | With the AI worker down a mentor question takes ≈ 12 s to fail (transport retries for search and generation) | tune retries |
+| R11 | Skill vocabulary (≈ 95 skills) and 9 goal profiles are built-in English reference data; ATS misses unknown synonyms | extend with institute input |
+| R12 | Prompt-injection defence is pattern-based + delimiting; novel phrasing can get through to the model (whose instructions still forbid acting on it) | ongoing |
+| R13 | Hallucination controls are partly deterministic; real-model evaluation pending R1 | with R1 |
+| R14 | CampusAI has no certification records; certifications on a résumé are student-entered text and not proof-score evidence | future data model |
+| R15 | Retrieval evaluation uses a small synthetic dataset; threshold 0.35 tuned on it | re-evaluate on real documents |
+| R16 | On this machine Windows Application Control blocks the worker venv's `python.exe`; worker tests ran with the base interpreter + venv packages, so 6 pre-existing Sentry-privacy subprocess tests could not run (not CA-08 code) | run worker suite in CI / normal host |
+| R17 | fastembed downloads the embedding model (~90 MB) on first use; offline deployments must pre-cache it | deployment step |
+| R18 | With CA-08 on for an institute, the legacy `/mentor`, `/resume/generate` and `/resume/ats-score` routes require AI consent (intended, closes M8 there) | — |
+| R19 | Provider fallback (Groq ↔ Gemini) is not implemented; one configured provider is used | future |
+| R20 | The RQ (Redis) path of indexing jobs was not run against Redis in CA-08 (in-process path verified) | next full regression with Redis |
 
 ## Redundancies (for CA-10 cleanup)
 Legacy placement pages alongside Placement Hub v2 (two eligibility engines, three analytics surfaces); orphan

@@ -512,11 +512,22 @@ def get_conversation(conversation_id: int, student: User = Depends(_student), db
     notes = {a.message_id: a for a in db.scalars(select(CareerMessageAnnotation).where(
         CareerMessageAnnotation.tenant_id == student.tenant_id,
         CareerMessageAnnotation.message_id.in_([m.id for m in msgs] or [0])))}
+    # Citations of documents deleted since the answer keep their reference but lose the stored snippet.
+    cited = {c.get("document_id") for a in notes.values() for c in (a.citations or []) if isinstance(c, dict)}
+    alive = set(db.scalars(select(CareerKnowledgeDocument.id).where(
+        CareerKnowledgeDocument.tenant_id == student.tenant_id, CareerKnowledgeDocument.id.in_(cited or {0}))))
+
+    def _cites(a: CareerMessageAnnotation | None) -> list[dict]:
+        if a is None:
+            return []
+        return [c if c.get("document_id") in alive else {**c, "snippet": "", "document_removed": True}
+                for c in (a.citations or []) if isinstance(c, dict)]
+
     out = []
     for m in msgs:
         a = notes.get(m.id)
         out.append({"id": m.id, "role": m.role, "content": m.content, "provider": m.provider, "created_at": m.created_at,
-                    "grounding": a.grounding if a else None, "citations": a.citations if a else [],
+                    "grounding": a.grounding if a else None, "citations": _cites(a),
                     "notes": (a.quality_flags or {}).get("notes", []) if a else [],
                     "used_profile_context": a.used_profile_context if a else None})
     return {"id": c.id, "title": c.title, "created_at": c.created_at, "updated_at": c.updated_at, "messages": out}

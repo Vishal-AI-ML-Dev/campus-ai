@@ -46,6 +46,7 @@ export function Citations({ citations }: { citations: Citation[] }) {
 						>
 							{citationLabel(c)}
 						</button>
+						{c.document_removed ? <span className="ml-2 text-slate-500">(document since removed by your institute)</span> : null}
 						{open === c.ref ? (
 							<blockquote className="mt-1 whitespace-pre-wrap rounded-lg border-l-2 border-indigo-300 bg-slate-50 p-2 text-slate-600 dark:border-indigo-500/50 dark:bg-white/5 dark:text-slate-300">
 								{c.snippet}

@@ -1,0 +1,249 @@
+# Session Handoff — CA-08 — AI Career Intelligence & RAG Engineering
+
+**Official name:** CA-08 — AI Career Intelligence & RAG Engineering (previous ID: Phase 17).
+**Status:** IMPLEMENTED — AWAITING OWNER REVIEW (implementation session 2026-12-01). Owner approved the start of CA-08 on 2026-12-01. Not closed.
+Flags default **off**; no institute enabled. Local commits only: no push, no PR, no merge, no deployment.
+
+> Do not silently continue into CA-09 (or CA-01/CA-02) from a CA-08 session.
+
+## 1. Git and worktree
+| Item | Value |
+|---|---|
+| Worktree | `D:\Campus_Ai-ca-08` (`git worktree add -b feature/ca-08-ai-career-intelligence D:/Campus_Ai-ca-08 4bbc8eb`) |
+| Branch | `feature/ca-08-ai-career-intelligence` (no upstream) |
+| Base | `4bbc8eb` "docs(ca-07): close placement recruitment phase" = HEAD of `feature/ca-07-placement-recruitment` (verified; the CA-07 worktree is clean at the same commit) |
+| Venvs | `backend/.venv` and `ai-worker/.venv` created in this worktree with `uv sync --frozen` |
+| Other worktrees | `D:\Campus_Ai`, `D:\Campus_Ai-tenant-hardening`, `D:\Campus_Ai-mock-interview`, `D:\Campus_Ai-ca-04…07` — not modified |
+
+## 2. Gap analysis (read-only inspection of `4bbc8eb`)
+| Area | Existing before CA-08 | Gap closed by CA-08 |
+|---|---|---|
+| AI mentor | `/mentor/chat`, `/mentor/chat/stream`, saved conversations (`mentor_conversations` / `mentor_messages`, RLS), verified-profile context, governed calls | Consent, institute knowledge base with citations, grounding labels, post-generation citation validation, profile context only with consent |
+| Knowledge base | Worker `kb.py`: 11 hard-coded paragraphs in Qdrant collection `career_kb`, **no tenant**, re-created on version change | Institute-scoped documents (upload, extract, chunk, embed, index, retry, reprocess, delete) in a **separate** collection with mandatory `tenant_id` filters. `career_kb` is not touched |
+| Résumé | `/resume/generate` (LLM Markdown snapshots in `resumes`), CA-06 PDF from the verified portfolio | Structured, editable builder with sections, ordering, templates, versions, AI phrasing suggestions with a factual-claim check and student confirmation, PDF export |
+| ATS | `/resume/ats-score` — LLM-only score, not explainable, not stored | Deterministic, documented scoring with visible dimensions; optional labelled AI advice; private history; placement-drive JDs as input |
+| Proof score | `ai_score` per skill/project claim (LLM confidence that the proof looks real) | Per-skill evidence assessment (verified / unverified / inferred), confidence, history, no ranking |
+| Roadmap, skill gap, readiness | none | Configurable goal catalogue + custom goals, skill gap, editable roadmap, transparent readiness indicators |
+| Consent | none for AI (KNOWN_ISSUES M8) | Recorded, revocable, versioned consent; AI features refuse without it |
+
+## 3. Design decisions (taken under the owner's delegation; listed for owner review)
+| # | Decision |
+|---|---|
+| D1 | Flags: backend `AI_CAREER_INTELLIGENCE_ENABLED` + `AI_CAREER_INTELLIGENCE_TENANT_IDS` (empty = no institute); worker `CAREER_INTELLIGENCE_ENABLED` (mounts `/career/*`); frontend build `NEXT_PUBLIC_AI_CAREER_INTELLIGENCE_ENABLED`. All default off. Off = every `/career` route is a 404 and every existing route behaves exactly as before. |
+| D2 | Reuse, not duplication: student data comes from the existing skills / projects / internships / ECA / CA-06 profile / results / CA-07 drives; conversations reuse `mentor_conversations` / `mentor_messages`; citations and grounding are stored in a new side table keyed by message id. All LLM calls go through the existing governed path (`ai_governance`, usage ledger, circuit breaker) under the existing feature names `mentor`, `resume`, `ats` (so caps and kill switches apply unchanged). |
+| D3 | Embeddings run **locally in the AI worker** with fastembed (`sentence-transformers/all-MiniLM-L6-v2`, 384 dimensions, the model the existing KB already uses): no embedding API key, no per-call cost, document text never leaves CampusAI for embedding. Provider is configurable (`CAREER_EMBED_PROVIDER` = `fastembed` or `hash`; `hash` is a deterministic test embedder refused in production). |
+| D4 | Qdrant: one collection per embedding model and dimension, `campus_career_kb__<model-slug>__<dim>` (never mixed dimensions). Every point carries `tenant_id`, `document_id`, `chunk_id`, `chunk_index`, `page`, `section`, `title`, `category`, `processing_version`, `embed_model`. Payload indexes on `tenant_id` and `document_id`. Search, upsert and delete always apply a `tenant_id` filter supplied by the backend from the authenticated user (never from the browser); hits whose payload tenant differs are dropped again (defence in depth). The existing `career_kb` and face collections are never modified. |
+| D5 | Extraction and chunking run in the backend at upload (bounded: size cap, page cap, text cap, zip-bomb guard); chunks are stored in `career_knowledge_chunks` (they are needed for citations and for re-indexing after a model change without a re-upload). The slow part — embedding + indexing — runs as a background job (`jobs.enqueue`: Redis/RQ when configured, else in-process). Original files are kept in private Supabase Storage only when storage is configured; otherwise not retained (re-extraction needs a re-upload). |
+| D6 | Supported formats: PDF (new dependency `pypdf`, pure Python, BSD), DOCX and PPTX (standard-library zip + XML, with entry-count / size limits), TXT and Markdown. Everything else is refused by extension **and** content sniffing. |
+| D7 | Consent (`career_ai_consents`, one row per student, versioned notice): `ai_processing` (questions and text may be sent to the configured external LLM provider) and `profile_context` (the student's own profile records may be included). Without `ai_processing`, AI generation is refused (403 `consent_required`); deterministic tools (proof score, skill gap, readiness, roadmap, ATS deterministic score, résumé editing/PDF) work without consent because no data leaves CampusAI. With CA-08 on for an institute, the legacy `/mentor/chat*`, `/resume/generate` and `/resume/ats-score` routes also require consent (closes M8 for enabled institutes; unchanged while off). |
+| D8 | RAG answers: backend retrieves (tenant from the session), drops hits under `CAREER_RAG_MIN_SCORE`, sends at most `CAREER_RAG_TOP_K` numbered passages; the model must cite `[S1]`…; the backend keeps only citations that refer to passages it sent, builds citation objects from stored metadata, and labels each answer `grounded`, `general` (no relevant passage — answer labelled general guidance) or `insufficient`. Retrieved text is wrapped as untrusted data; instruction-like content is neutralised; secrets/system prompt never enter the prompt. |
+| D9 | Scores are deterministic and explained (method version stored with each result): ATS = weighted dimensions shown to the student; Proof score = per-skill evidence levels, never an overall ranking, not visible to staff; Readiness = indicators met / not met, no single employability number. CA-07 eligibility stays authoritative; nothing in CA-08 blocks or ranks students. |
+| D10 | Knowledge management: institute `admin` and `tpo` only (teachers, students and recruiters 403). Students never see raw chunks beyond cited snippets and never get document files. |
+
+| D11 | (Added during implementation) Generation never retries after the worker answered with an error (a 5xx may already have cost an LLM call); it retries once only when the worker could not be reached — same rule as the governed path. |
+| D12 | (Added during implementation) A résumé item keeps a "verified" / "self-reported" label only while its text still equals the underlying record; any edit turns it into "written by you". |
+| D13 | (Added during implementation) `CAREER_TEST_LLM=extractive` is an offline, deterministic test generator (quotes the best passage) used for browser workflows without provider credentials; the worker refuses to start in production with it (or with the `hash` embedder). |
+
+## 4. Module status
+Vocabulary as in earlier phases: VERIFIED = implemented + automated tests (+ Postgres / real Qdrant / browser where listed);
+IMPLEMENTED = built and unit/API-tested, but a dependency could not be exercised; DEFERRED = not built.
+
+| Module | Status | What exists (CA-08 on for the institute) |
+|---|---|---|
+| A AI Career Mentor | **VERIFIED (offline generator) / real provider NOT VERIFIED** | Ask, continue, list, open, delete conversations (own only; other students / institutes 404, staff 403); consent required; profile context only with its own consent and without names, e-mails, phones, URLs or ids; RAG passages + citations; grounding label (`grounded` / `general` / `insufficient`); notes for guarantees, unsupported figures and unverified skill claims; history replay (last 10 turns); provider outage → 503 with nothing saved. Browser: grounded answer with clickable citation + snippet, honest unanswerable answer, outage message. Real Groq/Gemini answers were **not** run (no credentials) |
+| B Document ingestion & knowledge management | **VERIFIED** | Admin/TPO upload (PDF, DOCX, PPTX, TXT, MD; extension + content sniffing; size, page, character, zip-entry and XML-DTD limits); metadata, status `uploaded → processing → indexed` / `failed` (with a user-safe reason); retry (failed or stuck > 15 min), re-index, re-index all, delete (vectors first; nothing deleted if the vector store is down); filters (status, category, title/file search) with pagination; preview of first passages; staff retrieval check; audit log for upload / failure / retry / re-index / delete. Browser: upload → indexed, isolation |
+| C Chunking & embeddings | **VERIFIED** | Configurable size/overlap (`CAREER_CHUNK_SIZE` 1200 / `CAREER_CHUNK_OVERLAP` 200 characters), never across a page or section, provenance (page / slide, section heading), duplicate passages dropped, idempotent re-index (`processing_version`), local fastembed `sentence-transformers/all-MiniLM-L6-v2` (384 dims); test embedder `hash` |
+| D Qdrant integration | **VERIFIED (real Qdrant 1.18.3 server + in-process engine)** | Collection per model+dimension `campus_career_kb__sentence-transformers-all-minilm-l6-v2__384`, payload indexes `tenant_id`, `document_id`, filtered search/delete, dimension check, health/status, connection failure handling. Existing `career_kb` and face collections untouched (tested) |
+| E RAG pipeline | **VERIFIED** | Auth → consent → institute from session → search (tenant filter in worker) → threshold `CAREER_RAG_MIN_SCORE` 0.35, `CAREER_RAG_TOP_K` 5 → chunk text loaded from tenant-filtered tables, only current versions of `indexed` documents → injection redaction → context cap 7 000 chars → generation → citation validation → annotation stored → content-free usage row (governance on) |
+| F Hallucination & quality controls | **VERIFIED (deterministic parts)** | Citations limited to passages actually sent (invented `[S7]` removed + flagged); grounding labels; guarantee / salary-figure / unverified-skill checks; retrieval evaluation (§10). Real-model faithfulness not measured (R1) |
+| G Résumé builder | **VERIFIED** | Create from own records (verified only, or with self-reported items labelled), edit, reorder sections/entries, show/hide, 3 templates, versions (duplicate, ≤ 20), optimistic concurrency, server-side label integrity (D12, forged / foreign / edited labels downgraded), AI wording help (consent; never auto-saved; new numbers / skills / names / links / award words listed and must be confirmed; unconfirmed AI items excluded from PDF and ATS), preview, PDF (DejaVu; `Cache-Control: no-store`, never a public URL). Browser: create, AI suggestion applied, preview, PDF download |
+| H ATS analyzer | **VERIFIED** | Résumé draft or pasted text vs pasted JD or an open placement drive of the own institute; 6 weighted dimensions (required skills 40, keywords 15, projects 15, experience 10, education 10, structure 10), matched / missing skills, keyword suggestions, project relevance, recommendations phrased "only if you genuinely have it"; repeatable (tested); labelled "CampusAI match estimate (not an employer ATS score)"; optional labelled AI advice (consent) that never changes the score; private history with delete |
+| I Proof Score | **VERIFIED** | Per skill: evidence items (verified claim 3 pts, verified project/internship listing the skill 2, verified mention only 1 = inferred, unverified 0.5), score = points/6×100 (cap 100), strength and confidence (high ≥ 2 verified sources), suggestions, methodology and limits shown, history only when evidence changed; never visible to staff (403), never a ranking |
+| J Roadmap | **VERIFIED** | 9 CampusAI reference goals (labelled as general guidance) + custom goals with own target skills; milestones (foundations, core, build proof, optional broaden, prepare to apply), estimates labelled, no external course promised; mark done, own tasks, remove own tasks, revise from latest evidence (keeps done + own tasks), archive / reactivate, one active roadmap, optimistic concurrency |
+| K Readiness & skill gap | **VERIFIED** | Gap: evidenced / claimed / not recorded per core & supporting skill; readiness: 7 indicators (core skills, relevant verified projects, experience, résumé, job alignment, learning progress, portfolio) as met / partly / not yet / not recorded, with evidence and next step; "x of 7 indicators met", no single score; limitations shown; CA-07 eligibility untouched |
+| L Provider & model management | **IMPLEMENTED** | Reuses the worker's provider factory (Groq / Gemini, timeouts/retries from `LLM_TIMEOUT_SECONDS` / `LLM_MAX_RETRIES`), governance (kill switches `mentor`/`resume`/`ats`, caps, circuit breaker, ledger, `AI_PRICE_TABLE` cost), usage tokens reported by the worker; provider **fallback** between Groq and Gemini is **not** implemented (not claimed); real provider calls not exercised (R1) |
+| M Governance, consent, retention | **VERIFIED** | Versioned notice (`2026-12-01`), consent `ai_processing` + `profile_context`, revocation, re-consent on notice change, audit rows, enforcement on CA-08 and (CA-08 on) legacy mentor/résumé/ATS routes, own-data deletion (`ai_history` / `everything`), no prompts or document text in logs (checked in worker log), CA-08 LLM calls not traced to Langfuse |
+| N Background processing | **VERIFIED (in-process) / Redis path IMPLEMENTED** | `jobs.enqueue` (RQ when `REDIS_URL`, else in-process), compare-and-set claim, version-stamped jobs (stale/duplicate = no-op), failure visibility, stuck-job retry; the RQ path uses the same importable function but was not run against Redis in CA-08 |
+| UI | **VERIFIED** | `/dashboard/career` (students: Overview, AI Mentor, Proof Score, Skill gap & readiness, Roadmap, Résumé Builder, ATS Analyzer, Privacy & AI consent) and `/dashboard/career-knowledge` (admin/TPO: status tiles, upload, document table with filters/pagination/actions, detail with preview, retrieval check, usage); nav only after the server confirms access |
+
+## 5. Architecture and data flow
+```
+Browser ──/v1/career/*──► Backend (FastAPI, tenant from JWT, RLS GUC)
+   │                          │  Postgres: consent, documents, chunks, annotations, résumés, ATS, proof, roadmaps (FORCE RLS)
+   │                          │  jobs.enqueue ─► index_document_job (claim → worker /career/kb/index)
+   │                          ├─► worker /career/kb/search {tenant_id from session} ─► Qdrant (filter tenant_id) ─► ids+scores
+   │                          │     backend loads chunk text WHERE tenant_id = caller AND document indexed AND version current
+   │                          ├─► worker /career/mentor/answer {numbered passages, optional profile}  (governed: mentor)
+   │                          │     backend validates [S#], labels grounding, adds notes, stores annotation
+   │                          ├─► worker /career/resume/rewrite (governed: resume) → backend new-claim check
+   │                          └─► worker /career/ats/advice (governed: ats); deterministic ATS / proof / gap / roadmap in backend
+AI worker (stateless w.r.t. the app DB): fastembed embeddings, Qdrant client, LLM via existing provider factory.
+```
+
+## 6. Backend, worker and frontend changes
+- **New backend:** `app/models/career_intelligence.py` (8 models), `app/schemas/career_intelligence.py`,
+  `app/services/career_{intelligence,documents,skills,rag,resume,ats}.py`, `app/routers/career_intelligence.py`
+  (34 paths under `/v1/career` + unversioned alias), `career_client.py`, `scripts/seed_ca08_e2e.py`.
+- **Changed backend:** `core/config.py` (10 settings), `models/__init__.py`, `main.py` (router registered),
+  `routers/mentor.py` + `routers/resume.py` (one `legacy_consent_guard` call per AI route — a no-op unless CA-08 is on
+  for the institute; `ats-score` gained a DB-session dependency), `pyproject.toml` / `uv.lock` (`pypdf` 7.2.0, BSD).
+- **New worker:** `career_kb.py`, `career.py`, `evals/career_rag_dataset.json`, `evals/run_career_rag_eval.py`.
+  **Changed worker:** `config.py` (`CAREER_INTELLIGENCE_ENABLED`), `main.py` (mount + production refusal of test embedder/generator).
+- **Frontend:** `components/career/*` (core, API types, access hook, shared, 7 panels), `app/dashboard/career/page.tsx`,
+  `app/dashboard/career-knowledge/page.tsx`, `AppShell.tsx` (nav entries via the access probe), unit test
+  `tests/unit/careerIntelligence.test.mjs`, browser spec `e2e/career-intelligence.spec.ts`.
+- **Deploy templates:** `deploy/compose.prod.yml`, `deploy/prod.env.example`, `deploy/check_compose_prod.py` list the CA-08
+  settings (all off / empty by default; the policy check rejects `AI_CAREER_INTELLIGENCE_ENABLED` / worker
+  `CAREER_INTELLIGENCE_ENABLED` = true without `--approve`).
+
+## 7. Database migration `b7d9f1a3c5e8` (after `a3c5e7f9b1d2`)
+Additive only. Tables `career_ai_consents`, `career_knowledge_documents`, `career_knowledge_chunks`,
+`career_message_annotations`, `career_resume_drafts`, `career_ats_analyses`, `career_proof_assessments`,
+`career_roadmaps`; each ENABLE + FORCE RLS + `tenant_isolation`. Composite FKs (student_id, tenant_id) → users and
+(document_id, tenant_id) → documents; `career_message_annotations.message_id` → `mentor_messages` (CASCADE). Downgrade drops
+the 8 tables (CA-08 data lost; Qdrant vectors are not touched by a downgrade). No existing table/column changed.
+
+## 8. Feature flags (all default off; nothing enabled for any institute)
+| Flag | Where | Default |
+|---|---|---|
+| `AI_CAREER_INTELLIGENCE_ENABLED` | backend | `false` |
+| `AI_CAREER_INTELLIGENCE_TENANT_IDS` | backend | `""` (no institute) |
+| `CAREER_INTELLIGENCE_ENABLED` | worker | `false` (routes not mounted) |
+| `NEXT_PUBLIC_AI_CAREER_INTELLIGENCE_ENABLED` | frontend build | unset (UI hidden) |
+| Tunables | backend `CAREER_KNOWLEDGE_MAX_BYTES` (10 MB), `_MAX_PAGES` (400), `_MAX_CHARS` (1.5 M), `CAREER_CHUNK_SIZE`, `CAREER_CHUNK_OVERLAP`, `CAREER_RAG_TOP_K`, `CAREER_RAG_MIN_SCORE`; worker `CAREER_EMBED_PROVIDER` (`fastembed`), `CAREER_EMBED_MODEL`, `CAREER_QDRANT_LOCAL_PATH`, `CAREER_COLLECTION_PREFIX`, `CAREER_TEST_LLM` (test only) | |
+Earlier-phase flags unchanged.
+
+## 9. Tenant isolation strategy
+Server-derived tenant on every route (no tenant parameter exists; browser-supplied `tenant_id` query/body/header is ignored —
+tested); explicit `tenant_id` filters on every query; Postgres FORCE RLS on all 8 tables (tested as `app_user`); composite FKs;
+Qdrant payload filter on `tenant_id` for search **and** delete, re-checked on every hit; backend accepts a hit only if the chunk
+belongs to the caller's institute and the current version of an indexed document; missing/invalid tenant fails closed
+(backend client and worker validation, tested). Students only ever reach their own rows (404 otherwise); staff never see
+student AI data (403).
+
+## 10. AI evaluation (actual results)
+**Retrieval** — `ai-worker/evals/run_career_rag_eval.py` on `career_rag_dataset.json` (2 institutes with deliberately
+near-identical wording and different facts, an old vs new conflicting policy, an injected document; 15 questions), real
+fastembed `all-MiniLM-L6-v2` (384 d) in an in-process Qdrant, top-k 5:
+
+| min_score | answerable hit@5 | top-1 | conflicting (both retrieved) | unanswerable / no documents (nothing retrieved) | tenant isolation |
+|---|---|---|---|---|---|
+| 0.30 | 7/7 | 7/7 | 1/1 | 3/3 | 15/15 |
+| **0.35 (default)** | **7/7** | **7/7** | **1/1** | **3/3** | **15/15** |
+| 0.45 | 6/7 | 6/7 | 0/1 | 3/3 | 15/15 |
+
+Observations: at 0.35 the injected document is retrieved for two interview questions (score ≈ 0.38–0.40) — it reaches the model
+only after redaction (tested); a cross-institute question ("Institute B two-page résumé rule" asked by A) retrieves only A's own
+résumé rule, never B's. The dataset is small and synthetic (R15); the threshold must be re-checked on real institute documents.
+
+**Deterministic quality checks (automated tests):** citation validity (invented `[S#]` removed), grounding labels for answerable /
+unanswerable / not-in-sources, guarantee / unsupported-figure / unverified-skill flags, prompt-injection redaction, profile-context
+privacy (no names / e-mails / URLs), résumé factual-claim detection (numbers, skills, organisation names, links, award words),
+ATS repeatability (identical results), proof-score explainability (per-evidence points and levels).
+
+**Not measured:** faithfulness and tone of real LLM answers (no provider credentials in this session, R1). Hallucinations are
+reduced by the controls above, **not eliminated**.
+
+**Live end-to-end** (`backend/tests/test_career_live_worker.py`, real worker + real fastembed + real Qdrant server, no mocks
+between backend and vector store): upload → indexed → institute A and B each retrieve only their own document → irrelevant
+question retrieves nothing → re-index keeps one version → mentor without credentials fails safely (503, nothing saved) → delete
+removes vectors (B unaffected) — **1/1 passed**. Worker log contained no document text.
+
+## 11. Test evidence (actual results, 2026-12-01; all runs sequential)
+| Suite | Environment | Result |
+|---|---|---|
+| CA-08 backend unit + API (`test_career_units.py`, `test_career_intelligence.py`) + `test_deploy_policy.py` | SQLite, offline | **63 passed**, 0 failed (final rerun after the last fixes) |
+| Full backend suite | SQLite, offline (~2 h) | 1 128 tests: **1 089 passed, 37 skipped, 2 failed** — both failures were `test_deploy_policy.py` (the 10 new CA-08 settings and the worker flag were missing from `deploy/compose.prod.yml`, `deploy/prod.env.example`, `deploy/check_compose_prod.py`). Fixed (all values off/empty by default); `test_deploy_policy.py` then passed in the 63-test rerun above. The full suite was **not** re-run after that template-only fix |
+| Legacy AI suites (mentor / résumé / ATS / governance) | SQLite | 110 passed |
+| Migration `b7d9f1a3c5e8` up / down / up | Disposable Postgres 16 container | OK; all 8 tables ENABLE + FORCE RLS + `tenant_isolation`; `app_user` privileges intact after re-upgrade |
+| `tests_pg_api` (full, incl. 4 CA-08 tests) | Disposable Postgres 16, as NOBYPASSRLS `app_user` | 274 tests: **272 passed, 2 skipped, 0 failed** |
+| `tests/test_rls_postgres.py` | Same cluster | **4 passed** |
+| Worker CA-08 KB tests | In-process Qdrant / real Qdrant 1.18.3 container | 11 passed / 2 passed |
+| Live end-to-end (`test_career_live_worker.py`) | Real worker + fastembed + real Qdrant | 1 passed |
+| Worker full suite | Base interpreter + venv site-packages (Windows Application Control blocks the venv `python.exe`) | 170 passed, 7 skipped, **6 failed** — all in `test_sentry_privacy` subprocess tests, caused by that interpreter workaround (R16), not by CA-08 code |
+| Frontend unit (`node --test`) | Node | **319 passed** |
+| Frontend `tsc --noEmit` / `npm run lint` | — | clean / 0 errors (2 pre-existing warnings) |
+| Browser (Playwright `e2e/career-intelligence.spec.ts`) | Local backend + worker (extractive test generator, fastembed, real Qdrant) + Next.js | 4/4 passed, repeated 4/4; outage scenario (worker stopped) 1/1 |
+| Retrieval evaluation | §10 | as listed |
+
+Not run: real Groq/Gemini generation (no credentials, R1); Redis/RQ job path (R-N); staging/production (never connected).
+
+## 12. Security review (self-review of the CA-08 diff; no independent reviewer was run)
+| Check | Result |
+|---|---|
+| Tenant from session only; browser-supplied tenant ignored | tested (query, body and header) |
+| Cross-institute document read / re-index / delete | 404, vectors untouched (SQLite, Postgres, browser) |
+| Cross-institute retrieval | worker filter + backend re-check; real Qdrant server + live e2e |
+| Student ↔ student (conversation, résumé, ATS, proof, roadmap) | 404 (SQLite, Postgres, browser) |
+| Staff access to student AI data | 403 |
+| Students / teachers managing documents | 403 |
+| Missing / invalid tenant | fails closed (backend client, worker validation) |
+| Upload safety | allow-list + content sniffing, size/page/char caps, zip-entry/size caps, DTD refused, HTML/script/unsafe links stripped, nothing executed |
+| Prompt injection | redaction + data delimiters + system rules; tested on representative attacks only (R12) |
+| Secrets / stack traces in responses | none (503 with a fixed message; worker returns "LLM call failed" without the exception text) |
+| Logs | no prompts, résumé text or document text (exception class names only) |
+| Résumé label forgery / edited verified text | downgraded server-side (D12) |
+| Deleted documents | vectors removed first; old answers lose the stored snippet (`document_removed`) |
+| PDF exposure | streamed to the owner only, `no-store`, no public URL |
+| Generation retries | never after a worker error (D11) |
+Found and fixed during the session: JSON-column mutation not persisted (roadmap edits), 5xx generation retried 3×, verified label
+kept on edited text, deleted-document snippets still served.
+
+## 13. Known limitations (CA-08, open — also in `docs/KNOWN_ISSUES.md`)
+| # | Limitation | Next |
+|---|---|---|
+| R1 | Real Groq/Gemini generation **not executed** (no credentials in this worktree): mentor, résumé wording and ATS advice verified only with the offline test generator and the failure path; prompt/JSON compliance of real models unverified | owner: run with a provider key on a staging stack before pilot |
+| R2 | CA-08 mentor answers are returned whole (not token-streamed); the legacy streaming mentor is unchanged | future |
+| R3 | Per-user request limits are in-process memory (reset on restart, per process); durable caps need `AI_GOVERNANCE_ENABLED` | enable governance with caps in production (already required, OQ-2) |
+| R4 | Usage, latency and tokens are recorded only while AI governance is on; cost only with `AI_PRICE_TABLE` (no prices invented) | owner configuration |
+| R5 | Data sent to the external LLM provider follows the provider's retention; CampusAI cannot delete it (disclosed in the notice; provider terms OQ-3 open) | owner / legal |
+| R6 | Indic scripts in résumé PDFs: no Noto font is bundled (licence review + shaping engine `uharfbuzz` not added); Devanagari etc. print as missing glyphs (same as CA-06 S4). The renderer loads `NotoSansDevanagari-Regular/Bold.ttf` automatically if they are added to `app/assets/fonts` | owner decision on fonts + dependency |
+| R7 | Extraction runs in the web process (bounded); no OCR, so scanned PDFs fail visibly | move to a worker queue if large uploads are common |
+| R8 | Original files are kept only when Supabase Storage is configured (not exercised in CA-08); otherwise re-extraction needs a re-upload | hosted storage verification (CA-05 A2) |
+| R9 | No scheduler: no automatic retention purge; conversations and analyses stay until the student deletes them (or account/institute deletion); stuck indexing jobs need a manual Retry after 15 min | CA-02 / CA-10 |
+| R10 | With the AI worker down a mentor question takes ≈ 12 s to fail (transport retries for search and generation) | tune retries |
+| R11 | Skill vocabulary (≈ 95 skills) and 9 goal profiles are built-in English reference data; ATS misses unknown synonyms | extend with institute input |
+| R12 | Prompt-injection defence is pattern-based + delimiting; novel phrasing can get through to the model (whose instructions still forbid acting on it) | ongoing |
+| R13 | Hallucination controls are partly deterministic; real-model evaluation pending R1 | with R1 |
+| R14 | CampusAI has no certification records; certifications on a résumé are student-entered text and not proof-score evidence | future data model |
+| R15 | Retrieval evaluation uses a small synthetic dataset; threshold 0.35 tuned on it | re-evaluate on real documents |
+| R16 | On this machine Windows Application Control blocks the worker venv's `python.exe`; worker tests ran with the base interpreter + venv packages, so 6 pre-existing Sentry-privacy subprocess tests could not run (not CA-08 code) | run worker suite in CI / normal host |
+| R17 | fastembed downloads the embedding model (~90 MB) on first use; offline deployments must pre-cache it | deployment step |
+| R18 | With CA-08 on for an institute, the legacy `/mentor`, `/resume/generate` and `/resume/ats-score` routes require AI consent (intended, closes M8 there) | — |
+| R19 | Provider fallback (Groq ↔ Gemini) is not implemented; one configured provider is used | future |
+| R20 | The RQ (Redis) path of indexing jobs was not run against Redis in CA-08 (in-process path verified) | next full regression with Redis |
+
+## 14. APIs and frontend routes
+Backend (`/v1/career`, also unversioned): `GET access`; `GET|PUT consent`; `DELETE data?scope=ai_history|everything`;
+`GET goals`; `GET proof`, `POST proof/assess`, `GET proof/history`; `POST skill-gap`, `POST readiness`;
+`GET|POST roadmaps`, `GET|PATCH|DELETE roadmaps/{id}`, `POST roadmaps/{id}/revise`, `POST roadmaps/{id}/tasks`,
+`PATCH|DELETE roadmaps/{id}/tasks/{key}`; `POST mentor/ask`, `GET mentor/conversations`, `GET|DELETE mentor/conversations/{id}`;
+`GET|POST resumes`, `GET|PUT|DELETE resumes/{id}`, `POST resumes/{id}/duplicate`, `POST resumes/{id}/assist`,
+`GET resumes/{id}/pdf`; `GET ats/drives`, `POST ats/analyze`, `GET ats/analyses`, `GET|DELETE ats/analyses/{id}`;
+staff: `GET|POST knowledge/documents`, `GET|DELETE knowledge/documents/{id}`, `POST knowledge/documents/{id}/retry`,
+`POST knowledge/documents/{id}/reprocess`, `POST knowledge/reindex`, `GET knowledge/status`, `POST knowledge/search`,
+`GET knowledge/usage`.
+Worker (`CAREER_INTELLIGENCE_ENABLED`, worker token): `POST /career/kb/index|delete|search`, `GET /career/kb/status`,
+`POST /career/mentor/answer`, `POST /career/resume/rewrite`, `POST /career/ats/advice`.
+Frontend: `/dashboard/career` (students), `/dashboard/career-knowledge` (institute admin / TPO).
+
+## 15. Recommended next steps
+1. Owner review of D1–D13 and limitations R1–R20.
+2. **R1:** on a staging stack with a provider key, ask the mentor 10–20 questions from the evaluation set and check citations
+   and tone; adjust `CAREER_RAG_MIN_SCORE` on real institute documents (R15).
+3. Decide Indic fonts (R6), provider terms / retention wording (R5, OQ-3), governance caps and `AI_PRICE_TABLE` (R3, R4).
+4. Only then enable CA-08 for one pilot institute (allow-list), together with the worker flag.
+5. CA-01 / CA-02 remain prerequisites for a real pilot.
+
+## 16. Commits (local only, branch `feature/ca-08-ai-career-intelligence`, nothing pushed)
+| Commit | Content |
+|---|---|
+| `93404fc` | Backend + worker (models, migration, services, router, worker KB/routes, tests) |
+| `45ccb2c` | Postgres / live-worker tests, connect-only retry fix |
+| `5572aec` | Retrieval evaluation dataset + runner |
+| `43f075f` | Frontend + résumé label-integrity fix |
+| `224bccc` | Browser spec, e2e seed script, extractive test generator |
+| (final) | Deleted-document citation snippets, deploy templates, docs (this handoff, PROJECT_STATE, ROADMAP, KNOWN_ISSUES, README) |
+
+Disposable containers `ca08-pg-test` and `ca08-qdrant-test` were stopped at the end of the session; no owner container or
+Qdrant data was touched.

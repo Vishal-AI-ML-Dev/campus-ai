@@ -32,6 +32,7 @@ export type Citation = {
 	chunk_index: number
 	score: number
 	snippet: string
+	document_removed?: boolean
 }
 
 export type MentorAnswer = {

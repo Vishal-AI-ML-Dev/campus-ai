@@ -819,3 +819,14 @@ def test_delete_my_ai_data(client, on, worker, session):
     assert client.get(f"{C}/mentor/conversations", headers=h).json() == []
     assert len(client.get(f"{C}/mentor/conversations", headers=on.h["s2"]).json()) == 1
     assert client.get(f"{C}/consent", headers=h).json()["ai_processing"] is True
+
+
+def test_deleted_document_snippets_are_not_served_from_old_answers(client, on, worker):
+    da = upload(client, on.h["tpo"], "a.md", HANDBOOK_A).json()
+    consent(client, on.h["s1"])
+    r = client.post(f"{C}/mentor/ask", json={"question": "attendance for placement drives"}, headers=on.h["s1"]).json()
+    assert r["citations"][0]["snippet"]
+    assert client.delete(f"{C}/knowledge/documents/{da['id']}", headers=on.h["tpo"]).status_code == 204
+    convo = client.get(f"{C}/mentor/conversations/{r['conversation_id']}", headers=on.h["s1"]).json()
+    cite = convo["messages"][1]["citations"][0]
+    assert cite["document_removed"] is True and cite["snippet"] == ""
