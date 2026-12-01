@@ -69,6 +69,10 @@ function localInput(d: Date): string {
 }
 
 const panel = (page: Page) => page.getByRole("tabpanel");
+// Open the list row for `name` (waits for the search filter, never "the first row").
+async function openRow(page: Page, name: string) {
+	await panel(page).locator("tr", { hasText: name }).getByRole("button", { name: "Open", exact: true }).click();
+}
 
 test.beforeAll(() => {
 	const need = { E2E_PASSWORD: PASSWORD, E2E_TPO_EMAIL: TPO, E2E_ADMIN_EMAIL: ADMIN, E2E_TEACHER_EMAIL: TEACHER, E2E_STUDENT_EMAIL: STUDENT, E2E_OTHER_STUDENT_EMAIL: OTHER };
@@ -119,7 +123,7 @@ test("A: company -> verification -> drive -> interview -> result -> offer -> acc
 	await page.reload();
 	await openTab(page, "Drives & interviews");
 	await page.getByPlaceholder("Search company or job title").fill(company);
-	await page.getByRole("button", { name: "Open", exact: true }).first().click();
+	await openRow(page, company);
 	await page.getByRole("button", { name: "Shortlist", exact: true }).click();
 	await expect(panel(page).getByText("Application shortlisted.")).toBeVisible();
 	await page.getByLabel("New round name").fill("Technical interview");
@@ -148,7 +152,7 @@ test("A: company -> verification -> drive -> interview -> result -> offer -> acc
 	await login(page, TPO);
 	await page.goto(`${PAGE}?tab=drives`);
 	await page.getByPlaceholder("Search company or job title").fill(company);
-	await page.getByRole("button", { name: "Open", exact: true }).first().click();
+	await openRow(page, company);
 	await page.getByRole("button", { name: "Candidates", exact: true }).click();
 	await page.getByLabel(`Attendance of ${studentName}`).selectOption("present");
 	// Wait for the saved row (new version) before opening the result form.
@@ -204,7 +208,7 @@ test("A: company -> verification -> drive -> interview -> result -> offer -> acc
 	await openTab(page, "Offers");
 	const offerRow = panel(page).locator("tr", { hasText: company }).first();
 	await offerRow.getByRole("button", { name: "Revoke", exact: true }).click();
-	await page.getByLabel("Reason for revoking (the student is told; the placement record is cancelled):").fill("E2E: role closed by the company");
+	await page.getByRole("textbox", { name: /^Reason for revoking/ }).fill("E2E: role closed by the company");
 	await page.getByRole("button", { name: "Confirm", exact: true }).click();
 	await expect(panel(page).getByText("Offer revoked; its placement record was cancelled and kept in history.")).toBeVisible();
 	await openTab(page, "Placement records");
@@ -228,7 +232,7 @@ test("B/H: recruiter invite + rounds view, HOD grant, role and institute boundar
 	await login(page, TPO);
 	await page.goto(`${PAGE}?tab=companies`);
 	await page.getByPlaceholder("Search name, industry, location").fill(company);
-	await page.getByRole("button", { name: "Open", exact: true }).first().click();
+	await openRow(page, company);
 	await page.getByLabel("Name *").fill("Riya Recruiter");
 	await page.getByLabel("Official e-mail *").fill(`hr-${RUN}@e2e.example.com`);
 	await page.getByRole("button", { name: "Add recruiter" }).click();
@@ -258,10 +262,10 @@ test("B/H: recruiter invite + rounds view, HOD grant, role and institute boundar
 	const teacherId = (await (await (await apiAs(request, TEACHER)).get("/auth/me")).json()).id as number;
 	await login(page, ADMIN);
 	await page.goto(`${PAGE}?tab=access`);
-	await page.getByLabel("Teacher", { exact: true }).selectOption({ value: String(teacherId) });
+	await page.getByRole("combobox", { name: "Teacher", exact: true }).selectOption({ value: String(teacherId) });
 	await page.getByLabel("Department").selectOption({ index: 1 });
 	await page.getByRole("button", { name: "Grant access" }).click();
-	await expect(panel(page).getByText("Access granted.")).toBeVisible();
+	await expect(panel(page).getByText("Access granted.", { exact: true })).toBeVisible();
 	await login(page, TEACHER);
 	await page.goto(PAGE);
 	await expect(page.getByRole("tab", { name: "Reports", exact: true })).toBeVisible();
@@ -271,7 +275,7 @@ test("B/H: recruiter invite + rounds view, HOD grant, role and institute boundar
 	await login(page, ADMIN);
 	await page.goto(`${PAGE}?tab=access`);
 	await confirm(page, "Revoke");
-	await expect(panel(page).getByText("Access revoked.")).toBeVisible();
+	await expect(panel(page).getByText("Access revoked.", { exact: true })).toBeVisible();
 
 	// Scenario 10: principal oversight is read-only and institute-wide; admin grants it.
 	await page.getByLabel("Teacher account").selectOption({ value: String(teacherId) });

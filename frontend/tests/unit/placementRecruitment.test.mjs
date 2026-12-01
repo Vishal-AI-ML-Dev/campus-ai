@@ -22,6 +22,7 @@ import {
 	lpa,
 	offerTone,
 	outcomeTone,
+	isAccess,
 	pageInfo,
 	parseYears,
 	percent,
@@ -55,6 +56,12 @@ describe("build flag and tabs", () => {
 	})
 	it("derives tabs from the server-reported role", () => {
 		assert.deepEqual(tabsFor(null), [])
+		// A malformed body (e.g. [] from a proxy or a catch-all mock) means no access, never a crash.
+		for (const bad of [[], {}, "", 0, { role: "student" }, { department_ids: [] }]) {
+			assert.equal(isAccess(bad), false)
+			assert.deepEqual(tabsFor(bad), [])
+		}
+		assert.equal(isAccess(access({ role: "tpo", can_manage: true })), true)
 		assert.deepEqual(tabsFor(access({ is_student: true, role: "student" })), ["journey"])
 		assert.deepEqual(tabsFor(access({ is_recruiter: true, role: "recruiter" })), ["recruiter"])
 		assert.deepEqual(tabsFor(access({ role: "teacher", department_ids: [3] })), ["reports", "placements"])

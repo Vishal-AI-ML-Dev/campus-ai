@@ -7,7 +7,7 @@
 import { useEffect, useState } from "react"
 import { api, ApiError } from "@/lib/api"
 import type { NavItem, Role } from "@/lib/auth"
-import { API, RECRUITMENT_PATH, placementRecruitmentEnabled, tabsFor, type Access } from "./recruitmentCore"
+import { API, RECRUITMENT_PATH, isAccess, placementRecruitmentEnabled, tabsFor, type Access } from "./recruitmentCore"
 
 export const RECRUITMENT_BUILD_ENABLED = placementRecruitmentEnabled()
 
@@ -28,7 +28,10 @@ export function useRecruitmentAccess(role: Role | undefined, reloadKey = 0): Acc
 		let live = true
 		api
 			.get<Access>(`${API}/access`)
-			.then((access) => live && setResult({ state: "ready", access }))
+			.then((access) => {
+				if (!live) return
+				setResult(isAccess(access) ? { state: "ready", access } : { state: "error", message: "Unexpected response from the server." })
+			})
 			.catch((e) => {
 				if (!live) return
 				if (e instanceof ApiError && e.status === 404) setResult({ state: "disabled" })

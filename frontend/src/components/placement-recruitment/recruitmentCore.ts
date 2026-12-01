@@ -53,8 +53,16 @@ export const ALL_TABS = [
 export type TabId = (typeof ALL_TABS)[number]["id"]
 
 /** Tabs a role may open. Mirrors the server's role checks (which stay authoritative). */
+/** True only for an access object as the server sends it; anything else (an empty body, a
+ * proxy error page, a test mock) must mean "no access", never a crash of the dashboard shell. */
+export function isAccess(value: unknown): value is Access {
+	if (typeof value !== "object" || value === null || Array.isArray(value)) return false
+	const v = value as Record<string, unknown>
+	return typeof v.role === "string" && Array.isArray(v.department_ids)
+}
+
 export function tabsFor(access: Access | null): TabId[] {
-	if (!access) return []
+	if (!isAccess(access)) return []
 	if (access.is_student) return ["journey"]
 	if (access.is_recruiter) return ["recruiter"]
 	if (access.can_manage) return ["overview", "companies", "recruiters", "drives", "offers", "placements", "reports", "access"]
