@@ -84,6 +84,38 @@ def _fmt_period(start: date | None, end: date | None, ongoing: bool = False) -> 
 # --------------------------------------------------------------------------
 # Build a draft from the student's records
 # --------------------------------------------------------------------------
+def _skill_fields(s: dict) -> dict:
+    return {"name": s["canonical"]}
+
+
+def _project_fields(p: dict) -> dict:
+    return {
+        "title": p["title"], "technologies": p["tech_stack"],
+        "description": " ".join(x for x in [p["description"], p["contribution"] and f"My contribution: {p['contribution']}"] if x),
+        "link": p["repo_url"] or p["demo_url"] or "",
+    }
+
+
+def _intern_fields(i: dict) -> dict:
+    return {
+        "role": i["role_title"], "organization": i["organization"],
+        "period": _fmt_period(i["start_date"], i["end_date"], i["is_ongoing"]),
+        "description": " ".join(x for x in [i["description"], i["skills_used"] and f"Skills used: {i['skills_used']}"] if x),
+    }
+
+
+def record_fields(evidence: dict) -> dict[str, tuple[str, dict]]:
+    """ref -> (state, canonical fields) for every record of the student."""
+    out: dict[str, tuple[str, dict]] = {}
+    for s in evidence["skills"]:
+        out[f"skill:{s['id']}"] = (s["status"], _skill_fields(s))
+    for p in evidence["projects"]:
+        out[f"project:{p['id']}"] = (p["status"], _project_fields(p))
+    for i in evidence["internships"]:
+        out[f"internship:{i['id']}"] = (i["status"], _intern_fields(i))
+    return out
+
+
 def build_sections(db: Session, student: User, evidence: dict, include_unverified: bool, academic: dict | None) -> list[dict]:
     profile = db.scalar(
         select(StudentProfile).where(StudentProfile.tenant_id == student.tenant_id, StudentProfile.student_id == student.id)
@@ -118,18 +150,12 @@ def build_sections(db: Session, student: User, evidence: dict, include_unverifie
         tenant = db.get(Tenant, student.tenant_id)
         education_items.append(_item({"institution": tenant.name if tenant else "", "program": "", "details": "", "period": ""}, "student"))
 
-    skills = [_item({"name": s["canonical"]}, src(s["status"]), f"skill:{s['id']}")
+    skills = [_item(_skill_fields(s), src(s["status"]), f"skill:{s['id']}")
               for s in evidence["skills"] if keep(s["status"])]
-    projects = [_item({
-        "title": p["title"], "technologies": p["tech_stack"],
-        "description": " ".join(x for x in [p["description"], p["contribution"] and f"My contribution: {p['contribution']}"] if x),
-        "link": p["repo_url"] or p["demo_url"] or "",
-    }, src(p["status"]), f"project:{p['id']}") for p in evidence["projects"] if keep(p["status"])]
-    experience = [_item({
-        "role": i["role_title"], "organization": i["organization"],
-        "period": _fmt_period(i["start_date"], i["end_date"], i["is_ongoing"]),
-        "description": " ".join(x for x in [i["description"], i["skills_used"] and f"Skills used: {i['skills_used']}"] if x),
-    }, src(i["status"]), f"internship:{i['id']}") for i in evidence["internships"] if keep(i["status"])]
+    projects = [_item(_project_fields(p), src(p["status"]), f"project:{p['id']}")
+                for p in evidence["projects"] if keep(p["status"])]
+    experience = [_item(_intern_fields(i), src(i["status"]), f"internship:{i['id']}")
+                  for i in evidence["internships"] if keep(i["status"])]
     achievements = [_item({"title": a["title"], "description": a["description"]},
                           src(a["status"])) for a in evidence["activities"] if keep(a["status"])]
     links = [_item({"label": label, "url": url}, "student") for label, url in (
@@ -182,7 +208,10 @@ def _clean(value: Any, limit: int) -> str:
     return text
 
 
-def validate_sections(db: Session, student: User, raw: Any) -> list[dict]:
+def validate_sections(db: Session, student: User, raw: Any, records: dict[str, tuple[str, dict]] | None = None) -> list[dict]:
+    """Clean a client save. ``records`` (from ``record_fields``) lets a
+    record-backed label survive only while the entry's text still equals the
+    record; edited entries become ``student`` text."""
     if not isinstance(raw, list) or not raw:
         raise ResumeError("A résumé needs at least one section.")
     if len(raw) > MAX_SECTIONS:
@@ -211,6 +240,11 @@ def validate_sections(db: Session, student: User, raw: Any) -> list[dict]:
             ref = it.get("record_ref") if isinstance(it.get("record_ref"), str) else None
             if source in ("profile_verified", "profile_unverified"):
                 state = _own_ref_state(db, student, ref)
+                if state is not None and records is not None:
+                    rec = records.get(ref or "")
+                    expected = {f: _clean(v, spec[f]) for f, v in (rec[1] if rec else {}).items() if f in spec}
+                    if rec is None or any(fields.get(f, "") != v for f, v in expected.items()):
+                        state = None  # text no longer matches the record
                 if state is None:
                     source, ref = "student", None
                 else:

@@ -590,7 +590,8 @@ def update_resume(resume_id: int, payload: ResumeUpdate, student: User = Depends
     r = _own_resume(db, student, resume_id)
     _check_version(r, payload.version)
     try:
-        sections = resume.validate_sections(db, student, payload.sections)
+        records = resume.record_fields(svc.collect_evidence(db, student))
+        sections = resume.validate_sections(db, student, payload.sections, records)
     except resume.ResumeError as exc:
         raise svc.unprocessable(str(exc)) from None
     r.title = payload.title.strip()

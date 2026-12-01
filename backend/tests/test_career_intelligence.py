@@ -655,6 +655,9 @@ def test_resume_edit_integrity_and_versions(client, on):
     other = client.post(f"{C}/resumes", json={"title": "B"}, headers=on.h["sb"]).json()
     sb_ref = _section(other, "skills")["items"][0]["record_ref"]
     sk["items"].append({"id": "stolen", "fields": {"name": "Python"}, "source": "profile_verified", "record_ref": sb_ref})
+    # Edit the text of a verified project -> it stops being labelled verified.
+    proj = _section({"sections": sections}, "projects")["items"][0]
+    proj["fields"]["description"] = "Built a distributed system serving a million users"
     sections.reverse()  # reorder sections
     u = client.put(f"{C}/resumes/{r['id']}", json={"version": 1, "title": "CV v2", "template": "modern", "sections": sections},
                    headers=h)
@@ -663,6 +666,10 @@ def test_resume_edit_integrity_and_versions(client, on):
     items = {i["id"]: i for i in _section(out, "skills")["items"]}
     assert items["forged"]["source"] == "student" and items["forged"]["record_ref"] is None
     assert items["stolen"]["source"] == "student"
+    edited = _section(out, "projects")["items"][0]
+    assert edited["source"] == "student" and edited["record_ref"] is None
+    # Untouched verified entries keep their label.
+    assert any(i["source"] == "profile_verified" for i in _section(out, "skills")["items"])
     assert out["sections"][0]["key"] == "links" and out["template"] == "modern" and out["version"] == 2
     assert client.put(f"{C}/resumes/{r['id']}", json={"version": 1, "title": "x", "sections": sections}, headers=h).status_code == 409
     bad = [{"key": "skills", "items": [{"fields": {"name": "x", "evil": "y"}}]}]
