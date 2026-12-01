@@ -139,3 +139,35 @@ def test_routes_validate_tenant(kb):
     r = c.post("/career/kb/search", json={"tenant_id": A, "query": "attendance campus drives", "min_score": 0})
     assert r.json()["hits"][0]["document_id"] == 1
     assert c.get("/career/kb/status", params={"tenant_id": A}).json()["points"] == 2
+
+
+def test_production_refuses_test_generator():
+    s = career_kb.CareerKBSettings(ENVIRONMENT="production", CAREER_EMBED_PROVIDER="fastembed", CAREER_TEST_LLM="extractive")
+    assert "CAREER_TEST_LLM" in career_kb.production_issue(s)
+    assert career_kb.production_issue(career_kb.CareerKBSettings(ENVIRONMENT="test", CAREER_TEST_LLM="extractive")) is None
+
+
+def test_extractive_test_generator_cites_only_given_passages(monkeypatch):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    import career
+
+    monkeypatch.setenv("CAREER_TEST_LLM", "extractive")
+    monkeypatch.setenv("ENVIRONMENT", "test")
+    career_kb.get_settings.cache_clear()
+    app = FastAPI()
+    app.include_router(career.router)
+    c = TestClient(app)
+    p = {"ref": "S1", "title": "Handbook", "text": "Students need 75 percent attendance. Other text."}
+    r = c.post("/career/mentor/answer", json={"question": "attendance?", "passages": [p]}).json()
+    assert r["used_sources"] == ["S1"] and "[S1]" in r["answer"] and "75 percent" in r["answer"]
+    r = c.post("/career/mentor/answer", json={"question": "hostel?", "passages": []}).json()
+    assert r["used_sources"] == [] and r["knowledge_status"] == "not_in_sources"
+    r = c.post("/career/resume/rewrite", json={"kind": "description", "facts": {"title": "x"}, "text": "built an api"}).json()
+    assert r["suggestion"] == "Built an api."
+    # In production the switch is ignored even if set (and boot refuses it).
+    monkeypatch.setenv("ENVIRONMENT", "production")
+    career_kb.get_settings.cache_clear()
+    assert career._test_llm() == ""
+    career_kb.get_settings.cache_clear()

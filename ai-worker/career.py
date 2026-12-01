@@ -153,6 +153,23 @@ def _invoke(messages: list[BaseMessage]) -> AIMessage:
         raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail="LLM call failed") from None
 
 
+def _test_llm() -> str:
+    """'extractive' in tests / local e2e only (production_issue refuses it at boot)."""
+    cfg = career_kb.get_settings()
+    if (cfg.ENVIRONMENT or "").strip().lower() == "production":
+        return ""
+    return cfg.CAREER_TEST_LLM.strip().lower()
+
+
+def _first_sentence(text: str) -> str:
+    text = " ".join(text.split())
+    m = re.search(r"(.{20,300}?[.!?])(\s|$)", text)
+    return (m.group(1) if m else text[:300]).strip()
+
+
+_TEST_USAGE = {"provider": "test-extractive", "model": "extractive", "llm_calls": 0, "tokens_unreported": 0}
+
+
 def _json_object(text: str) -> dict[str, Any] | None:
     text = (text or "").strip()
     fence = re.search(r"```(?:json)?\s*(\{.*?\})\s*```", text, re.S)
@@ -236,6 +253,18 @@ def _passages_block(passages: list[Passage]) -> str:
 @router.post("/mentor/answer")
 def mentor_answer(payload: MentorAnswerRequest) -> dict:
     started = time.perf_counter()
+    if _test_llm() == "extractive":
+        if payload.passages:
+            p = payload.passages[0]
+            answer = (f"According to your institute's document \"{p.title}\" [{p.ref}]: {_first_sentence(p.text)} "
+                      "Next step: ask your TPO if anything is unclear.")
+            used, kstatus = [p.ref], "answered_from_sources"
+        else:
+            answer = ("Your institute's approved documents do not cover this. General guidance: build one end-to-end "
+                      "project, get your skills verified and practise explaining your work.")
+            used, kstatus = [], "not_in_sources"
+        return {"answer": answer, "used_sources": used, "knowledge_status": kstatus, "format": "json",
+                "provider": "test-extractive", "usage": dict(_TEST_USAGE)}
     system = f"{_MENTOR_SYSTEM}\n\n{_profile_block(payload.profile)}\n\n{_passages_block(payload.passages)}"
     messages: list[BaseMessage] = [SystemMessage(content=system)]
     for turn in payload.history[-10:]:
@@ -285,6 +314,10 @@ _REWRITE_SYSTEM = (
 @router.post("/resume/rewrite")
 def resume_rewrite(payload: RewriteRequest) -> dict:
     started = time.perf_counter()
+    if _test_llm() == "extractive":
+        base = " ".join((payload.text or " ".join(v for v in payload.facts.values() if isinstance(v, str))).split())
+        text = (base[:1].upper() + base[1:]).rstrip(".") + "." if base else "Details to be added."
+        return {"suggestion": text[:1200], "provider": "test-extractive", "usage": dict(_TEST_USAGE)}
     style = {
         "improve": "Make it clearer and more professional.",
         "concise": "Make it shorter and tighter.",
@@ -324,6 +357,10 @@ _ATS_SYSTEM = (
 @router.post("/ats/advice")
 def ats_advice(payload: AtsAdviceRequest) -> dict:
     started = time.perf_counter()
+    if _test_llm() == "extractive":
+        tips = [f"If you have used {m}, show it in a project description." for m in payload.missing_skills[:3]]
+        return {"suggestions": tips or ["Lead with the projects that match this job."], "provider": "test-extractive",
+                "usage": dict(_TEST_USAGE)}
     user = (
         "MATCHED SKILLS: " + ", ".join(payload.matched_skills[:60])
         + "\nMISSING SKILLS: " + ", ".join(payload.missing_skills[:60])

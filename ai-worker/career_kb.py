@@ -56,6 +56,10 @@ class CareerKBSettings(BaseSettings):
     CAREER_EMBED_MODEL: str = "sentence-transformers/all-MiniLM-L6-v2"
     CAREER_HASH_DIM: int = 384
     CAREER_COLLECTION_PREFIX: str = "campus_career_kb"
+    # Test-only offline generator for end-to-end runs without provider
+    # credentials ("extractive" quotes the best passage). Empty = real LLM.
+    # Refused in production.
+    CAREER_TEST_LLM: str = ""
     ENVIRONMENT: str = "development"
 
 
@@ -65,8 +69,12 @@ def get_settings() -> CareerKBSettings:
 
 
 def production_issue(s: CareerKBSettings) -> str | None:
-    if (s.ENVIRONMENT or "").strip().lower() == "production" and s.CAREER_EMBED_PROVIDER.strip().lower() == "hash":
+    if (s.ENVIRONMENT or "").strip().lower() != "production":
+        return None
+    if s.CAREER_EMBED_PROVIDER.strip().lower() == "hash":
         return "CAREER_EMBED_PROVIDER=hash is a test embedder and is not allowed in production."
+    if s.CAREER_TEST_LLM.strip():
+        return "CAREER_TEST_LLM is a test-only generator and is not allowed in production."
     return None
 
 
