@@ -346,6 +346,28 @@ class Settings(BaseSettings):
     PLACEMENT_RECRUITMENT_ENABLED: bool = False
     PLACEMENT_RECRUITMENT_TENANT_IDS: str = ""
 
+    # CA-08 AI Career Intelligence & RAG (/career: AI consent, institute
+    # knowledge documents + tenant-scoped RAG, grounded mentor with citations,
+    # résumé builder, ATS analysis, proof score, skill gap, roadmap and
+    # readiness). Active for an institute only when the switch is on AND the
+    # institute is listed in AI_CAREER_INTELLIGENCE_TENANT_IDS (empty or
+    # invalid = no institute). Off = every /career route is a 404 and every
+    # existing route behaves exactly as before. The AI worker needs its own
+    # CAREER_INTELLIGENCE_ENABLED for the knowledge base and AI generation.
+    AI_CAREER_INTELLIGENCE_ENABLED: bool = False
+    AI_CAREER_INTELLIGENCE_TENANT_IDS: str = ""
+    # Knowledge-document limits (server-side, checked before extraction).
+    CAREER_KNOWLEDGE_MAX_BYTES: int = 10 * 1024 * 1024
+    CAREER_KNOWLEDGE_MAX_PAGES: int = 400
+    CAREER_KNOWLEDGE_MAX_CHARS: int = 1_500_000
+    # Chunking (characters) - see app/services/career_documents.py.
+    CAREER_CHUNK_SIZE: int = 1200
+    CAREER_CHUNK_OVERLAP: int = 200
+    # Retrieval: passages kept per question and the minimum cosine similarity
+    # (0..1) a passage needs to be sent to the model at all.
+    CAREER_RAG_TOP_K: int = 5
+    CAREER_RAG_MIN_SCORE: float = 0.35
+
     @property
     def docs_enabled(self) -> bool:
         """Swagger UI, ReDoc and /openapi.json (Phase 7).

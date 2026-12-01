@@ -28,6 +28,7 @@ from sqlalchemy.orm import Session
 
 from ai_client import generate_resume, score_resume_ats
 from app.services import ai_governance
+from app.services.career_intelligence import legacy_consent_guard
 from app.core.db import get_db
 from pagination import Pagination, paginate, pagination_params
 from app.models import (
@@ -310,6 +311,8 @@ def generate(
     governance on) returns the first result without a second AI call or a
     second saved version.
     """
+    # CA-08 (only while it is on for the institute): AI consent required (M8).
+    legacy_consent_guard(db, current_user)
     feature = ai_governance.FEATURE_RESUME
     ai_governance.precheck(feature, tenant_id=current_user.tenant_id, user_id=current_user.id)
     replay = ai_governance.idempotency_begin(
@@ -374,8 +377,11 @@ def ats_score(
     payload: AtsScoreRequest,
     current_user: User = Depends(get_current_user),
     idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
+    db: Session = Depends(get_db),
 ) -> AtsScoreResponse:
     """Score a resume against a job description (matched/missing keywords + tips)."""
+    # CA-08 (only while it is on for the institute): AI consent required (M8).
+    legacy_consent_guard(db, current_user)
     feature = ai_governance.FEATURE_ATS
     ai_governance.precheck(feature, tenant_id=current_user.tenant_id, user_id=current_user.id)
     replay = ai_governance.idempotency_begin(

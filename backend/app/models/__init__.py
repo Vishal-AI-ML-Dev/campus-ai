@@ -137,6 +137,18 @@ from app.models.placement_recruitment import (
     PlacementRoundCandidate,
 )
 
+# CA-08 AI career intelligence & RAG.
+from app.models.career_intelligence import (
+    CareerAIConsent,
+    CareerATSAnalysis,
+    CareerKnowledgeChunk,
+    CareerKnowledgeDocument,
+    CareerMessageAnnotation,
+    CareerProofAssessment,
+    CareerResumeDraft,
+    CareerRoadmap,
+)
+
 __all__ = [
     "Base",
     "UserRole",
@@ -235,4 +247,12 @@ __all__ = [
     "ResultEvent",
     "SubmissionAttachment",
     "SubmissionRevision",
+    "CareerAIConsent",
+    "CareerATSAnalysis",
+    "CareerKnowledgeChunk",
+    "CareerKnowledgeDocument",
+    "CareerMessageAnnotation",
+    "CareerProofAssessment",
+    "CareerResumeDraft",
+    "CareerRoadmap",
 ]

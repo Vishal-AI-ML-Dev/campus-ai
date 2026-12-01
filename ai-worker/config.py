@@ -60,6 +60,11 @@ class Settings(BaseSettings):
     # Phase 8.4: company context (/interview/jd/skills + the company-claim
     # filter on generated questions). Mounted only with MOCK_INTERVIEW_ENABLED.
     MOCK_INTERVIEW_COMPANY_ENABLED: bool = False
+    # CA-08 AI Career Intelligence (/career/*: institute knowledge base in
+    # Qdrant + grounded mentor / resume / ATS generation). OFF by default; while
+    # False the /career routes are not mounted (404). Switch on together with
+    # the backend's AI_CAREER_INTELLIGENCE_ENABLED.
+    CAREER_INTELLIGENCE_ENABLED: bool = False
 
     # --- Observability ----------------------------------------------------
     # Deploy environment label + optional Sentry error tracking.
