@@ -245,7 +245,8 @@ Frontend: `/dashboard/career` (students), `/dashboard/career-knowledge` (institu
 | `224bccc` | Browser spec, e2e seed script, extractive test generator |
 | `5d5cd94` | Deleted-document citation snippets, deploy templates, docs (this handoff, PROJECT_STATE, ROADMAP, KNOWN_ISSUES, README) |
 | `ee0431d` | Live Groq validation: citation acceptance and salary-check fixes, opt-in live tests (§17) |
-| (next) | Combined correction round (§18): Groq default, claim verification, Sentry probe, test-suite speed-up, Redis + live résumé/ATS tests |
+| `182b0cb` | Combined correction round (§18): Groq default, claim verification, Sentry probe, test-suite speed-up, Redis + live résumé/ATS tests |
+| `d9e5602` | §18 results and R1–R26 issue updates |
 
 Disposable containers `ca08-pg-test` and `ca08-qdrant-test` were stopped at the end of the session; no owner container or
 Qdrant data was touched.
