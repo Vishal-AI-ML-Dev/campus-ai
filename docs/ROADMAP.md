@@ -26,10 +26,10 @@ a `CA-` identifier. The earlier "Phase 0 / 10–20" numbers below are recorded o
 | CA-05 | Teaching & Classroom Management | Phase 14 | **CLOSED (Owner Accepted with Documented Limitations)** — storage verified on a local Supabase Storage server only; enforcement only with the flag on |
 | CA-06 | Student Experience & Lifecycle | Phase 15 | **CLOSED (Owner Accepted with Documented Limitations)** — reminder delivery deferred; interview/offer-expiry items deferred to CA-07 |
 | CA-07 | Placement & Recruitment Management | Phase 16 | **CLOSED (Owner Accepted with Documented Limitations)**, 2026-12-01 — flags off; P2/P6/P8/P9 resolved; open P1, P3–P5, P7, P10–P15 |
-| CA-08 | AI Career Intelligence & RAG Engineering | Phase 17 | **IMPLEMENTED — AWAITING OWNER ACCEPTANCE** (approved 2026-12-01; flags off; live Groq validated locally; audit corrections done, handoff §19; limitations R1–R26) |
-| CA-09 | AI Mock Interview & Assessment Platform | Phase 18 | Future planned |
+| CA-08 | AI Career Intelligence & RAG Engineering | Phase 17 | **CLOSED (Owner Accepted with Documented Limitations)**, 2026-12-01 — flags off; open accepted limitations R22 (heuristic), R24, R25, R20/R1 staging; pilot gates in KNOWN_ISSUES |
+| CA-09 | AI Mock Interview & Assessment Platform | Phase 18 | **PLANNED — NOT STARTED** (needs separate owner approval) |
 | CA-10 | Analytics, Communication & Platform Optimization | Phase 19 | Future planned |
-| CA-11 | Extended College Department Management | Phase 20 | Future planned |
+| CA-11 | Extended College Department Management | Phase 20 | **FUTURE SCOPE** (not started) |
 
 ---
 
@@ -167,7 +167,7 @@ suite ran at `50e51ea`; later commits frontend-only / docs-only). Not pushed/mer
 - Final placement records and reports
 
 ## CA-08 — AI Career Intelligence & RAG Engineering
-**STATUS: IMPLEMENTED — AWAITING OWNER REVIEW** (started with owner approval 2026-12-01). Worktree `D:\Campus_Ai-ca-08`, branch `feature/ca-08-ai-career-intelligence` from CA-07 closure `4bbc8eb`; flags `AI_CAREER_INTELLIGENCE_ENABLED` + `AI_CAREER_INTELLIGENCE_TENANT_IDS`, worker `CAREER_INTELLIGENCE_ENABLED`, `NEXT_PUBLIC_AI_CAREER_INTELLIGENCE_ENABLED` (all off); migration `b7d9f1a3c5e8` (8 RLS tables). Real Groq (`openai/gpt-oss-120b`, now the default model) validated locally on synthetic data for mentor, résumé and ATS (handoff §17–§18); Gemini and staging not verified (R1). Not closed: needs owner acceptance. Not pushed/merged/deployed. Record: `docs/SESSION_HANDOFF_CA-08.md`.
+**STATUS: CLOSED — Owner Accepted with Documented Limitations (2026-12-01).** Started with owner approval 2026-12-01. Worktree `D:\Campus_Ai-ca-08`, branch `feature/ca-08-ai-career-intelligence` from CA-07 closure `4bbc8eb`; flags `AI_CAREER_INTELLIGENCE_ENABLED` + `AI_CAREER_INTELLIGENCE_TENANT_IDS`, worker `CAREER_INTELLIGENCE_ENABLED`, `NEXT_PUBLIC_AI_CAREER_INTELLIGENCE_ENABLED` (all off); migration `b7d9f1a3c5e8` (8 RLS tables). Real Groq (`openai/gpt-oss-120b`, now the default model) validated locally on synthetic data for mentor, résumé and ATS (handoff §17–§18); Gemini and staging not verified (R1). Accepted limitations stay open (R22 heuristic citation checks, R24, R25, Linux `worker.py` + Redis on staging, R1 staging); five pilot gates in `docs/KNOWN_ISSUES.md`. Not pushed/merged/deployed. Record: `docs/SESSION_HANDOFF_CA-08.md`.
 - AI Career Mentor
 - Document ingestion
 - Chunking and embeddings

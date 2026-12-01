@@ -1,6 +1,6 @@
 # CampusAI — Known Issues (product gaps)
 
-**Last updated:** 2026-12-01 (CA-08 implemented on its branch, awaiting owner review — limitations R1–R20 below, M8 addressed for CA-08-enabled institutes; CA-07 closed by the owner with documented limitations — P2, P6, P8, P9 resolved during CA-07, P1, P3–P5, P7, P10–P15 still open; CA-06 closed by the owner with documented limitations S1–S8 below — still open; CA-05 closed by the owner with documented limitations; CA-04 closed with documented limitations; CA-03 closed; notes below). Source: read-only product gap discovery audit of the release
+**Last updated:** 2026-12-01 (CA-08 closed by the owner with documented limitations — limitations R1–R26 below, still open where marked, M8 addressed for CA-08-enabled institutes; CA-07 closed by the owner with documented limitations — P2, P6, P8, P9 resolved during CA-07, P1, P3–P5, P7, P10–P15 still open; CA-06 closed by the owner with documented limitations S1–S8 below — still open; CA-05 closed by the owner with documented limitations; CA-04 closed with documented limitations; CA-03 closed; notes below). Source: read-only product gap discovery audit of the release
 baseline (`origin/main` `9a11af7`), checked against source code. Nothing listed here has been fixed on `main`; CA-03 branch notes are marked inline.
 
 **Release blockers, pilot limitations and risks** (AI caps, dependency advisories, CI, staging, email alerts, backups,
@@ -111,7 +111,7 @@ P1–P10 are issue identifiers (not severities) and are distinct from CA-06 S1�
 
 Note (closure, 2026-12-01): round Rename / History controls exist in the CA-07 drive rounds UI since `50e51ea`; their API routes are tested, but no browser or unit test exercises the two controls (`docs/SESSION_HANDOFF_CA-07.md` §18.1).
 
-## CA-08 limitations (open; branch `feature/ca-08-ai-career-intelligence`, awaiting owner acceptance — `docs/SESSION_HANDOFF_CA-08.md` §13, §18, §19)
+## CA-08 limitations (accepted at closure 2026-12-01 — open items still open; branch `feature/ca-08-ai-career-intelligence`; `docs/SESSION_HANDOFF_CA-08.md` §13, §18–§20)
 R1–R26 are CA-08 issue identifiers (not severities), distinct from CA-06 S1–S8 and CA-07 P1–P15.
 
 | # | Limitation | Next |
@@ -143,7 +143,7 @@ R1–R26 are CA-08 issue identifiers (not severities), distinct from CA-06 S1–
 | R25 | The new default model `openai/gpt-oss-120b` is a reasoning model; only the CA-08 features were exercised live with it. `GROQ_MODEL` is global, so legacy mentor/streaming, mock interview, proof scoring and other AI features use the same default as soon as it is deployed (even with every CA-08 flag off) and were **not** re-validated live (their offline suites pass). **Open, Medium-High** | **pilot gate:** live smoke of each relevant AI feature, or pin an explicitly tested `GROQ_MODEL` in the deployment |
 | R26 | **Resolved, informational.** Backend test-suite speed-up (≈ 2 h → ≈ 5–7 min) changes only test fixtures: schema built once and rows wiped per test (full rebuild if a test changes the schema), SQLite `synchronous=OFF`, bcrypt cost 4 for test-created hashes. No test deleted, disabled or weakened by it (audit, handoff §19). Production hashing cost and behaviour unchanged | — |
 
-**CA-08 gates before enabling ANY pilot institute** (not conditions for closing the phase): (1) R25 — live-validate the relevant AI features on the deployed model, or pin an explicitly tested `GROQ_MODEL`; (2) R20 — Linux staging run of `worker.py` with Redis; (3) R24 — mitigation, or a clear label/restriction for pasted-résumé ATS analyses; (4) R1 — staging run of the full stack; (5) every deployment and security acceptance check required for production (governance caps OQ-2, provider terms OQ-3, `check_compose_prod.py`). All CA-08 flags stay OFF and the institute allow-list empty until the owner approves.
+**CA-08 gates before enabling ANY pilot institute** (still required after the owner accepted CA-08 on 2026-12-01; acceptance did not resolve them): (1) R25 — live-validate the relevant AI features on the deployed model, or pin an explicitly tested `GROQ_MODEL`; (2) R20 — Linux staging run of `worker.py` with Redis; (3) R24 — mitigation, or a clear label/restriction for pasted-résumé ATS analyses; (4) R1 — staging run of the full stack; (5) every deployment and security acceptance check required for production (governance caps OQ-2, provider terms OQ-3, `check_compose_prod.py`). All CA-08 flags stay OFF and the institute allow-list empty until the owner approves.
 
 ## Redundancies (for CA-10 cleanup)
 Legacy placement pages alongside Placement Hub v2 (two eligibility engines, three analytics surfaces); orphan

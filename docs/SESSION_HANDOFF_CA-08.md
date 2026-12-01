@@ -1,7 +1,7 @@
 # Session Handoff — CA-08 — AI Career Intelligence & RAG Engineering
 
 **Official name:** CA-08 — AI Career Intelligence & RAG Engineering (previous ID: Phase 17).
-**Status:** IMPLEMENTED — AWAITING OWNER REVIEW (implementation session 2026-12-01). Owner approved the start of CA-08 on 2026-12-01. Not closed.
+**Status:** CLOSED — Owner Accepted with Documented Limitations (2026-12-01; §20). Owner approved the start of CA-08 on 2026-12-01.
 Flags default **off**; no institute enabled. Local commits only: no push, no PR, no merge, no deployment.
 
 > Do not silently continue into CA-09 (or CA-01/CA-02) from a CA-08 session.
@@ -413,4 +413,35 @@ résumé keyword stuffing); R25 open (older AI features not live-validated on th
 informational; Redis Linux `worker.py` and staging validation outstanding. Pilot gates (before enabling ANY institute, not
 conditions for closing the phase): R25 live validation or a pinned, tested `GROQ_MODEL`; Linux staging worker + Redis
 runtime verification; R24 mitigation or clear label/restriction; R1 staging run; all deployment and security acceptance
-checks. **CA-08 is not closed**; closure needs the owner's explicit acceptance.
+checks. At the end of §19 CA-08 was not yet closed; the owner then accepted it (§20).
+
+## 20. Closure — Owner Accepted with Documented Limitations (2026-12-01)
+The owner explicitly approved closing CA-08 as **"Owner Accepted with Documented Limitations"** on 2026-12-01, after the
+read-only acceptance audit and the §19 corrections. Closure is a local documentation commit on
+`feature/ca-08-ai-career-intelligence` after `5a47fbd`: nothing pushed, merged, opened as a PR or deployed.
+
+**Verified evidence preserved** (details §18–§19): backend 1 116 passed / 41 skipped / 0 failed; worker 179 passed /
+6 skipped / 0 failed; frontend unit 319 passed; R22 unit tests 19 passed; CA-08 focused 77 passed / 5 skipped; live-worker
+test 1 passed (executed; mentor step on the no-credentials branch); Postgres row-security 34 passed; Postgres API 272 passed
+/ 2 skipped; TypeScript clean; ESLint 0 errors (2 existing warnings).
+
+**Accepted limitations — still open, not resolved by acceptance** (`docs/KNOWN_ISSUES.md`):
+- **R22** — citation validation is heuristic, not semantic proof; some scope changes can still pass as grounded; some valid
+  paraphrases can be marked unverified; cross-document conflict detection covers figures and negation, not
+  mandatory-versus-optional contradictions; uncited rules without figures or dates may not be checked; hallucinations are
+  reduced and surfaced, not eliminated.
+- **R24** — open: pasted-résumé keyword stuffing; mitigation or a clear restriction/label required before a pilot.
+- **R25** — open: older AI features not live-validated on the new default model; relevant live tests or an explicitly
+  tested deployment model required before a pilot.
+- **Infrastructure** — the Linux production `worker.py` and Redis runtime remain unverified on a staging stack (R20); R1
+  staging security validation remains outstanding.
+- R2–R15, R17–R19 as listed.
+
+**Pilot-enablement gates (all five still required):** (1) R25 live validation or a pinned, tested `GROQ_MODEL`;
+(2) Linux staging run of `worker.py` with Redis; (3) R24 mitigation or clear label/restriction; (4) R1 staging run;
+(5) every deployment and security acceptance check (governance caps OQ-2, provider terms OQ-3, `check_compose_prod.py`).
+
+**State at closure:** all CA-08 flags default OFF (`AI_CAREER_INTELLIGENCE_ENABLED=false`, worker
+`CAREER_INTELLIGENCE_ENABLED=false`, `NEXT_PUBLIC_AI_CAREER_INTELLIGENCE_ENABLED` off); `AI_CAREER_INTELLIGENCE_TENANT_IDS`
+empty; no institute enabled. CA-09 is **PLANNED — NOT STARTED**; CA-01 and CA-02 remain **deferred by owner**; CA-11 is
+**FUTURE SCOPE**. The CampusAI project as a whole is **not complete**.
