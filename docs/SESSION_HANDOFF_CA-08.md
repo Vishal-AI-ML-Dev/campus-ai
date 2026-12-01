@@ -247,6 +247,9 @@ Frontend: `/dashboard/career` (students), `/dashboard/career-knowledge` (institu
 | `ee0431d` | Live Groq validation: citation acceptance and salary-check fixes, opt-in live tests (§17) |
 | `182b0cb` | Combined correction round (§18): Groq default, claim verification, Sentry probe, test-suite speed-up, Redis + live résumé/ATS tests |
 | `d9e5602` | §18 results and R1–R26 issue updates |
+| `a85ab6f` | §18 commit hashes |
+| `3119484` | Acceptance-audit fix (§19): position-based removal of failing citation markers, exclusive-scope check, 7 tests |
+| `2415f52` | §19 evidence, corrected R22 documentation, issue statuses and pilot gates |
 
 Disposable containers `ca08-pg-test` and `ca08-qdrant-test` were stopped at the end of the session; no owner container or
 Qdrant data was touched.
