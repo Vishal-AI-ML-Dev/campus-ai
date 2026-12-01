@@ -26,7 +26,7 @@ a `CA-` identifier. The earlier "Phase 0 / 10–20" numbers below are recorded o
 | CA-05 | Teaching & Classroom Management | Phase 14 | **CLOSED (Owner Accepted with Documented Limitations)** — storage verified on a local Supabase Storage server only; enforcement only with the flag on |
 | CA-06 | Student Experience & Lifecycle | Phase 15 | **CLOSED (Owner Accepted with Documented Limitations)** — reminder delivery deferred; interview/offer-expiry items deferred to CA-07 |
 | CA-07 | Placement & Recruitment Management | Phase 16 | **CLOSED (Owner Accepted with Documented Limitations)**, 2026-12-01 — flags off; P2/P6/P8/P9 resolved; open P1, P3–P5, P7, P10–P15 |
-| CA-08 | AI Career Intelligence & RAG Engineering | Phase 17 | **IMPLEMENTED — AWAITING OWNER REVIEW** (approved 2026-12-01; flags off; live Groq validated locally; limitations R1–R26) |
+| CA-08 | AI Career Intelligence & RAG Engineering | Phase 17 | **IMPLEMENTED — AWAITING OWNER ACCEPTANCE** (approved 2026-12-01; flags off; live Groq validated locally; audit corrections done, handoff §19; limitations R1–R26) |
 | CA-09 | AI Mock Interview & Assessment Platform | Phase 18 | Future planned |
 | CA-10 | Analytics, Communication & Platform Optimization | Phase 19 | Future planned |
 | CA-11 | Extended College Department Management | Phase 20 | Future planned |

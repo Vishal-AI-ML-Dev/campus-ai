@@ -286,17 +286,23 @@ Other AI features were not re-validated live on this model (R25).
 **2. Citation verification (R22).** New `backend/app/services/career_verify.py`, used by `career_rag.postprocess`: claims
 (sentences / bullets) are checked one by one against the passage they cite — coverage **and** figures (digits, number words,
 %, money), dates / months / weekdays, negation and antonym polarity must all agree with one passage sentence. Fabricated
-ids are removed; a cited claim that fails loses its marker and is listed in a note ("could not be verified ..."); a source the
+ids are removed; a cited claim that fails is listed in a note ("could not be verified ...") and its marker is removed
+(**correction, §19:** the acceptance audit found that the marker stayed visible when it sat on the next line or after extra
+spaces/tabs, because removal matched normalised text; fixed by position-based removal); a source the
 model names only in `used_sources`, or no source at all, is attributed only when the claim passes every check (flagged);
-uncited institute-type figures (fees, %, dates, deadlines, CGPA ...) are checked; conflicting statements in passages of
-different documents are flagged; markers after a full stop and on lead-in sentences are handled; `General guidance:`
+uncited institute-type figures (fees, %, dates, deadlines, CGPA ...) are checked; near-identical statements in passages of
+different documents are flagged as conflicting when their **figures or negation** differ (**not** antonym contradictions
+such as mandatory vs optional — §19); markers after a full stop and on lead-in sentences are handled; `General guidance:`
 sections are not treated as institute facts. Grounding labels: `grounded`, `partial`, `unverified`, `insufficient`,
 `general` (frontend labels added). Citations now store `processing_version`; a re-indexed document marks old citations
 `document_updated` (deleted ones stay `document_removed`). Tests: 12 `test_r22_*` adversarial unit tests (number swap with
 full keyword overlap, negation/antonym flips, fee/date/deadline changes, keyword stuffing, multiple claims, uncited
 figures, numeric advice, fabricated ids, conflicting and same-document passages, injected instructions, used_sources
 claims, marker placement) + 2 API tests (contradicting model answer; re-indexed document). Heuristic, lexical: reduces and
-exposes unsupported statements, does **not** eliminate hallucinations.
+exposes unsupported statements, does **not** eliminate hallucinations and is **not** semantic verification. Limitations
+recorded by the acceptance audit (§19): scope changes can pass as grounded; some valid paraphrases are conservatively
+marked unverified; antonym contradictions across documents are not flagged; uncited rules without a figure/date are not
+checked.
 
 **3. Worker / Sentry privacy (R16).** Root cause: the earlier interpreter workaround; the probe subprocess replaces
 `PYTHONPATH`, so the base interpreter lost the venv packages (`No module named 'fastapi'`). No product defect. With the
@@ -347,3 +353,61 @@ and two verifier findings). Usage rows: e.g. 533 in / 140 out tokens, 1 092 ms; 
 **Remaining limitations:** R1 (Gemini, staging), R12/R13 (heuristic defences), R15 (small synthetic retrieval set — not
 expanded this round; threshold 0.35 unchanged), R19 (no Groq↔Gemini fallback), R20 (`worker.py` on Linux not run), R24,
 R25, plus R2–R11, R14, R17, R18 as before.
+
+## 19. Final correction round — acceptance-audit findings (owner-approved, 2026-12-01)
+Starting commit `a85ab6f`. Scope: only the three corrections the read-only acceptance audit asked for. No paid provider
+call, no push / merge / PR / deploy, no flag or institute enabled, CA-09 not started. Disposable `--rm` containers only
+(`ca08-pg-round4` Postgres 16.16, `ca08-qdrant-round4` Qdrant 1.18.3), both removed at the end; owner containers untouched.
+
+**1. Marker-removal defect (R22) — fixed.** The audit found that when a cited claim failed verification, its `[Sn]`
+marker stayed visible if it sat on the next line or after extra spaces/tabs: claims are normalised when split (a marker-only
+fragment is joined to the previous sentence with one space), and the old removal replaced that normalised text in the
+answer, which did not match. Now `career_verify.split_claim_spans` returns each claim with its `(start, end)` offsets in
+the original answer, and `career_rag._remove_markers` deletes only the failing ref's markers inside that span (plus the
+spaces directly before it; a line left holding only removed markers is dropped). Markers of other claims and all other
+text are untouched; a fuzz comparison (300 000 generated answers) confirmed the claim list is identical to the old
+splitter's and every span holds exactly its claim's markers. Grounding labels (`grounded` / `partial` / `unverified`) and
+notes are unchanged in behaviour.
+
+**2. Scope finding — partly addressed, rest recorded.** New check: an exclusive scope word in the claim (`only`,
+`solely`, `exclusively`, `sole`) must also occur in the supporting passage sentence, else `scope_mismatch` (so "Only
+final-year students need 75% ..." against "Students need ... 75 percent ..." is now `unverified`). **Not solved:** a scope
+change without such a word still passes ("Final-year students need 75% ..." is `grounded`; asserted in a test as a
+documented limitation), as do "all" vs "most" style changes. Word matching is not semantic verification.
+
+**3. Documentation corrected** (`KNOWN_ISSUES.md` R16, R20, R22, R24–R26 + pilot gates; §18 above): marker defect and fix;
+conflict detection covers figures and negation only, **not** mandatory/optional contradictions; scope changes can pass as
+grounded; some valid paraphrases ("no less than 75%") are conservatively marked unverified; uncited rules without a
+figure/date are not checked; heuristic, not semantic proof; hallucinations reduced and surfaced, not eliminated.
+R22 stays **VERIFIED WITH LIMITATIONS**.
+
+**4. Tests added** (`backend/tests/test_career_units.py`, 7): wrong figure with `[S1]` on the next line (incl. CRLF and
+`[ S1 ]` with spaces); after double spaces / a tab / in a bullet; multiple citations in one answer (supporting + non-supporting
+on one claim; same ref on a good and a bad claim); mixed verified and unverified claims with bullets and a `General
+guidance:` part (exact expected answer text); valid citations and text left exactly as written; span offsets; exclusive
+scope words.
+
+**5. Verification (exact commands, all sequential).** Interpreter note: Windows Application Control blocked the backend
+venv's `python.exe` again this round and also the base interpreter's `_multiprocessing.pyd`. Runs therefore used the
+venv's own base CPython 3.13.13 with the venv's site-packages (scratchpad bootstrap); subprocess-based tests got the same
+packages through a scratch `PYTHONUSERBASE` `.pth`; the worker process got an inert `_multiprocessing` stand-in (uvicorn
+imports it at start-up only; the blocked DLL is never loaded). No test or product file was changed for this.
+
+| Suite | Command (from `backend/` unless noted) | Result |
+|---|---|---|
+| R22 unit tests | `pytest -p no:cacheprovider tests/test_career_units.py -k r22` | **19 passed** (12 existing + 7 new), 0 failed, 0 skipped |
+| CA-08 focused | `pytest -p no:cacheprovider -rs tests/test_career_intelligence.py tests/test_career_live_groq.py tests/test_career_live_worker.py tests/test_career_redis_live.py tests/test_career_units.py` | **77 passed, 5 skipped, 0 failed (82)**; skips are opt-in: 3 paid Groq (`CA08_LIVE_GROQ_TEST=1 and CAREER_LIVE_WORKER_URL needed`), 1 live worker (`CAREER_LIVE_WORKER_URL not set`), 1 Redis (`CA08_REDIS_TEST_URL and CAREER_LIVE_WORKER_URL needed`) |
+| Live worker (opt-in) | `CAREER_LIVE_WORKER_URL=http://127.0.0.1:8108 CAREER_LIVE_WORKER_TOKEN=<throwaway> pytest tests/test_career_live_worker.py`; worker with `CAREER_INTELLIGENCE_ENABLED=true`, fastembed, `QDRANT_URL` = disposable Qdrant, prefix `zz_test_ca08_round4`, **`GROQ_API_KEY` and `GOOGLE_API_KEY` empty** | **1 passed — executed, not skipped.** Upload → extraction → chunking → fastembed → Qdrant → tenant-filtered search → re-index → delete all real. The mentor step took the test's documented no-credentials branch (worker 502 "career LLM call failed", backend 503, nothing saved); the worker made no outbound request other than to Qdrant, so **R22 post-processing was not exercised by a real model in this run** (it was in §18 before this fix). A first attempt failed at indexing because the worker could not start (blocked DLL) — environment, not product |
+| Postgres RLS (previously skipped) | `RLS_TEST_DATABASE_URL=postgresql+psycopg://app_user:…@127.0.0.1:55473/campus_rls_test EXPECT_SYSID=… pytest tests/test_mock_interview_batch2_rls_postgres.py tests/test_mock_interview_coding_rls_postgres.py tests/test_mock_interview_rls_postgres.py tests/test_placement_management_rls_postgres.py tests/test_placement_phase9_rls_postgres.py tests/test_rls_postgres.py` | **34 passed, 0 skipped, 0 failed** (6 + 6 + 8 + 5 + 5 + 4). Correction to the audit: the Postgres-only skips outside `test_rls_postgres.py` are **30** tests, not 24 |
+| tests_pg_api (full) | same env, `pytest tests_pg_api --confcutdir=tests_pg_api -p no:cacheprovider -rfEs` | **272 passed, 2 skipped, 0 failed (274)**, 32 min; skips: `test_core_flows` queue-path tests (`RQ_TEST_REDIS_URL not set`) |
+| Postgres environment | `postgres:16` image, server 16.16, container `ca08-pg-round4` on `127.0.0.1:55473`, `--rm`; `scripts/ci/pg_suite_setup.sh` with `PG_DISPOSABLE=yes` (alembic head incl. `b7d9f1a3c5e8`, NOBYPASSRLS `app_user`, cluster-id guard); random throwaway passwords never printed | — |
+| Backend full | `PYTHONUSERBASE=<scratch .pth> pytest -p no:cacheprovider -rfEs` | **1 116 passed, 41 skipped, 0 failed, 0 errors (1 157 collected = 1 150 + 7 new), 6 min 53 s**, exit 0. The 41 skips are the same opt-in / Postgres-only tests as in §18 (3 paid Groq, 1 live worker, 1 Redis, 2 live storage, 34 Postgres RLS — the 34 were run separately above and passed). A first full run without the `PYTHONUSERBASE` step had 7 `test_sentry_privacy` failures (`No module named 'fastapi'` in the probe subprocess — the R16 interpreter artefact); with it 7/7 passed |
+
+Paid provider calls this round: **0**.
+
+**6. Status.** R16 resolved (synthetic-route limitation); R21 resolved; R22 verified with limitations; R24 open (pasted
+résumé keyword stuffing); R25 open (older AI features not live-validated on the new global model); R26 resolved,
+informational; Redis Linux `worker.py` and staging validation outstanding. Pilot gates (before enabling ANY institute, not
+conditions for closing the phase): R25 live validation or a pinned, tested `GROQ_MODEL`; Linux staging worker + Redis
+runtime verification; R24 mitigation or clear label/restriction; R1 staging run; all deployment and security acceptance
+checks. **CA-08 is not closed**; closure needs the owner's explicit acceptance.
