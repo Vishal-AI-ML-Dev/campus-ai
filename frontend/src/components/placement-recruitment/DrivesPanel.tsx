@@ -443,6 +443,7 @@ function Rounds({ drive }: { drive: RecruitmentDrive }) {
 	const [name, setName] = useState("")
 	const [type, setType] = useState<string>("technical_interview")
 	const [openId, setOpenId] = useState<number | null>(null)
+	const [historyId, setHistoryId] = useState<number | null>(null)
 	const locked = drive.settings.lifecycle === "cancelled" || drive.settings.lifecycle === "completed"
 	const rounds = res.data ?? []
 	const reorder = (from: number, to: number) => {
@@ -478,12 +479,17 @@ function Rounds({ drive }: { drive: RecruitmentDrive }) {
 								{r.status === "planned" ? <button type="button" className={secondaryBtn} onClick={() => void action.run("st", async () => { await api.post(`${API}/rounds/${r.id}/status`, { to: "in_progress" }); res.reload() })}>Start</button> : null}
 								{r.status === "in_progress" ? <ConfirmButton label="Complete" danger={false} prompt="Mark this round completed?" onConfirm={() => void action.run("st", async () => { await api.post(`${API}/rounds/${r.id}/status`, { to: "completed" }); res.reload() })} /> : null}
 								{r.status === "planned" || r.status === "in_progress" ? <ReasonButton label="Cancel round" prompt="Reason (scheduled students are told):" onConfirm={(reason) => void action.run("st", async () => { await api.post(`${API}/rounds/${r.id}/status`, { to: "cancelled", reason }); res.reload() })} /> : null}
+								{!locked && (r.status === "planned" || r.status === "in_progress") ? (
+									<ReasonButton label="Rename" danger={false} confirmLabel="Save name" prompt="New round name:" onConfirm={(newName) => void action.run("rn" + r.id, async () => { await api.put(`${API}/rounds/${r.id}`, { name: newName.trim(), round_type: r.round_type, description: r.description }); res.reload() }, "Round renamed.")} />
+								) : null}
+								<button type="button" className={secondaryBtn} onClick={() => setHistoryId(historyId === r.id ? null : r.id)} aria-expanded={historyId === r.id}>History</button>
 								<button type="button" className={secondaryBtn} onClick={() => setOpenId(openId === r.id ? null : r.id)} aria-expanded={openId === r.id}>{openId === r.id ? "Close" : "Candidates"}</button>
 							</td>
 						</tr>
 					))}
 				</Table>
 			)}
+			{historyId !== null ? <div className="mt-3"><HistoryList path={`${API}/rounds/${historyId}/history`} /></div> : null}
 			{!locked ? (
 				<form
 					className="mt-3 flex flex-wrap items-end gap-2"
@@ -719,4 +725,3 @@ export function ResultForm({ cand, correct, path, onDone, onCancel }: { cand: Ca
 		</form>
 	)
 }
-

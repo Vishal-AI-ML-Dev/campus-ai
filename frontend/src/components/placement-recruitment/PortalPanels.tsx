@@ -12,7 +12,7 @@ import { EmptyState, ErrorState, LoadingState } from "@/components/ui/states"
 import { API, deadlineText, fmtDate, fmtDateTime, label, lpa, offerTone, outcomeTone, safeHref, stageTone } from "./recruitmentCore"
 import type { Candidate, Journey, Offer, RecruitmentDrive, Round, StudentRound } from "./recruitmentApi"
 import { ResultForm } from "./DrivesPanel"
-import { StatusBadge } from "./shared"
+import { ReasonButton, StatusBadge } from "./shared"
 
 function RoundLine({ r }: { r: StudentRound }) {
 	const link = safeHref(r.meeting_url)
@@ -53,8 +53,16 @@ function OfferCard({ o, onChanged }: { o: Offer; onChanged: () => void }) {
 			<div className="mt-1 text-sm text-slate-600 dark:text-slate-300">
 				{lpa(o.package_lpa)} · {o.location ?? "Location not stated"} · joining {fmtDate(o.joining_date)}
 			</div>
-			<div className="mt-1 text-xs text-slate-500">{deadlineText(o.days_left, o.expires_on, o.status)}</div>
+			<div className="mt-1 text-xs text-slate-500">{deadlineText(o.days_left, o.expires_on, o.status, o.timezone)}</div>
 			{o.note ? <div className="mt-1 text-xs">Note: {o.note}</div> : null}
+			{o.can_respond && o.has_other_accepted_offer ? (
+				<div className="mt-1 text-xs text-amber-700 dark:text-amber-300">
+					{o.upgrade_approved
+						? "The placement office approved this offer as an upgrade: if you accept it, your earlier accepted offer is released."
+						: "You have already accepted an offer. To accept this one, the placement office must first approve it as an upgrade."}
+				</div>
+			) : null}
+			{o.status === "revoked" ? <div className="mt-1 text-xs text-red-700 dark:text-red-300">This offer was revoked by the placement office; it no longer counts as your placement.</div> : null}
 			{action.error ? <Notice kind="error">{action.error}</Notice> : null}
 			{action.success ? <Notice kind="success">{action.success}</Notice> : null}
 			{o.can_respond ? (
@@ -148,7 +156,39 @@ export function RecruiterPanel() {
 				)}
 			</Card>
 			{driveId !== null ? <RecruiterRounds key={driveId} driveId={driveId} /> : null}
+			<RecruiterAcceptedOffers />
 		</div>
+	)
+}
+
+/** Policy A: a recruiter can only ASK the placement office to revoke an accepted offer. */
+function RecruiterAcceptedOffers() {
+	const offers = useApiResource<Offer[]>(`${API}/recruiter/offers`)
+	const action = useAction()
+	return (
+		<Card title="Accepted offers">
+			<p className="mb-3 text-xs text-slate-500">You cannot revoke an accepted offer yourself. Send a request with the reason; the placement office decides. Open offers are withdrawn from your offers page.</p>
+			{action.error ? <Notice kind="error">{action.error}</Notice> : null}
+			{action.success ? <Notice kind="success">{action.success}</Notice> : null}
+			{offers.error ? <ErrorState message={offers.error} onRetry={offers.reload} /> : (offers.data ?? []).length === 0 ? (
+				<p className="text-sm text-slate-500">No accepted offers.</p>
+			) : (
+				<Table head={["Candidate", "Role", "Accepted", ""]}>
+					{(offers.data ?? []).map((o) => (
+						<tr key={o.id}>
+							<td className={td}>{o.student_name}</td>
+							<td className={td}>{o.role_title}</td>
+							<td className={td}>{fmtDate(o.responded_at)}</td>
+							<td className={td}>
+								{o.revocation_requested ? <StatusBadge tone="amber" value="revocation_requested" /> : (
+									<ReasonButton label="Request revocation" prompt="Reason for the placement office:" onConfirm={(reason) => void action.run("rq" + o.id, async () => { await api.post(`${API}/recruiter/offers/${o.id}/revocation-request`, { reason }); offers.reload() }, "Request sent to the placement office.")} />
+								)}
+							</td>
+						</tr>
+					))}
+				</Table>
+			)}
+		</Card>
 	)
 }
 

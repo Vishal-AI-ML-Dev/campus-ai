@@ -34,6 +34,7 @@ import {
 	tabsFor,
 	verificationLabel,
 	verificationTone,
+	zoneText,
 } from "../../src/components/placement-recruitment/recruitmentCore.ts"
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..")
@@ -42,7 +43,7 @@ const read = (p) => readFileSync(join(ROOT, p), "utf8")
 const uiFiles = readdirSync(join(ROOT, DIR)).filter((f) => /\.tsx?$/.test(f)).map((f) => join(DIR, f))
 const PAGE = join("src", "app", "dashboard", "placement-recruitment", "page.tsx")
 
-const access = (over = {}) => ({ role: "tpo", can_manage: false, is_principal: false, department_ids: [], is_recruiter: false, is_student: false, ...over })
+const access = (over = {}) => ({ role: "tpo", can_manage: false, is_principal: false, is_admin: false, department_ids: [], can_see_packages: false, is_recruiter: false, is_student: false, timezone: "Asia/Kolkata", ...over })
 
 describe("build flag and tabs", () => {
 	it("is on only for the exact string 'true'", () => {
@@ -58,6 +59,8 @@ describe("build flag and tabs", () => {
 		assert.deepEqual(tabsFor(access({ is_recruiter: true, role: "recruiter" })), ["recruiter"])
 		assert.deepEqual(tabsFor(access({ role: "teacher", department_ids: [3] })), ["reports", "placements"])
 		assert.deepEqual(tabsFor(access({ role: "teacher" })), [])
+		// Principal oversight (teacher with the grant): read-only reports + records only.
+		assert.deepEqual(tabsFor(access({ role: "teacher", is_principal: true })), ["reports", "placements"])
 		const staff = tabsFor(access({ can_manage: true }))
 		assert.ok(staff.includes("companies") && staff.includes("offers") && !staff.includes("journey"))
 	})
@@ -95,17 +98,26 @@ describe("formatting", () => {
 		assert.equal(label("verified"), "Verified")
 		assert.equal(lifecycleTone("cancelled"), "red")
 		assert.equal(offerTone("expired"), "red")
+		assert.equal(offerTone("revoked"), "red")
+		assert.equal(label("revoked"), "Revoked")
+		assert.equal(label("superseded"), "Superseded by an upgrade")
+		assert.equal(label("confirmed"), "Active")
 		assert.equal(offerTone("accepted"), "green")
 		assert.equal(stageTone("in_interview"), "indigo")
 		assert.equal(outcomeTone("passed"), "green")
 		assert.equal(outcomeTone(null), "slate")
 	})
-	it("describes deadlines from the SERVER's days_left, never the browser clock", () => {
-		assert.equal(deadlineText(null, "2026-12-05", "expired"), "Expired (deadline 2026-12-05)")
-		assert.equal(deadlineText(0, "2026-12-05", "extended"), "Respond today (end of day, UTC)")
-		assert.equal(deadlineText(1, "2026-12-05", "extended"), "Respond by tomorrow")
-		assert.equal(deadlineText(4, "2026-12-05", "extended"), "Respond within 4 days (by 2026-12-05)")
-		assert.equal(deadlineText(null, "2026-12-05", "accepted"), "Deadline was 2026-12-05")
+	it("describes deadlines from the SERVER's days_left in the INSTITUTE's time zone", () => {
+		const tz = "Asia/Kolkata"
+		assert.equal(deadlineText(null, "2026-12-05", "expired", tz), "Expired (deadline 2026-12-05, end of day Asia/Kolkata time)")
+		assert.equal(deadlineText(0, "2026-12-05", "extended", tz), "Respond today (by 11:59 PM, Asia/Kolkata time)")
+		assert.equal(deadlineText(1, "2026-12-05", "extended", tz), "Respond by tomorrow (2026-12-05, end of day Asia/Kolkata time)")
+		assert.equal(deadlineText(4, "2026-12-05", "extended", tz), "Respond within 4 days (by 2026-12-05, end of day Asia/Kolkata time)")
+		assert.equal(deadlineText(null, "2026-12-05", "accepted", tz), "Deadline was 2026-12-05")
+		assert.equal(deadlineText(null, "2026-12-05", "revoked", tz), "Deadline was 2026-12-05")
+		// Never UTC wording, never the browser zone.
+		assert.ok(!deadlineText(0, "2026-12-05", "extended", tz).includes("UTC"))
+		assert.equal(zoneText(null), "institute time")
 	})
 })
 
@@ -176,6 +188,20 @@ describe("static guards", () => {
 		const types = read(join(DIR, "recruitmentApi.ts"))
 		const studentRound = types.slice(types.indexOf("export type StudentRound"), types.indexOf("export type Journey"))
 		assert.ok(!/feedback|score|interviewer/.test(studentRound))
+	})
+	it("hides individual packages from read-only viewers and keeps offer actions server-backed", () => {
+		const outcomes = read(join(DIR, "OutcomesPanels.tsx"))
+		assert.ok(outcomes.includes("access.can_see_packages ? <td className={td}>{lpa(r.package_lpa)}</td> : null"))
+		assert.ok(outcomes.includes("expected_version: record.version"))
+		assert.ok(/o\.status === "accepted" \? \(/.test(outcomes), "revoke only for accepted offers")
+		assert.ok(outcomes.includes("/revoke`") && outcomes.includes("/upgrade-approval`"))
+		const insights = read(join(DIR, "InsightPanels.tsx"))
+		assert.ok(insights.includes("pkgText(") && insights.includes("access.is_admin ?"))
+		assert.ok(!/is_principal \? <ConfirmButton/.test(insights), "principal never gets grant controls")
+		const portal = read(join(DIR, "PortalPanels.tsx"))
+		assert.ok(portal.includes("/revocation-request`") && !portal.includes("/revoke`"), "recruiters only request")
+		const types = read(join(DIR, "recruitmentApi.ts"))
+		assert.ok(/package_lpa\?: number \| null/.test(types), "records may omit packages")
 	})
 	it("computes nothing authoritative on the client", () => {
 		for (const [f, src] of all) {

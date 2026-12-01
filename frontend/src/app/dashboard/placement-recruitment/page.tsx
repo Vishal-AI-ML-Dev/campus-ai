@@ -44,7 +44,7 @@ export default function PlacementRecruitmentPage() {
 	if (state.state === "error") return <ErrorState message={state.message} requestId={state.requestId} />
 	const allowed = tabsFor(state.access)
 	if (allowed.length === 0) {
-		return <EmptyState title="No placement access" description="Your account has no placement role here. Ask an admin for department access if you are a head of department." />
+		return <EmptyState title="No placement access" description="Your account has no placement role here. Ask the placement office for department access (HOD) or an admin for principal oversight access." />
 	}
 	return (
 		<Suspense fallback={<LoadingState />}>
@@ -66,8 +66,12 @@ function Hub({ access, allowed }: { access: Access; allowed: TabId[] }) {
 				{access.is_student
 					? "Your interviews, offers and placement in one place."
 					: access.is_recruiter
-						? "Your company's interview rounds."
-						: "Companies, recruiters, drives, interviews, offers and placement records."}
+						? "Your company's interview rounds and accepted offers."
+						: access.can_manage
+							? "Companies, recruiters, drives, interviews, offers and placement records."
+							: access.is_principal
+								? "Read-only institute placement summaries (individual packages are not shown)."
+								: "Read-only placement summaries for your departments (individual packages are not shown)."}
 			</p>
 			{tabs.length > 1 ? (
 				<nav className="mt-6 -mx-4 overflow-x-auto px-4" aria-label="Placement sections">

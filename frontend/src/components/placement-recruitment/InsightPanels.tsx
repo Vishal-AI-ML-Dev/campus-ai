@@ -1,7 +1,9 @@
 "use client"
 
 // CA-07 Module L + J: reports (role/department scoped by the server), overview,
-// HOD access grants and the notification delivery log.
+// read-only oversight grants (HOD departments, principal), the institute time
+// zone and the notification delivery log. HOD / principal never get individual
+// packages; the server suppresses package aggregates for small groups.
 
 import { useState } from "react"
 import Link from "next/link"
@@ -10,11 +12,23 @@ import { useApiResource } from "@/lib/useApiResource"
 import { Card, ConfirmButton, Field, Notice, Table, inputClass, primaryBtn, td, useAction } from "@/components/institute-admin/ui"
 import { EmptyState, ErrorState, LoadingState } from "@/components/ui/states"
 import { API, RECRUITMENT_PATH, fmtDateTime, label, lpa, percent, query, type Access } from "./recruitmentCore"
-import type { NotificationLogRow, Options, Report, Viewer } from "./recruitmentApi"
+import type { InstituteSettings, NotificationLogRow, Options, PrincipalViewer, Report, Viewer } from "./recruitmentApi"
 import { Pager, Stat, usePaged } from "./shared"
 
 function useReport(params: Record<string, string>) {
 	return useApiResource<Report>(`${API}/reports/summary${query(params)}`)
+}
+
+/** A package figure, or why it is hidden (small group for read-only viewers). */
+function pkgText(value: number | null | undefined, suppressed: boolean): string {
+	return suppressed ? "Hidden (small group)" : lpa(value)
+}
+
+function scopeText(access: Access, r: Report | null): string {
+	if (access.can_manage) return "Institute-wide view."
+	const min = r?.scope.package_min_group ?? 5
+	const pkg = `Individual packages are never shown; package figures appear only for groups of at least ${min} students.`
+	return access.is_principal ? `Institute-wide, read-only (principal oversight). ${pkg}` : `Read-only, for the departments you were given access to. ${pkg}`
 }
 
 export function OverviewPanel() {
@@ -63,9 +77,7 @@ export function ReportsPanel({ access }: { access: Access }) {
 	return (
 		<div className="space-y-4">
 			<Card title="Placement reports">
-				<p className="mb-3 text-xs text-slate-500">
-					{access.can_manage ? (access.is_principal ? "Institute-wide view (principal / admin)." : "Institute-wide view.") : "You see only the departments you were given access to."}
-				</p>
+				<p className="mb-3 text-xs text-slate-500">{scopeText(access, r ?? null)}</p>
 				<div className="mb-3 grid gap-2 sm:grid-cols-3">
 					{access.can_manage && options.data ? (
 						<select className={inputClass} value={dept} onChange={(e) => setDept(e.target.value)} aria-label="Department">
@@ -87,10 +99,13 @@ export function ReportsPanel({ access }: { access: Access }) {
 						<Stat label="Applications" value={r.totals.applications ?? 0} hint={`${r.totals.eligible_at_apply ?? 0} eligible at apply time`} />
 						<Stat label="Selected students" value={r.totals.selected ?? 0} />
 						<Stat label="Placed students" value={r.totals.placed ?? 0} hint={`placement ${percent(r.totals.placement_percent)}`} />
-						<Stat label="Highest package" value={lpa(r.packages.highest)} />
-						<Stat label="Average package" value={lpa(r.packages.average)} />
-						<Stat label="Median package" value={lpa(r.packages.median)} />
-						<Stat label="Lowest package" value={lpa(r.packages.lowest)} hint={`${r.packages.students_with_package} students with a package`} />
+						<Stat label="Highest package" value={pkgText(r.packages.highest, r.packages.suppressed)} />
+						<Stat label="Average package" value={pkgText(r.packages.average, r.packages.suppressed)} />
+						<Stat label="Median package" value={pkgText(r.packages.median, r.packages.suppressed)} />
+						<Stat label="Lowest package" value={pkgText(r.packages.lowest, r.packages.suppressed)} hint={`${r.packages.students_with_package} students with a package`} />
+						{r.totals.companies !== null && r.totals.companies !== undefined ? (
+							<Stat label={r.scope.institute_wide ? "Companies" : "Companies engaged (in scope)"} value={r.totals.companies} hint={`${r.totals.verified_companies ?? 0} verified`} />
+						) : null}
 					</div>
 				)}
 			</Card>
@@ -100,7 +115,7 @@ export function ReportsPanel({ access }: { access: Access }) {
 						{r.by_department.length === 0 ? <EmptyState title="No students in scope" /> : (
 							<Table head={["Department", "Students", "Placed", "Placement %", "Highest", "Average"]}>
 								{r.by_department.map((d) => (
-									<tr key={String(d.department_id)}><td className={td}>{d.department_name}</td><td className={td}>{d.registered}</td><td className={td}>{d.placed}</td><td className={td}>{percent(d.placement_percent)}</td><td className={td}>{lpa(d.highest_package)}</td><td className={td}>{lpa(d.average_package)}</td></tr>
+									<tr key={String(d.department_id)}><td className={td}>{d.department_name}</td><td className={td}>{d.registered}</td><td className={td}>{d.placed}</td><td className={td}>{percent(d.placement_percent)}</td><td className={td}>{pkgText(d.highest_package, d.package_suppressed)}</td><td className={td}>{pkgText(d.average_package, d.package_suppressed)}</td></tr>
 								))}
 							</Table>
 						)}
@@ -150,9 +165,13 @@ export function ReportsPanel({ access }: { access: Access }) {
 
 export function AccessPanel({ access }: { access: Access }) {
 	const viewers = useApiResource<Viewer[]>(`${API}/department-access`)
+	const principals = useApiResource<PrincipalViewer[]>(`${API}/principal-access`)
+	const settings = useApiResource<InstituteSettings>(`${API}/settings`)
 	const options = useApiResource<Options>(`${API}/options`)
 	const [teacher, setTeacher] = useState("")
 	const [dept, setDept] = useState("")
+	const [principal, setPrincipal] = useState("")
+	const [zone, setZone] = useState("")
 	const [eventType, setEventType] = useState("")
 	const log = usePaged<NotificationLogRow>(`${API}/notifications/log${query({ event_type: eventType })}`)
 	const action = useAction()
@@ -160,7 +179,7 @@ export function AccessPanel({ access }: { access: Access }) {
 		<div className="space-y-4">
 			<Card title="Department placement access (HOD)">
 				<p className="mb-3 text-xs text-slate-500">
-					CampusAI has no separate HOD role. An admin can give a teacher read-only access to the placement reports and records of a department. Principals use the admin account (institute-wide view).
+					A teacher becomes a head of department here only through an explicit grant (the teacher role alone gives nothing). Grants give read-only access to the placement reports and records of a department — no individual packages and no changes. The placement office (TPO) or an admin grants and revokes them.
 				</p>
 				{action.error ? <Notice kind="error">{action.error}</Notice> : null}
 				{action.success ? <Notice kind="success">{action.success}</Notice> : null}
@@ -173,12 +192,12 @@ export function AccessPanel({ access }: { access: Access }) {
 								<td className={td}>{v.user_name}<div className="text-xs text-slate-500">{v.user_email}</div></td>
 								<td className={td}>{v.department_name}</td>
 								<td className={td}>{fmtDateTime(v.created_at)}</td>
-								<td className={td}>{access.is_principal ? <ConfirmButton label="Revoke" prompt="Revoke this access?" onConfirm={() => void action.run("rv" + v.id, async () => { await api.delete(`${API}/department-access/${v.id}`); viewers.reload() }, "Access revoked.")} /> : null}</td>
+								<td className={td}>{access.can_manage ? <ConfirmButton label="Revoke" prompt="Revoke this access?" onConfirm={() => void action.run("rv" + v.id, async () => { await api.delete(`${API}/department-access/${v.id}`); viewers.reload() }, "Access revoked.")} /> : null}</td>
 							</tr>
 						))}
 					</Table>
 				)}
-				{access.is_principal && options.data ? (
+				{access.can_manage && options.data ? (
 					<form
 						className="mt-3 flex flex-wrap items-end gap-2"
 						onSubmit={(e) => {
@@ -204,7 +223,70 @@ export function AccessPanel({ access }: { access: Access }) {
 						</Field>
 						<button type="submit" className={primaryBtn} disabled={!teacher || !dept}>Grant access</button>
 					</form>
-				) : !access.is_principal ? <p className="mt-2 text-xs text-slate-500">Only an admin can grant or revoke access.</p> : null}
+				) : null}
+			</Card>
+			<Card title="Principal oversight (read-only)">
+				<p className="mb-3 text-xs text-slate-500">
+					A principal gets read-only, institute-wide placement summaries and records — no admin powers, no changes and no individual packages. Give it to the principal&apos;s teacher account; it never changes an admin account. Only an admin grants or revokes it.
+				</p>
+				{principals.error ? <ErrorState message={principals.error} onRetry={principals.reload} /> : (principals.data ?? []).length === 0 ? (
+					<p className="text-sm text-slate-500">No principal oversight access granted.</p>
+				) : (
+					<Table head={["Teacher account", "Since", ""]}>
+						{(principals.data ?? []).map((v) => (
+							<tr key={v.id}>
+								<td className={td}>{v.user_name}<div className="text-xs text-slate-500">{v.user_email}</div></td>
+								<td className={td}>{fmtDateTime(v.created_at)}</td>
+								<td className={td}>{access.is_admin ? <ConfirmButton label="Revoke" prompt="Revoke principal oversight?" onConfirm={() => void action.run("rp" + v.id, async () => { await api.delete(`${API}/principal-access/${v.id}`); principals.reload() }, "Principal oversight revoked.")} /> : null}</td>
+							</tr>
+						))}
+					</Table>
+				)}
+				{access.is_admin && options.data ? (
+					<form
+						className="mt-3 flex flex-wrap items-end gap-2"
+						onSubmit={(e) => {
+							e.preventDefault()
+							void action.run("grantp", async () => {
+								await api.post(`${API}/principal-access`, { user_id: Number(principal) })
+								setPrincipal("")
+								principals.reload()
+							}, "Principal oversight granted.")
+						}}
+					>
+						<Field label="Teacher account">
+							<select className={inputClass} value={principal} onChange={(e) => setPrincipal(e.target.value)}>
+								<option value="">Choose…</option>
+								{options.data.teachers.map((t) => <option key={t.id} value={t.id}>{t.name} ({t.email})</option>)}
+							</select>
+						</Field>
+						<button type="submit" className={primaryBtn} disabled={!principal}>Grant oversight</button>
+					</form>
+				) : !access.is_admin ? <p className="mt-2 text-xs text-slate-500">Only an admin can grant or revoke principal oversight.</p> : null}
+			</Card>
+			<Card title="Offer deadline time zone">
+				<p className="mb-3 text-xs text-slate-500">
+					Offer deadlines are calendar dates: an offer can be answered until the end of its date in this time zone, and placement dates use it too. Default: Asia/Kolkata.
+				</p>
+				{settings.error ? <ErrorState message={settings.error} onRetry={settings.reload} /> : settings.data ? (
+					<p className="text-sm">Current: <strong>{settings.data.timezone}</strong></p>
+				) : <LoadingState />}
+				{access.is_admin ? (
+					<form
+						className="mt-3 flex flex-wrap items-end gap-2"
+						onSubmit={(e) => {
+							e.preventDefault()
+							void action.run("tz", async () => {
+								await api.put(`${API}/settings`, { timezone: zone.trim() })
+								setZone("")
+								settings.reload()
+							}, "Time zone saved.")
+						}}
+					>
+						<Field label="IANA time zone" hint="For example Asia/Kolkata or Asia/Dubai"><input className={inputClass} value={zone} maxLength={64} onChange={(e) => setZone(e.target.value)} /></Field>
+						<button type="submit" className={primaryBtn} disabled={!zone.trim()}>Save</button>
+					</form>
+				) : <p className="mt-2 text-xs text-slate-500">Only an admin can change it.</p>}
 			</Card>
 			<Card title="Placement notification log">
 				<p className="mb-3 text-xs text-slate-500">
@@ -212,7 +294,7 @@ export function AccessPanel({ access }: { access: Access }) {
 				</p>
 				<select className={`${inputClass} mb-3 max-w-xs`} value={eventType} onChange={(e) => setEventType(e.target.value)} aria-label="Event type">
 					<option value="">All events</option>
-					{["interview_scheduled", "interview_rescheduled", "interview_cancelled", "round_result", "offer_extended", "offer_expiring", "offer_expired", "offer_response", "placement_confirmed"].map((t) => <option key={t} value={t}>{label(t)}</option>)}
+					{["interview_scheduled", "interview_rescheduled", "interview_cancelled", "round_result", "offer_extended", "offer_expiring", "offer_expired", "offer_response", "offer_revoked", "offer_revocation_requested", "offer_upgrade_approved", "placement_confirmed"].map((t) => <option key={t} value={t}>{label(t)}</option>)}
 				</select>
 				{log.error ? <ErrorState message={log.error} onRetry={log.reload} /> : log.rows.length === 0 && !log.loading ? <EmptyState title="No notifications yet" /> : (
 					<Table head={["When", "Event", "Recipient", "Channel", "Status"]}>

@@ -213,6 +213,11 @@ export type Offer = {
 	issued_at: string
 	responded_at: string | null
 	placement_record_id: number | null
+	timezone: string
+	deadline_at: string | null
+	has_other_accepted_offer: boolean
+	upgrade_approved: boolean
+	revocation_requested: boolean
 }
 
 export type PlacementRecord = {
@@ -225,7 +230,6 @@ export type PlacementRecord = {
 	student_id: number
 	student_name: string
 	role_title: string
-	package_lpa: number | null
 	location: string | null
 	joining_date: string | null
 	placed_on: string
@@ -233,8 +237,11 @@ export type PlacementRecord = {
 	department_name: string | null
 	graduation_year: number | null
 	status: string
-	notes: string | null
 	updated_at: string
+	/** Only for TPO/admin: HOD / principal responses omit package, notes and version. */
+	package_lpa?: number | null
+	notes?: string | null
+	version?: number
 }
 
 export type StudentRound = {
@@ -275,11 +282,19 @@ export type Journey = {
 }
 
 export type Report = {
-	scope: { department_ids: number[] | null; graduation_year: number | null; company_id: number | null; institute_wide: boolean }
+	scope: {
+		department_ids: number[] | null
+		graduation_year: number | null
+		company_id: number | null
+		institute_wide: boolean
+		viewer: "manager" | "principal" | "hod"
+		packages_visible: boolean
+		package_min_group: number | null
+	}
 	definitions: Record<string, string>
 	totals: Record<string, number | null>
-	packages: { students_with_package: number; highest: number | null; lowest: number | null; average: number | null; median: number | null }
-	by_department: { department_id: number | null; department_name: string; registered: number; placed: number; placement_percent: number | null; highest_package: number | null; average_package: number | null }[]
+	packages: { students_with_package: number; highest: number | null; lowest: number | null; average: number | null; median: number | null; suppressed: boolean }
+	by_department: { department_id: number | null; department_name: string; registered: number; placed: number; placement_percent: number | null; highest_package: number | null; average_package: number | null; package_suppressed: boolean }[]
 	by_company: { company_id: number | null; company_name: string; drives: number; applications: number; selected: number; offers_accepted: number; placed_students: number }[]
 	by_batch: { graduation_year: number | null; registered: number; placed: number; placement_percent: number | null }[]
 	by_drive: { drive_id: number; company_name: string; role_title: string; applications: number; shortlisted: number; selected: number; offers_accepted: number; conversion_percent: number | null }[]
@@ -291,6 +306,10 @@ export type Options = {
 	companies: { id: number; name: string; verification_status: string; is_active: boolean }[]
 	teachers: { id: number; name: string; email: string }[]
 }
+
+export type PrincipalViewer = { id: number; user_id: number; user_name: string; user_email: string; created_at: string }
+
+export type InstituteSettings = { timezone: string; default_timezone: string }
 
 export type Viewer = { id: number; user_id: number; user_name: string; user_email: string; department_id: number; department_name: string; created_at: string }
 

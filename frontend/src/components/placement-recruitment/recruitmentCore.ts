@@ -24,10 +24,17 @@ export function placementRecruitmentEnabled(
 export type Access = {
 	role: string
 	can_manage: boolean
+	/** Teacher with the read-only principal oversight grant (never an admin). */
 	is_principal: boolean
+	is_admin: boolean
+	/** HOD department grants (read-only). */
 	department_ids: number[]
+	/** Only TPO/admin see individual packages; HOD/principal never do. */
+	can_see_packages: boolean
 	is_recruiter: boolean
 	is_student: boolean
+	/** Institute IANA time zone of offer deadlines (server setting). */
+	timezone: string
 }
 
 export const ALL_TABS = [
@@ -51,7 +58,8 @@ export function tabsFor(access: Access | null): TabId[] {
 	if (access.is_student) return ["journey"]
 	if (access.is_recruiter) return ["recruiter"]
 	if (access.can_manage) return ["overview", "companies", "recruiters", "drives", "offers", "placements", "reports", "access"]
-	if (access.department_ids.length > 0) return ["reports", "placements"]
+	// Read-only oversight: principal (institute-wide) or HOD (granted departments).
+	if (access.is_principal || access.department_ids.length > 0) return ["reports", "placements"]
 	return []
 }
 
@@ -89,7 +97,7 @@ export function lifecycleTone(lifecycle: string): Tone {
 }
 
 export function offerTone(status: string): Tone {
-	return ({ extended: "indigo", accepted: "green", declined: "slate", withdrawn: "amber", expired: "red" } as Record<string, Tone>)[status] ?? "slate"
+	return ({ extended: "indigo", accepted: "green", declined: "slate", withdrawn: "amber", expired: "red", revoked: "red" } as Record<string, Tone>)[status] ?? "slate"
 }
 
 export function stageTone(stage: string): Tone {
@@ -110,6 +118,12 @@ const LABELS: Record<string, string> = {
 	declined: "Declined",
 	withdrawn: "Withdrawn",
 	expired: "Expired",
+	revoked: "Revoked",
+	superseded: "Superseded by an upgrade",
+	student_reneged: "Student reneged",
+	revocation_requested: "Revocation requested",
+	upgrade_approved: "Upgrade approved",
+	confirmed: "Active",
 	offer_accepted: "Offer accepted",
 	offer_received: "Offer received",
 	in_interview: "In interview",
@@ -167,15 +181,35 @@ export const ROUND_TYPES = [
 	"other",
 ] as const
 
-/** Text for an offer's deadline, from the SERVER's days_left (never the browser clock). */
-export function deadlineText(daysLeft: number | null | undefined, expiresOn: string | null | undefined, status: string): string {
-	if (status === "expired") return expiresOn ? `Expired (deadline ${expiresOn})` : "Expired"
-	if (status !== "extended") return expiresOn ? `Deadline was ${expiresOn}` : ""
-	if (daysLeft === null || daysLeft === undefined) return expiresOn ? `Respond by ${expiresOn}` : "No deadline"
-	if (daysLeft === 0) return "Respond today (end of day, UTC)"
-	if (daysLeft === 1) return "Respond by tomorrow"
-	return `Respond within ${daysLeft} days (by ${expiresOn})`
+/** Short zone label for messages ("Asia/Kolkata" -> "Asia/Kolkata time"). */
+export function zoneText(timezone: string | null | undefined): string {
+	return timezone ? `${timezone} time` : "institute time"
 }
+
+/**
+ * Text for an offer's deadline, from the SERVER's days_left and the institute's
+ * time zone (never the browser clock or the browser's zone). An offer is valid
+ * through the end of its deadline date in the institute's time zone.
+ */
+export function deadlineText(
+	daysLeft: number | null | undefined,
+	expiresOn: string | null | undefined,
+	status: string,
+	timezone?: string | null,
+): string {
+	const zone = zoneText(timezone)
+	if (status === "expired") return expiresOn ? `Expired (deadline ${expiresOn}, end of day ${zone})` : "Expired"
+	if (status !== "extended") return expiresOn ? `Deadline was ${expiresOn}` : ""
+	if (daysLeft === null || daysLeft === undefined) return expiresOn ? `Respond by ${expiresOn} (end of day, ${zone})` : "No deadline"
+	if (daysLeft === 0) return `Respond today (by 11:59 PM, ${zone})`
+	if (daysLeft === 1) return `Respond by tomorrow (${expiresOn}, end of day ${zone})`
+	return `Respond within ${daysLeft} days (by ${expiresOn}, end of day ${zone})`
+}
+
+export const REVOKE_KINDS = [
+	{ id: "revoked", label: "Revoke (company / placement office)" },
+	{ id: "student_reneged", label: "Student reneged" },
+] as const
 
 /** "2026-12-01T10:30" from a <input type="datetime-local"> -> ISO with the browser's offset. */
 export function localInputToIso(value: string): string | null {

@@ -320,6 +320,10 @@ function OfferCard({
         <p className="mt-4 border-t border-slate-200 pt-4 text-sm text-slate-600 dark:border-white/10 dark:text-slate-300">
           {offer.status === "withdrawn"
             ? "The company withdrew this offer."
+            : offer.status === "expired"
+            ? "This offer expired: the response deadline passed."
+            : offer.status === "revoked"
+            ? "This accepted offer was revoked by the placement office."
             : `You ${offer.status} this offer${
                 offer.responded_at ? ` on ${fmtDate(offer.responded_at)}` : ""
               }.`}

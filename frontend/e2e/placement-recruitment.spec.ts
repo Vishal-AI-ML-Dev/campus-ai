@@ -180,6 +180,8 @@ test("A: company -> verification -> drive -> interview -> result -> offer -> acc
 	await expect(page.getByText("Remark: Well done").first()).toBeVisible();
 	await expect(page.getByText(`Secret panel note ${RUN}`)).toHaveCount(0);
 	const card = page.locator("div.rounded-xl", { hasText: `Graduate Engineer — ${company}` }).filter({ hasText: "Offer open" }).first();
+	// Scenario 8 (display): the deadline is stated in the institute's time zone.
+	await expect(card).toContainText("end of day Asia/Kolkata time");
 	await card.getByRole("button", { name: "Accept offer" }).click();
 	await card.getByRole("button", { name: "Confirm", exact: true }).click();
 	await expect(page.getByText("Offer accepted. Your placement record has been created.")).toBeVisible();
@@ -195,6 +197,23 @@ test("A: company -> verification -> drive -> interview -> result -> offer -> acc
 	await expect(panel(page).getByText("How these figures are calculated")).toBeVisible();
 	await openTab(page, "Overview");
 	await expect(panel(page).getByText("Placed students")).toBeVisible();
+
+	// Scenario 1 (correction round): the TPO revokes the accepted offer with a
+	// reason; the record is cancelled (kept), the student is no longer placed.
+	// (Also keeps the run repeatable under the one-accepted-offer rule.)
+	await openTab(page, "Offers");
+	const offerRow = panel(page).locator("tr", { hasText: company }).first();
+	await offerRow.getByRole("button", { name: "Revoke", exact: true }).click();
+	await page.getByLabel("Reason for revoking (the student is told; the placement record is cancelled):").fill("E2E: role closed by the company");
+	await page.getByRole("button", { name: "Confirm", exact: true }).click();
+	await expect(panel(page).getByText("Offer revoked; its placement record was cancelled and kept in history.")).toBeVisible();
+	await openTab(page, "Placement records");
+	await page.getByLabel("Record status filter").selectOption("cancelled");
+	await expect(panel(page).getByRole("cell", { name: studentName }).first()).toBeVisible();
+	await login(page, STUDENT);
+	await page.goto(PAGE);
+	await expect(page.getByText("This offer was revoked by the placement office").first()).toBeVisible();
+	await expect(page.getByText("You are placed. Congratulations!")).toHaveCount(0);
 	expect(errors, errors.join("\n")).toEqual([]);
 });
 
@@ -227,7 +246,7 @@ test("B/H: recruiter invite + rounds view, HOD grant, role and institute boundar
 	// The recruiter sees only the "Interview rounds" view of the own company.
 	await login(page, `hr-${RUN}@e2e.example.com`);
 	await page.goto(PAGE);
-	await expect(page.getByText("Your company's interview rounds.")).toBeVisible();
+	await expect(page.getByText("Your company's interview rounds and accepted offers.")).toBeVisible();
 	await expect(page.getByText("No drives yet")).toBeVisible();
 	await page.goto(`${PAGE}?tab=companies`); // a tab the role does not have falls back
 	await expect(page.getByRole("heading", { name: "Your company's drives" })).toBeVisible();
@@ -239,7 +258,7 @@ test("B/H: recruiter invite + rounds view, HOD grant, role and institute boundar
 	const teacherId = (await (await (await apiAs(request, TEACHER)).get("/auth/me")).json()).id as number;
 	await login(page, ADMIN);
 	await page.goto(`${PAGE}?tab=access`);
-	await page.getByLabel("Teacher").selectOption({ value: String(teacherId) });
+	await page.getByLabel("Teacher", { exact: true }).selectOption({ value: String(teacherId) });
 	await page.getByLabel("Department").selectOption({ index: 1 });
 	await page.getByRole("button", { name: "Grant access" }).click();
 	await expect(panel(page).getByText("Access granted.")).toBeVisible();
@@ -247,12 +266,26 @@ test("B/H: recruiter invite + rounds view, HOD grant, role and institute boundar
 	await page.goto(PAGE);
 	await expect(page.getByRole("tab", { name: "Reports", exact: true })).toBeVisible();
 	await expect(page.getByRole("tab", { name: "Companies", exact: true })).toHaveCount(0);
-	await expect(page.getByText("You see only the departments you were given access to.")).toBeVisible();
+	await expect(page.getByText("Read-only, for the departments you were given access to.").first()).toBeVisible();
 	// Revoke again so the run is repeatable.
 	await login(page, ADMIN);
 	await page.goto(`${PAGE}?tab=access`);
 	await confirm(page, "Revoke");
 	await expect(panel(page).getByText("Access revoked.")).toBeVisible();
+
+	// Scenario 10: principal oversight is read-only and institute-wide; admin grants it.
+	await page.getByLabel("Teacher account").selectOption({ value: String(teacherId) });
+	await page.getByRole("button", { name: "Grant oversight" }).click();
+	await expect(panel(page).getByText("Principal oversight granted.")).toBeVisible();
+	await login(page, TEACHER);
+	await page.goto(PAGE);
+	await expect(page.getByText("Read-only institute placement summaries (individual packages are not shown).")).toBeVisible();
+	await expect(page.getByRole("tab", { name: "Offers", exact: true })).toHaveCount(0);
+	await expect(page.getByRole("tab", { name: "Companies", exact: true })).toHaveCount(0);
+	await login(page, ADMIN);
+	await page.goto(`${PAGE}?tab=access`);
+	await confirm(page, "Revoke");
+	await expect(panel(page).getByText("Principal oversight revoked.")).toBeVisible();
 
 	// Institute B is not enabled: its student sees the switched-off notice.
 	await login(page, OTHER);

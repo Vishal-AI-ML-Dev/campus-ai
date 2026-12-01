@@ -13,7 +13,8 @@ export type RecruiterDecision =
   | "interested"
   | "on_hold"
   | "rejected";
-export type OfferStatus = "extended" | "accepted" | "declined" | "withdrawn";
+// "expired" / "revoked" only occur while CA-07 (Placement & Recruitment) is on.
+export type OfferStatus = "extended" | "accepted" | "declined" | "withdrawn" | "expired" | "revoked";
 
 export type RecruiterCompany = {
   id: number;
@@ -106,6 +107,8 @@ export const OFFER_STYLES: Record<OfferStatus, string> = {
   accepted: "bg-emerald-500/15 text-emerald-600 dark:text-emerald-300",
   declined: "bg-red-500/15 text-red-300",
   withdrawn: "bg-slate-500/15 text-slate-500 dark:text-slate-400",
+  expired: "bg-amber-500/15 text-amber-600 dark:text-amber-300",
+  revoked: "bg-red-500/15 text-red-600 dark:text-red-300",
 };
 
 export const STATUS_STYLES: Record<ApplicationStatus, string> = {
