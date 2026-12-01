@@ -245,3 +245,21 @@ def test_postprocess_grounding_labels_and_checks():
     # A figure that IS in the passages is not flagged.
     ok = rag.postprocess({"answer": "The handbook lists 6 LPA [S1]."}, _passages(), set(), False)
     assert "unsupported_figures" not in ok["quality_flags"]
+
+
+def test_generation_is_not_retried_after_a_worker_error(monkeypatch):
+    """A 5xx may already have spent an LLM call: CA-08 generation never repeats it."""
+    import httpx
+
+    import career_client
+
+    calls = []
+
+    def handler(request):
+        calls.append(request.url.path)
+        return httpx.Response(502, json={"detail": "LLM call failed"})
+
+    transport = httpx.MockTransport(handler)
+    monkeypatch.setattr(httpx, "request", httpx.Client(transport=transport).request)
+    assert career_client.mentor_answer({"question": "x"}, tenant_id=1, user_id=1) is None
+    assert calls == ["/career/mentor/answer"]

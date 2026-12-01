@@ -19,7 +19,9 @@ import logging
 
 import httpx
 
-from ai_client import _governed, _governed_call, _worker_request
+from tenacity import retry_if_exception_type, stop_after_attempt
+
+from ai_client import _CONNECT_ONLY, _governed, _governed_call, _worker_request
 from app.services import ai_governance
 
 logger = logging.getLogger("campus_ai.career_client")
@@ -90,7 +92,11 @@ def _generate(feature: str, step: str, path: str, payload: dict, *, tenant_id: i
     if _governed():
         return _governed_call(feature, step, path, payload, _GEN_TIMEOUT, tenant_id=tenant_id, user_id=user_id)
     try:
-        data = _worker_request("POST", path, json=payload, timeout=_GEN_TIMEOUT).json()
+        # Retry ONLY when the worker could not be reached: a 5xx or read timeout
+        # may already have spent an LLM call, so it is never repeated.
+        data = _worker_request.retry_with(
+            stop=stop_after_attempt(2), retry=retry_if_exception_type(_CONNECT_ONLY)
+        )("POST", path, json=payload, timeout=_GEN_TIMEOUT).json()
     except Exception as exc:  # noqa: BLE001
         logger.warning("career %s failed: %s", step, type(exc).__name__)
         return None
