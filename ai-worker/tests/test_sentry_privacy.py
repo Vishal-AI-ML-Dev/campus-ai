@@ -77,7 +77,8 @@ def test_no_sentinel_reaches_the_wire_payload():
         assert value not in wire, f"{name} sentinel leaked into the Sentry payload"
     # Partial tokens too (e.g. a truncated or re-encoded value).
     for frag in ("RESUME-SENTINEL", "JD-SENTINEL", "ANSWER-SENTINEL", "AUTH-SENTINEL",
-                 "COOKIE-SENTINEL", "WORKERTOKEN-SENTINEL", "QUERY-SENTINEL", "sentinel@"):
+                 "COOKIE-SENTINEL", "WORKERTOKEN-SENTINEL", "QUERY-SENTINEL", "sentinel@",
+                 "PROVIDERKEY-SENTINEL", "CAREERDOC-SENTINEL", "MENTORQ-SENTINEL"):
         assert frag not in wire, f"{frag} leaked"
 
 
@@ -145,3 +146,23 @@ if __name__ == "__main__":
         if name.startswith("test_") and callable(fn):
             fn()
             print(f"PASSED {name}")
+
+
+def test_ca08_provider_key_document_and_question_are_scrubbed():
+    """CA-08: an LLM-provider failure carrying the API key, a document passage and the
+    student's question is still reported (type + route) but without any of them."""
+    out = _probe()
+    assert out["career_status"] == 500
+    events = [e for e in _errors(out) if any(v.get("type") == "RuntimeError" for v in e["exception"]["values"])]
+    assert events, "the CA-08 provider error was not reported"
+    ev = events[0]
+    exc = ev["exception"]["values"][-1]
+    assert exc["value"] == "[redacted]"
+    assert any(f.get("function") == "career_answer" for f in exc["stacktrace"]["frames"])
+    assert ev["request"]["url"].endswith("/career/mentor/answer")
+    assert "data" not in ev["request"] and "extra" not in ev
+    assert "authorization" not in {k.lower() for k in ev["request"].get("headers", {})}
+    blob = json.dumps(ev)
+    for key in ("provider_key", "career_doc", "mentor_question"):
+        assert SENTINELS[key] not in blob
+    assert "gsk_" not in blob

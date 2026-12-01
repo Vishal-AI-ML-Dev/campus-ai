@@ -70,6 +70,10 @@ export function groundingLabel(g: string | null | undefined): { text: string; to
 	switch (g) {
 		case "grounded":
 			return { text: "From your institute's documents", tone: "green" }
+		case "partial":
+			return { text: "Partly from your institute's documents - some statements unverified", tone: "amber" }
+		case "unverified":
+			return { text: "Could not be verified against your institute's documents", tone: "red" }
 		case "insufficient":
 			return { text: "Not covered by your institute's documents", tone: "amber" }
 		case "general":

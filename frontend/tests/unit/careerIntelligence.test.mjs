@@ -75,6 +75,9 @@ describe("helpers", () => {
 	it("labels grounding honestly", () => {
 		assert.equal(groundingLabel("grounded").tone, "green")
 		assert.match(groundingLabel("general").text, /not from institute documents/)
+		assert.equal(groundingLabel("partial").tone, "amber")
+		assert.match(groundingLabel("partial").text, /unverified/)
+		assert.equal(groundingLabel("unverified").tone, "red")
 		assert.match(groundingLabel("insufficient").text, /Not covered/)
 		assert.equal(groundingLabel(undefined).text, "AI-generated")
 	})

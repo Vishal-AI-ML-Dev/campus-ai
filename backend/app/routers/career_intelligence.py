@@ -512,16 +512,24 @@ def get_conversation(conversation_id: int, student: User = Depends(_student), db
     notes = {a.message_id: a for a in db.scalars(select(CareerMessageAnnotation).where(
         CareerMessageAnnotation.tenant_id == student.tenant_id,
         CareerMessageAnnotation.message_id.in_([m.id for m in msgs] or [0])))}
-    # Citations of documents deleted since the answer keep their reference but lose the stored snippet.
+    # Citations of documents deleted since the answer keep their reference but lose the stored snippet;
+    # citations of documents re-indexed / re-uploaded since then are marked as possibly outdated.
     cited = {c.get("document_id") for a in notes.values() for c in (a.citations or []) if isinstance(c, dict)}
-    alive = set(db.scalars(select(CareerKnowledgeDocument.id).where(
-        CareerKnowledgeDocument.tenant_id == student.tenant_id, CareerKnowledgeDocument.id.in_(cited or {0}))))
+    alive = dict(db.execute(select(CareerKnowledgeDocument.id, CareerKnowledgeDocument.processing_version).where(
+        CareerKnowledgeDocument.tenant_id == student.tenant_id, CareerKnowledgeDocument.id.in_(cited or {0}))).all())
+
+    def _cite(c: dict) -> dict:
+        if c.get("document_id") not in alive:
+            return {**c, "snippet": "", "document_removed": True}
+        version = c.get("processing_version")
+        if isinstance(version, int) and alive[c["document_id"]] != version:
+            return {**c, "document_updated": True}
+        return c
 
     def _cites(a: CareerMessageAnnotation | None) -> list[dict]:
         if a is None:
             return []
-        return [c if c.get("document_id") in alive else {**c, "snippet": "", "document_removed": True}
-                for c in (a.citations or []) if isinstance(c, dict)]
+        return [_cite(c) for c in (a.citations or []) if isinstance(c, dict)]
 
     out = []
     for m in msgs:

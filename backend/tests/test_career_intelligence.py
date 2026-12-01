@@ -447,7 +447,9 @@ def test_unanswerable_and_general_answers(client, on, worker):
 def test_invented_citations_are_removed(client, on, worker):
     upload(client, on.h["tpo"], "a.md", HANDBOOK_A)
     consent(client, on.h["s1"])
-    worker.mentor = lambda p: {"answer": "Rule [S1] and also [S7] and [S12].", "used_sources": ["S1", "S7"],
+    # R22: the cited sentence must state something the passage supports (a bare "Rule [S1]" no longer counts).
+    worker.mentor = lambda p: {"answer": "Institute A students need 75 percent attendance to register for campus "
+                                         "placement drives [S1] and also [S7] and [S12].", "used_sources": ["S1", "S7"],
                                "knowledge_status": "answered_from_sources", "format": "json", "provider": "fake"}
     r = client.post(f"{C}/mentor/ask", json={"question": "attendance placement drives"}, headers=on.h["s1"]).json()
     assert [c["ref"] for c in r["citations"]] == ["S1"]
@@ -830,3 +832,30 @@ def test_deleted_document_snippets_are_not_served_from_old_answers(client, on, w
     convo = client.get(f"{C}/mentor/conversations/{r['conversation_id']}", headers=on.h["s1"]).json()
     cite = convo["messages"][1]["citations"][0]
     assert cite["document_removed"] is True and cite["snippet"] == ""
+
+
+def test_reindexed_document_marks_old_citations_as_possibly_outdated(client, on, worker):
+    """R22: a citation stored before the document was re-indexed is flagged, never silently current."""
+    da = upload(client, on.h["tpo"], "a.md", HANDBOOK_A).json()
+    consent(client, on.h["s1"])
+    r = client.post(f"{C}/mentor/ask", json={"question": "attendance for placement drives"}, headers=on.h["s1"]).json()
+    assert r["grounding"] == "grounded" and r["citations"][0]["processing_version"] == 1
+    convo = client.get(f"{C}/mentor/conversations/{r['conversation_id']}", headers=on.h["s1"]).json()
+    assert not convo["messages"][1]["citations"][0].get("document_updated")
+    assert client.post(f"{C}/knowledge/documents/{da['id']}/reprocess", headers=on.h["tpo"]).status_code == 200
+    convo = client.get(f"{C}/mentor/conversations/{r['conversation_id']}", headers=on.h["s1"]).json()
+    cite = convo["messages"][1]["citations"][0]
+    assert cite["document_updated"] is True and not cite.get("document_removed")
+
+
+def test_contradicting_model_answer_is_not_presented_as_grounded(client, on, worker):
+    """R22 end-to-end: the model cites the right passage but states a different figure."""
+    upload(client, on.h["tpo"], "a.md", HANDBOOK_A)
+    consent(client, on.h["s1"])
+    worker.mentor = lambda p: {"answer": "Institute A students need 60 percent attendance to register for campus "
+                                         "placement drives [S1].", "used_sources": ["S1"],
+                               "knowledge_status": "answered_from_sources", "provider": "fake", "format": "json"}
+    r = client.post(f"{C}/mentor/ask", json={"question": "attendance for placement drives"}, headers=on.h["s1"]).json()
+    assert r["grounding"] == "unverified" and r["citations"] == []
+    assert "number_mismatch" in r["quality_flags"] and "[S1]" not in r["answer"]
+    assert any("could not be verified" in n for n in r["notes"])

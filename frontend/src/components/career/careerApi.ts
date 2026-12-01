@@ -33,6 +33,8 @@ export type Citation = {
 	score: number
 	snippet: string
 	document_removed?: boolean
+	document_updated?: boolean
+	processing_version?: number | null
 }
 
 export type MentorAnswer = {

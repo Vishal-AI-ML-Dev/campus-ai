@@ -29,7 +29,7 @@ class Settings(BaseSettings):
     GOOGLE_API_KEY: str | None = None
 
     # Default models per provider (override in .env if you like).
-    GROQ_MODEL: str = "llama-3.3-70b-versatile"
+    GROQ_MODEL: str = "openai/gpt-oss-120b"  # owner-approved 2026-12-01 (CA-08 R21); GROQ_MODEL env overrides
     GEMINI_MODEL: str = "gemini-2.0-flash"
 
     # Lower temperature -> more consistent, less 'creative' scoring.

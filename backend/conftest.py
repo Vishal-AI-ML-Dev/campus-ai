@@ -21,7 +21,10 @@ import tempfile
 # --- Point the app at a throwaway SQLite DB BEFORE importing its modules -----
 # config.Settings requires DATABASE_URL; an env var wins over any local .env, so
 # this guarantees tests never touch the real Supabase database.
-_TMP_DB = os.path.join(tempfile.gettempdir(), "campus_ai_test.db")
+# One file per pytest-xdist worker (gw0, gw1, ...) so parallel workers never
+# share a database; a serial run keeps the historical file name.
+_WORKER = os.environ.get("PYTEST_XDIST_WORKER", "")
+_TMP_DB = os.path.join(tempfile.gettempdir(), f"campus_ai_test{'_' + _WORKER if _WORKER else ''}.db")
 os.environ["DATABASE_URL"] = f"sqlite:///{_TMP_DB}"
 os.environ.setdefault("SECRET_KEY", "test-secret-not-for-prod")
 os.environ.setdefault("AI_WORKER_TOKEN", "")
@@ -30,8 +33,16 @@ os.environ.setdefault("ENVIRONMENT", "test")
 # explicitly exports REDIS_URL: this forces the deterministic, offline fallback.
 os.environ.setdefault("REDIS_URL", "")
 
+import bcrypt  # noqa: E402
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
+from sqlalchemy import event, text  # noqa: E402
+
+# Test-only speed-ups (CA-08 suite optimisation; production code is unchanged):
+# * bcrypt cost factor 4 for hashes CREATED during tests (hashing and checking are
+#   still real bcrypt; ~0.3 s -> ~1 ms per hash/verify). No test asserts the cost.
+_real_gensalt = bcrypt.gensalt
+bcrypt.gensalt = lambda rounds=4, prefix=b"2b": _real_gensalt(rounds=rounds, prefix=prefix)
 
 import app.core.db as db  # noqa: E402
 import app.models as models  # noqa: E402  (importing registers every ORM table on db.Base)
@@ -52,21 +63,70 @@ def _reset_rate_limiter() -> None:
                 pass
 
 
+@event.listens_for(db.engine, "connect")
+def _sqlite_no_fsync(dbapi_conn, _record):
+    # Throwaway test file: skip fsync (locking / journal semantics are unchanged).
+    cur = dbapi_conn.cursor()
+    cur.execute("PRAGMA synchronous=OFF")
+    cur.close()
+
+
+def _schema_fingerprint() -> str:
+    with db.engine.connect() as conn:
+        rows = conn.execute(text("SELECT type, name, coalesce(sql, '') FROM sqlite_master ORDER BY type, name")).all()
+    return "\n".join("|".join(r) for r in rows)
+
+
+_CLEAN_SCHEMA: dict[str, str] = {}
+
+
+def _rebuild_schema() -> None:
+    db.Base.metadata.drop_all(bind=db.engine)
+    db.Base.metadata.create_all(bind=db.engine)
+    _CLEAN_SCHEMA["fp"] = _schema_fingerprint()
+
+
+def _wipe_rows() -> None:
+    """Empty every table and reset AUTOINCREMENT counters (same state as a rebuild)."""
+    with db.engine.begin() as conn:
+        conn.execute(text("PRAGMA foreign_keys=OFF"))
+        for table in reversed(db.Base.metadata.sorted_tables):
+            conn.execute(table.delete())
+        if conn.execute(text("SELECT 1 FROM sqlite_master WHERE name='sqlite_sequence'")).first():
+            conn.execute(text("DELETE FROM sqlite_sequence"))
+
+
 @pytest.fixture(autouse=True)
 def _fresh_state(monkeypatch):
-    """Rebuild the schema and reset global state before/after every test."""
+    """Give every test an empty database and reset global state.
+
+    The schema is built once and every row is deleted before each test (the
+    tables are then exactly as after a rebuild). If anything changed the schema
+    itself (sqlite_master differs from the clean build), it is rebuilt in full,
+    as every test used to do (~5 s each).
+    """
     # Offline, deterministic skill claims (no AI-worker HTTP call in the bg task).
     monkeypatch.setattr(skills, "score_skill", lambda *args, **kwargs: None)
     _reset_rate_limiter()
-    db.Base.metadata.drop_all(bind=db.engine)
-    db.Base.metadata.create_all(bind=db.engine)
-    # Drop pooled connections after the rebuild. SQLite answers PRAGMA-based
-    # reflection (e.g. inspect().get_indexes) from a connection's cached schema,
-    # so an idle pooled connection from an earlier test - more of them since the
-    # Phase 7.3 usage ledger writes on its own connection during a request - can
-    # still describe the previous schema. Fresh connections see the new one.
+    # Drop pooled connections first. SQLite answers PRAGMA-based reflection
+    # (e.g. inspect().get_indexes) from a connection's cached schema, so an idle
+    # pooled connection from an earlier test - more of them since the Phase 7.3
+    # usage ledger writes on its own connection during a request - could still
+    # describe an earlier schema. Fresh connections see the current one.
+    db.engine.dispose()
+    if _CLEAN_SCHEMA.get("fp") is None or _schema_fingerprint() != _CLEAN_SCHEMA["fp"]:
+        _rebuild_schema()
+    else:
+        _wipe_rows()
     db.engine.dispose()
     yield
+    db.engine.dispose()
+
+
+@pytest.fixture(autouse=True, scope="session")
+def _drop_schema_at_end():
+    yield
+    db.engine.dispose()
     db.Base.metadata.drop_all(bind=db.engine)
 
 

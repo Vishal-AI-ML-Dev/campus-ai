@@ -80,7 +80,9 @@ class FakeWorker:
             return _Resp({"ready": True})
         if path == "/career/mentor/answer":
             refs = [p["ref"] for p in json["passages"]]
-            return _Resp({"answer": f"Answer [{refs[0]}]." if refs else "General guidance: practise.",
+            # R22: a cited sentence must restate what the passage says (a bare "Answer [S1]." is rejected).
+            first = json["passages"][0]["text"].split("\n")[-1].strip() if refs else ""
+            return _Resp({"answer": f"{first} [{refs[0]}]." if refs else "General guidance: practise.",
                           "used_sources": refs[:1], "knowledge_status": "answered_from_sources", "provider": "fake",
                           "format": "json"})
         if path == "/career/resume/rewrite":

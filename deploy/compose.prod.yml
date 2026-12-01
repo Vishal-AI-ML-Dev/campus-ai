@@ -188,7 +188,7 @@ services:
       # D9 pending (recommendation: leave both empty = no tracing).
       LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-}
       LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-}
-      GROQ_MODEL: ${GROQ_MODEL:-llama-3.3-70b-versatile}
+      GROQ_MODEL: ${GROQ_MODEL:-openai/gpt-oss-120b}
       METRICS_TOKEN: ${AI_WORKER_METRICS_TOKEN:-}
       # Phase 10.3 provider budget - MANDATORY (worker refuses to start without).
       LLM_TIMEOUT_SECONDS: ${LLM_TIMEOUT_SECONDS:?set LLM_TIMEOUT_SECONDS (1-45)}

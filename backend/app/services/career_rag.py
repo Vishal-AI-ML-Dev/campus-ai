@@ -37,6 +37,7 @@ from app.models import CareerKnowledgeChunk, CareerKnowledgeDocument, User
 from app.routers.audit import record_audit
 from app.services import career_documents as docs
 from app.services import career_skills as vocab
+from app.services import career_verify as verify
 
 logger = logging.getLogger("campus_ai.career_rag")
 
@@ -337,7 +338,7 @@ def retrieve(db: Session, user: User, query: str) -> tuple[list[dict], list[str]
         passages.append({
             "ref": f"S{len(passages) + 1}", "document_id": doc.id, "title": doc.title, "category": doc.category,
             "page": chunk.page, "section": chunk.section, "chunk_index": chunk.chunk_index,
-            "score": round(float(h["score"]), 3), "text": text,
+            "score": round(float(h["score"]), 3), "text": text, "processing_version": doc.processing_version,
         })
     if not passages:
         flags.append("no_relevant_passages")
@@ -359,60 +360,135 @@ _MONEY = re.compile(
 )
 _CLAIM = re.compile(r"\byou (?:have|know|are (?:skilled|proficient|experienced) in|are an expert in|mastered)\s+([^.,;\n]{2,60})", re.I)
 
-_WORD = re.compile(r"[a-z0-9]{4,}")
-_STOP = frozenset("""about above after again also because been before being below between both could does doing
-during each from further have having here into itself just more most other over same should some such than that
-their them then there these they this those through under until very were what when where which while will with
-would your yours student students institute""".split())
-# A source the model names only in used_sources (no inline [S#]) is accepted when the
-# answer shares at least this many content words with that passage; with no source
-# named at all but knowledge_status "answered/partially_from_sources", the backend
-# attributes a passage only on the stronger overlap. Both cases are flagged.
-CLAIMED_SUPPORT_WORDS = 3
-ATTRIBUTED_SUPPORT_WORDS = 5
-
-
-def _support(answer: str, passage_text: str) -> int:
-    """Number of distinct content words (4+ chars, not stop words) shared by answer and passage."""
-    a = {w for w in _WORD.findall(answer.lower()) if w not in _STOP}
-    return len(a & {w for w in _WORD.findall(passage_text.lower()) if w not in _STOP})
-
-
 GENERAL_NOTE = "General guidance - not from your institute's approved documents."
 INSUFFICIENT_NOTE = "Your institute's approved documents do not contain enough information to answer this."
 
 
+UNVERIFIED_NOTE = ("Some statements could not be verified against your institute's documents and may be wrong: ")
+CONFLICT_NOTE = ("Your institute's documents contain differing statements ({titles}); check the current rule "
+                 "with your TPO.")
+ATTRIBUTE_MIN_MATCHED = 4  # backend attribution (no source named by the model) needs a stronger match
+
+
+def _excerpt(claim: str) -> str:
+    c = _CITE.sub("", claim).strip()
+    return "“" + (c[:117] + "..." if len(c) > 120 else c) + "”"
+
+
 def postprocess(raw: dict, passages: list[dict], evidence_skills: set[str], profile_shared: bool) -> dict:
+    """Validate citations claim by claim (R22), label grounding and add quality notes.
+
+    Grounding: ``grounded`` (every checked claim supported), ``partial`` (some
+    supported, some not), ``unverified`` (claims cite or rely on sources but none is
+    supported), ``insufficient`` (model says the documents do not cover it),
+    ``general`` (no institute source used).
+    """
     answer = str(raw.get("answer") or "").strip()
     flags: list[str] = []
     valid_refs = {p["ref"] for p in passages}
-    cited: list[str] = []
-    for ref in _CITE.findall(answer):
-        ref = ref.upper()
-        if ref in valid_refs and ref not in cited:
-            cited.append(ref)
-    status_hint = raw.get("knowledge_status")
     by_ref = {p["ref"]: p for p in passages}
-    if status_hint != "not_in_sources":
-        # Real models often name the source only in used_sources (inline markers are
-        # already in `cited`): accept it when it is a passage that was actually sent AND
-        # the answer demonstrably uses its content.
-        for ref in raw.get("used_sources") or []:
-            ref = str(ref).strip().upper()
-            if ref in valid_refs and ref not in cited and _support(answer, by_ref[ref]["text"]) >= CLAIMED_SUPPORT_WORDS:
-                cited.append(ref)
-                flags.append("citation_from_used_sources")
-        if not cited and status_hint in ("answered_from_sources", "partially_from_sources"):
-            best = max(passages, key=lambda x: _support(answer, x["text"]), default=None)
-            if best is not None and _support(answer, best["text"]) >= ATTRIBUTED_SUPPORT_WORDS:
-                cited.append(best["ref"])
-                flags.append("citation_attributed_by_overlap")
+    # 1. Fabricated citation ids (passages never sent) are removed.
     invalid = [r for r in _CITE.findall(answer) if r.upper() not in valid_refs]
     if invalid:
         flags.append("removed_invalid_citations")
         answer = _CITE.sub(lambda m: m.group(0) if m.group(1).upper() in valid_refs else "", answer)
-    if cited:
+    status_hint = raw.get("knowledge_status")
+    claimed = []
+    if status_hint != "not_in_sources":
+        for ref in raw.get("used_sources") or []:
+            ref = str(ref).strip().upper()
+            if ref in valid_refs and ref not in claimed:
+                claimed.append(ref)
+    inline_any = bool(_CITE.search(answer))
+    general_at = re.search(r"(?im)^\s*general guidance\s*:", answer)
+    sourced_part = answer[: general_at.start()] if general_at else answer
+    cited: list[str] = []
+    unverified: list[tuple[str, list[str]]] = []
+    strip: list[tuple[str, str]] = []
+
+    def _support(claim: str, ref: str) -> verify.Check:
+        return verify.check_claim(claim, by_ref[ref]["text"])
+
+    # 2. Claim by claim. A marker on a sentence without factual content ("According to
+    # your institute's guide [S1]:") applies to the next sentence.
+    pending: list[tuple[str, str]] = []  # (sentence holding the marker, ref)
+    for claim in verify.split_claims(sourced_part):
+        own = []
+        for r in _CITE.findall(claim):
+            if r.upper() in valid_refs and r.upper() not in own:
+                own.append(r.upper())
+        if own and not verify.content_terms(_CITE.sub("", claim)):
+            pending.extend((claim, r) for r in own)
+            continue
+        marks = pending + [(claim, r) for r in own]
+        pending = []
+        if marks:  # inline citations: each must support this claim
+            checks = [(holder, ref, _support(claim, ref)) for holder, ref in marks]
+            short_lead_in = (not verify.is_factual(claim)
+                             and len(verify.content_terms(_CITE.sub("", claim))) <= 3)
+            if short_lead_in and all(set(c.reasons) == {"low_coverage"} for _, _, c in checks):
+                pending = marks  # a heading / lead-in: the markers belong to the next sentence
+                continue
+            for holder, ref, chk in checks:
+                if chk.ok:
+                    cited.append(ref)
+                else:
+                    unverified.append((claim, chk.reasons))
+                    strip.append((holder, ref))
+            continue
+        factual = verify.is_factual(claim)
+        if not inline_any and claimed:  # source named only in used_sources
+            checks = {ref: _support(claim, ref) for ref in claimed}
+            ok = [r for r, c in checks.items() if c.ok]
+            if ok:
+                cited.append(max(ok, key=lambda r: checks[r].coverage))
+                flags.append("citation_from_used_sources")
+            elif factual and any(c.coverage >= 0.5 for c in checks.values()):
+                unverified.append((claim, sorted({x for c in checks.values() for x in c.reasons})))
+            continue
+        # No source named at all (live finding: the model sometimes omits markers, used_sources AND
+        # knowledge_status): a factual claim is attributed only if it passes every strict check
+        # against one sent passage with 4+ matching terms; flagged. Never when the model says
+        # the documents do not cover the question.
+        if not inline_any and status_hint != "not_in_sources" and factual:
+            checks = {p["ref"]: _support(claim, p["ref"]) for p in passages}
+            ok = [r for r, c in checks.items() if c.ok and c.matched >= ATTRIBUTE_MIN_MATCHED]
+            if ok:
+                cited.append(max(ok, key=lambda r: checks[r].coverage))
+                flags.append("citation_attributed_by_overlap")
+            elif any(c.ok for c in checks.values()):
+                pass  # supported, but too short to attribute a citation to
+            elif any(c.coverage >= 0.5 for c in checks.values()) or (
+                    verify.institute_fact(claim) and (verify.figures(claim) or verify._calendar(verify._tokens(claim)))):
+                reasons = sorted({x for c in checks.values() for x in c.reasons if x != "low_coverage"})
+                unverified.append((claim, reasons or ["uncited_figure_not_in_sources"]))
+            continue
+        # Uncited factual claim with figures / dates in the sourced part: must be in some passage.
+        if passages and status_hint != "not_in_sources" and factual and (
+                verify.figures(claim) or verify._calendar(verify._tokens(claim))):
+            checks = [_support(claim, p["ref"]) for p in passages]
+            # Advice with numbers ("finish one project a month") is not an institute fact; a figure is
+            # checked when the sentence is about a source's topic or looks like an institute rule.
+            if not any(c.ok for c in checks) and (any(c.coverage >= 0.5 for c in checks)
+                                                  or verify.institute_fact(claim)):
+                unverified.append((claim, ["uncited_figure_not_in_sources"]))
+    strip.extend(pending)  # markers with no following claim support nothing: not shown
+    cited = list(dict.fromkeys(cited))
+    # 3. Markers that do not support their claim are removed from that claim.
+    for claim, ref in strip:
+        fixed = re.sub(rf"\[\s*{ref}\s*\]", "", claim, flags=re.I).replace("  ", " ").replace(" .", ".")
+        answer = answer.replace(claim, fixed, 1)
+    if unverified:
+        flags.append("unverified_claims")
+        for _, reasons in unverified:
+            flags.extend(r for r in reasons if r in ("number_mismatch", "date_mismatch", "negation_mismatch",
+                                                     "antonym_mismatch", "uncited_figure_not_in_sources"))
+    if cited and not unverified:
         grounding = "grounded"
+    elif cited:
+        grounding = "partial"
+    elif unverified:
+        grounding = "unverified"
     elif passages and status_hint == "not_in_sources":
         grounding = "insufficient"
     elif passages:
@@ -421,6 +497,15 @@ def postprocess(raw: dict, passages: list[dict], evidence_skills: set[str], prof
     else:
         grounding = "general"
     notes: list[str] = []
+    if unverified:
+        notes.append(UNVERIFIED_NOTE + "; ".join(_excerpt(c) for c, _ in unverified[:3])
+                     + (" and more." if len(unverified) > 3 else "."))
+    if grounding in ("grounded", "partial", "unverified"):
+        pairs = verify.conflicts(passages)
+        if pairs:
+            flags.append("conflicting_sources")
+            titles = sorted({by_ref[r]["title"] for pair in pairs for r in pair})
+            notes.append(CONFLICT_NOTE.format(titles=", ".join(f"“{x}”" for x in titles)))
     if _GUARANTEE.search(answer):
         flags.append("guarantee_language")
         notes.append("No one can guarantee a job, placement or salary; treat this as guidance only.")
@@ -446,7 +531,7 @@ def postprocess(raw: dict, passages: list[dict], evidence_skills: set[str], prof
         p = next(x for x in passages if x["ref"] == ref)
         snippet = p["text"][:SNIPPET_CHARS] + ("…" if len(p["text"]) > SNIPPET_CHARS else "")
         citations.append({k: p[k] for k in ("ref", "document_id", "title", "category", "page", "section", "chunk_index", "score")}
-                         | {"snippet": snippet})
+                         | {"snippet": snippet, "processing_version": p.get("processing_version")})
     return {
         "answer": answer.strip(),
         "grounding": grounding,
