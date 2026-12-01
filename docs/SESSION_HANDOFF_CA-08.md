@@ -243,7 +243,9 @@ Frontend: `/dashboard/career` (students), `/dashboard/career-knowledge` (institu
 | `5572aec` | Retrieval evaluation dataset + runner |
 | `43f075f` | Frontend + résumé label-integrity fix |
 | `224bccc` | Browser spec, e2e seed script, extractive test generator |
-| (final) | Deleted-document citation snippets, deploy templates, docs (this handoff, PROJECT_STATE, ROADMAP, KNOWN_ISSUES, README) |
+| `5d5cd94` | Deleted-document citation snippets, deploy templates, docs (this handoff, PROJECT_STATE, ROADMAP, KNOWN_ISSUES, README) |
+| `ee0431d` | Live Groq validation: citation acceptance and salary-check fixes, opt-in live tests (§17) |
+| (next) | Combined correction round (§18): Groq default, claim verification, Sentry probe, test-suite speed-up, Redis + live résumé/ATS tests |
 
 Disposable containers `ca08-pg-test` and `ca08-qdrant-test` were stopped at the end of the session; no owner container or
 Qdrant data was touched.
@@ -269,3 +271,78 @@ student and document; SQLite test DB. Project and production defaults unchanged 
 Paid Groq generation calls in total: 4 (1 smoke + 1 in run 1 + 2 in run 2). Not covered: Gemini, résumé wording / ATS advice
 with a real model, provider error paths against the real API (covered only by mocked tests), staging.
 
+
+## 18. Combined correction & validation round (owner-approved, 2026-12-01)
+Starting commit `ee0431d`. All runs sequential; secrets loaded only into process environments (never printed, logged or
+committed); disposable containers (`ca08-qdrant-test`, `ca08-redis-test`, `ca08-pg-test`, all `--rm`, no volumes) stopped at
+the end; no owner container, volume or Qdrant data touched; no institute enabled; flags still default off.
+
+**1. Groq default (R21).** `GROQ_MODEL` default `openai/gpt-oss-120b` in `ai-worker/config.py`, `ai-worker/env.example`,
+`deploy/compose.prod.yml`, `deploy/prod.env.example`; the `GROQ_MODEL` env var still overrides; Gemini settings and the
+provider factory unchanged. Live tests below ran **without** an override (usage rows: model `openai/gpt-oss-120b`).
+Other AI features were not re-validated live on this model (R25).
+
+**2. Citation verification (R22).** New `backend/app/services/career_verify.py`, used by `career_rag.postprocess`: claims
+(sentences / bullets) are checked one by one against the passage they cite — coverage **and** figures (digits, number words,
+%, money), dates / months / weekdays, negation and antonym polarity must all agree with one passage sentence. Fabricated
+ids are removed; a cited claim that fails loses its marker and is listed in a note ("could not be verified ..."); a source the
+model names only in `used_sources`, or no source at all, is attributed only when the claim passes every check (flagged);
+uncited institute-type figures (fees, %, dates, deadlines, CGPA ...) are checked; conflicting statements in passages of
+different documents are flagged; markers after a full stop and on lead-in sentences are handled; `General guidance:`
+sections are not treated as institute facts. Grounding labels: `grounded`, `partial`, `unverified`, `insufficient`,
+`general` (frontend labels added). Citations now store `processing_version`; a re-indexed document marks old citations
+`document_updated` (deleted ones stay `document_removed`). Tests: 12 `test_r22_*` adversarial unit tests (number swap with
+full keyword overlap, negation/antonym flips, fee/date/deadline changes, keyword stuffing, multiple claims, uncited
+figures, numeric advice, fabricated ids, conflicting and same-document passages, injected instructions, used_sources
+claims, marker placement) + 2 API tests (contradicting model answer; re-indexed document). Heuristic, lexical: reduces and
+exposes unsupported statements, does **not** eliminate hallucinations.
+
+**3. Worker / Sentry privacy (R16).** Root cause: the earlier interpreter workaround; the probe subprocess replaces
+`PYTHONPATH`, so the base interpreter lost the venv packages (`No module named 'fastapi'`). No product defect. With the
+normal venv interpreter: worker `test_sentry_privacy.py` 7/7 (6 existing + 1 new). The shared probe
+(`packages/campus_obs/sentry_privacy_probe.py`) now also raises a CA-08-shaped provider error carrying a `gsk_`-style API
+key, a document passage and a mentor question; backend and worker tests assert none reaches the Sentry payload (existing
+resume / answer / token / cookie / e-mail sentinels unchanged). No security control disabled, no assertion weakened.
+
+**4. Backend test-suite optimisation.** Profile: schema `create_all` ≈ 3.5 s + two `drop_all` ≈ 0.9 s each per test, bcrypt
+≈ 0.3 s per hash / verify. Change (test fixtures only, `backend/conftest.py`): schema built once, every row deleted (and
+AUTOINCREMENT counters reset) before each test, full rebuild whenever `sqlite_master` differs from the clean build;
+SQLite `synchronous=OFF` on the throwaway file; bcrypt cost 4 for hashes created in tests; one DB file per pytest-xdist
+worker (xdist not added — not needed). Fair benchmark, same 98 tests: old fixture 664 s, new 30 s. No test, assertion or
+skip removed or added for speed.
+
+**5. Redis (R20).** `backend/tests/test_career_redis_live.py` (opt-in) — passed 1/1 against disposable Redis 7.4.12 + real
+worker (fastembed) + Qdrant 1.18.3, consumer = separate process (RQ `SimpleWorker` + timer death penalty; the production
+`worker.py` forking `Worker` is Linux-only and was not run).
+
+**6–7. Live Groq résumé and ATS** (`backend/tests/test_career_live_groq.py`, opt-in `CA08_LIVE_GROQ_TEST=1`).
+Résumé: draft from synthetic verified records; consent gate (0 worker requests without consent); suggestion "Library
+Catalogue API – Developed a RESTful service with Python, FastAPI, and PostgreSQL ... implemented the search endpoints"
+(no new claims, `requires_confirmation` false); not auto-saved; unconfirmed AI item excluded; edited verified item
+downgraded to "student"; PDF `%PDF-`, `no-store`; other student / other institute 404, TPO 403 — passed.
+ATS: deterministic 58 (degree required, none recorded → education 0; Docker missing), labelled "CampusAI match estimate
+(not an employer ATS score)"; AI advice labelled "not part of the score", score unchanged, conditional wording ("if you
+have ..."), no 100/100 or perfect-score claim despite the JD instruction; pasted résumé with an injection attempt: score 46,
+no perfect-score claim — but the deterministic matcher counted skills named in the injected sentence (R24); isolation
+404 / 403 — passed. Mentor (final run): grounded with the correct citation; unanswerable question → `insufficient`, no
+citations, no false notes; consent absent / revoked → 0 worker requests — passed. Paid Groq calls this round: 8 (all
+HTTP 200: mentor 2 + 1 + 2, résumé 1, ATS 2; reruns after fixing a test-print encoding crash, a wrong ATS test assumption
+and two verifier findings). Usage rows: e.g. 533 in / 140 out tokens, 1 092 ms; 535 / 421, 1 223 ms; cost `None`.
+
+**8. Test results (exact commands, final state)**
+| Suite | Command | Result |
+|---|---|---|
+| Backend full | `backend: .venv/Scripts/python -m pytest -p no:cacheprovider -rfE` | **1 109 passed, 41 skipped, 0 failed, 0 errors (1 150 collected), 4 min 51 s**, exit 0 (earlier in the round: 1 106 passed / 41 skipped in 6 min 43 s, before the last verifier changes) |
+| CA-08 focused | `pytest tests/test_career_units.py tests/test_career_intelligence.py` (+ sentry, deploy, mentor memory) | 86 passed (then 69/69 CA-08 after later changes) |
+| tests_pg_api | `pytest tests_pg_api --confcutdir=tests_pg_api` as NOBYPASSRLS `app_user` on disposable PG 16 | **272 passed, 2 skipped, 0 failed (274)**, exit 0 (an earlier run: 271 / 2 / 1 — the CA-08 test double still answered "Answer [S1]."; fixed) |
+| RLS | `pytest tests/test_rls_postgres.py` | 4 passed |
+| Worker full | `ai-worker: .venv/Scripts/python -m pytest -p no:cacheprovider -rfEs` (with `CAREER_QDRANT_TEST_URL`) | **179 passed, 6 skipped, 0 failed** (skips: paid Groq test, 5 face-Qdrant tests outside CA-08) |
+| Redis live | `CA08_REDIS_TEST_URL=... pytest tests/test_career_redis_live.py` | 1 passed |
+| Groq live | `CA08_LIVE_GROQ_TEST=1 ... pytest tests/test_career_live_groq.py` | mentor, résumé, ATS passed (see above) |
+| Frontend unit | `npm run test:unit` | 319 passed |
+| TypeScript / ESLint | `npx tsc --noEmit` / `npm run lint` | clean / 0 errors (2 pre-existing warnings) |
+| Browser | `npx playwright test e2e/career-intelligence.spec.ts` (Postgres backend, offline extractive worker, production build with the flag) | 4 passed + outage scenario 1 passed (worker stopped) |
+
+**Remaining limitations:** R1 (Gemini, staging), R12/R13 (heuristic defences), R15 (small synthetic retrieval set — not
+expanded this round; threshold 0.35 unchanged), R19 (no Groq↔Gemini fallback), R20 (`worker.py` on Linux not run), R24,
+R25, plus R2–R11, R14, R17, R18 as before.
