@@ -1,9 +1,10 @@
 # Session Handoff — CA-07 — Placement & Recruitment Management
 
 **Official name:** CA-07 — Placement & Recruitment Management (previous ID: Phase 16).
-**Status:** **IMPLEMENTED AND VERIFIED LOCALLY — AWAITING OWNER REVIEW** (authorized by the owner 2026-11-30; not
-closed). Flags default **off**. Local commits only: no push, no PR, no merge, no deployment.
-**Session:** 2026-11-30.
+**Status:** **CORRECTION ROUND IMPLEMENTED AND VERIFIED LOCALLY — AWAITING OWNER REVIEW** (implementation authorized
+2026-11-30; owner audit → owner-approved correction round 2026-12-01, §17; not closed). Flags default **off**. Local
+commits only: no push, no PR, no merge, no deployment.
+**Sessions:** 2026-11-30 (implementation), 2026-12-01 (correction round, §17).
 
 > Do not silently continue into CA-08 (or CA-01/CA-02) from a CA-07 session.
 
@@ -40,14 +41,14 @@ third eligibility engine (`docs/KNOWN_ISSUES.md` already lists "two eligibility 
 | D1 | CA-07 builds on Placement Hub v2. Gate: `PLACEMENT_RECRUITMENT_ENABLED` + `PLACEMENT_RECRUITMENT_TENANT_IDS` (empty = no institute) **and** Placement Hub v2 enabled for the institute (so legacy routes cannot bypass the v2 rules, P9-D6). Frontend `NEXT_PUBLIC_PLACEMENT_RECRUITMENT_ENABLED`. All default off. |
 | D2 | A company is the existing `recruiters` row; CA-07 adds a 1:1 `placement_company_profiles` row. Only a **verified and active** company can have a drive published or an offer issued (CA-07 on). Students cannot create companies. |
 | D3 | Recruiter records (`placement_recruiter_contacts`) never grant login. Login access is only through the existing single-use invite flow. Deactivating a record that is linked to a login also deactivates that login account (`users.is_active`, checked on every request). |
-| D4 | No new roles. **Principal = the institute `admin` role** (institute-wide view). **HOD = a teacher granted read-only placement access to a department** by an admin (`placement_department_viewers`). Teachers without a grant get 403. |
+| D4 | No new roles. **Principal = the institute `admin` role** (institute-wide view). **HOD = a teacher granted read-only placement access to a department** by an admin (`placement_department_viewers`). Teachers without a grant get 403. **Changed 2026-12-01 (Policies F/G, §17.1):** HOD = teacher with department grants by TPO/admin; principal = teacher with an admin-granted read-only oversight grant; admin keeps full rights; neither reader sees individual packages. |
 | D5 | No new application status: "in interview" is derived (shortlisted + scheduled in a round). The v2 status rules and P9-D8 withdrawal stay unchanged. |
-| D6 | Offer expiry: `expires_on` is inclusive; an offer expires when the UTC date is after `expires_on` (same UTC server-clock convention as CA-06). New `offer_status` value `expired` (additive enum migration, P9-D8 precedent). Expiry is applied by an idempotent sweep run on every CA-07 offer read/response and by a TPO "run expiry check" action — **no scheduler exists**, so nothing runs while nobody uses the system; acceptance is still refused by date even if the sweep has not run. |
-| D7 | A final placement record is created for every accepted offer (unique per offer). "Placed students" keeps the approved P9-D4 definition (selected application OR accepted offer); package statistics use each placed student's **best accepted** package so a student with several offers is counted once. |
+| D6 | Offer expiry: `expires_on` is inclusive; an offer expires when the UTC date is after `expires_on` (same UTC server-clock convention as CA-06). New `offer_status` value `expired` (additive enum migration, P9-D8 precedent). Expiry is applied by an idempotent sweep run on every CA-07 offer read/response and by a TPO "run expiry check" action — **no scheduler exists**, so nothing runs while nobody uses the system; acceptance is still refused by date even if the sweep has not run. **Changed 2026-12-01 (Policy E, §17.1):** deadlines use the institute's IANA time zone (default Asia/Kolkata); valid through the end of the local date. |
+| D7 | A final placement record is created for every accepted offer (unique per offer). "Placed students" keeps the approved P9-D4 definition (selected application OR accepted offer); package statistics use each placed student's **best accepted** package so a student with several offers is counted once. **Changed 2026-12-01 (Policies B/C, §17.1):** one active accepted offer per student; a second only through a TPO/admin-approved upgrade; reports use active placement records. |
 | D8 | Interviewer feedback and scores are confidential (staff/recruiter only). Students see their schedule, attendance and the outcome only after the TPO publishes the round's results, plus an optional student-visible remark. |
-| D9 | Published results are final; a TPO/admin correction requires a reason and keeps old/new values in the history. |
+| D9 | Published results are final; a TPO/admin correction requires a reason and keeps old/new values in the history. **Extended 2026-12-01:** corrections are versioned (optimistic concurrency) and reach the reports. |
 | D10 | Notifications are in-app only (no e-mail/SMS provider exists). Each placement notification is written once per event key (`placement_notification_log`, unique per institute) — retries cannot duplicate it; the log is the observable delivery record. |
-| D11 | The TPO/admin can issue an offer directly (company of the drive must be verified and active); the recruiter-portal offer flow stays. |
+| D11 | The TPO/admin can issue an offer directly (company of the drive must be verified and active); the recruiter-portal offer flow stays. **Extended 2026-12-01:** a re-issue needs a reason and keeps the earlier terms in the offer history. |
 | D12 | (Added during implementation) With CA-07 on, a published drive whose company is later deactivated or loses verification takes **no new applications** (existing applications, rounds and offers are kept). |
 
 ## 4. Module status
@@ -156,7 +157,7 @@ expired).
 ## 11. Test evidence (all runs sequential; output in the session scratchpad)
 | Suite | Result |
 |---|---|
-| Backend SQLite, full (`pytest`, run on `9d8e90c`) | **1005 passed, 2 failed, 36 skipped, 15 errors** in 1 h 35 min. The 15 errors were caused by the run options: I passed `-p no:logging`, which removes the `caplog` fixture, so every test that uses it errors before starting (`test_ai_circuit` 1, `test_ai_pricing` 11, `test_mock_interview_coding_privacy` 1, `test_monitoring_phase10` 2 = 15). The 2 failures (`test_staging_gate`: `test_gate_value_never_logged`, `test_production_refuses_short_gate_token`) were subprocesses that exited with Windows `0xC0000142` (DLL init failed) while the machine was critically low on memory. The 5 affected files were re-run with default options: **64/64 passed**. Reconciled: **1022 passed / 0 failed / 36 skipped** (CA-06 baseline 998 + 24 CA-07). |
+| Backend SQLite, full (`pytest`, run on `9d8e90c`) | **1005 passed, 2 failed, 36 skipped, 15 errors** in 1 h 35 min. The 15 errors were caused by the run options: I passed `-p no:logging`, which removes the `caplog` fixture, so every test that uses it errors before starting (`test_ai_circuit` 1, `test_ai_pricing` 11, `test_mock_interview_coding_privacy` 1, `test_monitoring_phase10` 2 = 15). The 2 failures (`test_staging_gate`: `test_gate_value_never_logged`, `test_production_refuses_short_gate_token`) were subprocesses that exited with Windows `0xC0000142` (DLL init failed) while the machine was critically low on memory. The 5 affected files were re-run separately with default options: **64/64 passed**. **This was NOT a clean full run.** An earlier version of this handoff (and PROJECT_STATE / ROADMAP) reported "1022 passed / 0 failed / 36 skipped"; that number was an arithmetic aggregate of two separate invocations, not one execution, and is **withdrawn** (owner audit, 2026-12-01). The clean full run is in §17.6. |
 | CA-07 SQLite (`test_placement_recruitment.py`) | 24 passed |
 | `tests_pg_api` (fresh `campus_rls_test`, NOBYPASSRLS `app_user`) | **263 passed, 2 skipped** (Redis queue path; no isolated Redis) — includes the 2 CA-07 Postgres tests |
 | PG RLS + isolation list (9 files incl. `test_rls_postgres.py` with the 10 CA-07 tables) | **54 passed** |
@@ -184,16 +185,15 @@ A full placement, B ineligible, C duplicate, D deadline, E interview scheduling,
 H role permissions, I flag off / gate — all passing.
 
 ## 13. Known limitations
-P1–P10 in `docs/KNOWN_ISSUES.md` (in-app only + no scheduler; accepted offers not revocable; no CA-07 export;
-free-text interviewers; drives must be linked to a verified company to publish while on; staff offer list relies on
-RLS (pre-existing); no extra rate limit; no HOD/principal roles; UTC deadline; needs Placement Hub v2).
+As of the first submission: P1–P10 in `docs/KNOWN_ISSUES.md`. **Current status after the correction round: §17.8**
+(P2, P6, P8, P9 resolved on this branch; P1, P3, P4, P5, P7, P10 remain; new P11–P14).
 
 ## 14. Commits (branch `feature/ca-07-placement-recruitment`, base `85d9f7e`; local only)
 `441e96c` backend · `c5a2e12` tests · `e77532f` frontend · `cc79e15` frontend fixes + browser spec ·
 `9d8e90c` D12 (no applications once the company is inactive/unverified) · docs commit (this handoff, PROJECT_STATE,
 ROADMAP, KNOWN_ISSUES, README). Not pushed, no PR, not merged, not deployed.
 
-## 15. Risks and owner decisions needed
+## 15. Risks and owner decisions needed (first submission — answered by the owner on 2026-12-01, see §17.1)
 - **P2:** revoking an accepted offer / cancelling a placement — wanted, and does the student stay "placed"?
 - **P8:** real HOD / principal roles, or keep teacher-with-department-grant and admin?
 - **P9:** offer deadlines in UTC or an institute time zone?
@@ -204,5 +204,124 @@ ROADMAP, KNOWN_ISSUES, README). Not pushed, no PR, not merged, not deployed.
 - Decide whether to accept CA-07 (with limitations) or request changes.
 
 ## 16. Recommended next step
-Owner review of this handoff, the decisions in §15 and the branch diff `85d9f7e..HEAD`. **CA-07 is not closed, and
-CA-08 has not started.**
+Superseded by §17.11.
+
+## 17. Correction round (owner-approved, 2026-12-01)
+Status: **CORRECTION ROUND IMPLEMENTED AND VERIFIED LOCALLY — AWAITING OWNER REVIEW.** CA-07 is **not closed**; CA-08 not started.
+Same branch/worktree; base of this round `b451bff`; HEAD `45465f7` + this docs commit.
+
+### 17.1 Owner decisions (policies A–G, D1–D12)
+- **A — Revocation:** only TPO/admin revoke an accepted offer, with a mandatory reason (≥ 3 chars) and full audit
+  (`POST /recruitment/offers/{id}/revoke`, `kind` = `revoked` | `student_reneged`). Recruiters can only *request* it
+  (`POST /recruitment/recruiter/offers/{id}/revocation-request`, notifies TPOs). Student reneging is recorded by TPO/admin.
+- **B — Placement after revocation:** the placement record becomes `cancelled` (never deleted, kept in history); the student
+  stays placed only if another valid placement exists (`placement_recalculated` event with `student_still_placed`). One
+  transaction under the per-student lock.
+- **C — One accepted offer:** a student holds one active accepted offer by default. A TPO/admin-approved upgrade
+  (`POST /recruitment/offers/{id}/upgrade-approval`, table `placement_offer_upgrades`) lets the student accept one named new
+  offer; the old offer stays accepted until the new one is accepted, then the old offer is superseded (revoked) and its record
+  cancelled in the same transaction. Re-issuing the offer cancels the approval.
+- **D — Rejection guard:** an application with an accepted offer or active placement record cannot be rejected (single and
+  bulk, 409 `invalid_transition`); revoke first, then reject as a separate action.
+- **E — Time zone:** institute IANA zone in `institute_profiles.timezone` (NULL = `Asia/Kolkata`; admin sets it via
+  `PUT /recruitment/settings`; a client-sent zone never overrides it). An offer is valid through the end of its local
+  `expires_on` date (expired from local midnight); `placed_on` uses the local date; the UI shows the zone.
+- **F — HOD:** read-only, explicit department grant (TPO/admin), reports + records of granted departments only, no individual
+  packages, no write routes. **G — Principal:** read-only institute-wide oversight grant on a teacher account (admin only;
+  table `placement_principal_viewers`), separate from admin, no individual packages. Package aggregates are hidden for groups
+  smaller than 5.
+- **D1–D12:** D1/D2/D3/D5/D8/D10/D12 kept; D4/D6/D7 changed (as above); D9 reporting fixed (§17.4); D11 re-issue keeps the
+  terms immutable and records previous terms in history (re-issue needs a reason). The service docstring now lists D1–D12.
+
+### 17.2 What changed (27 files, +2647 / −392 vs `b451bff`)
+Backend: `models/{enums,placement_recruitment,institute_admin,__init__}.py`, `services/{placement_recruitment,
+placement_management,student_experience}.py`, `routers/{placement_recruitment,recruiters}.py`,
+`schemas/placement_recruitment.py`, migration `a3c5e7f9b1d2`. Tests: `tests/test_placement_recruitment.py` (updated),
+`tests/test_placement_recruitment_corrections.py` (new, 16), `tests_pg_api/test_placement_recruitment_corrections_pg.py`
+(new, 5), `tests/test_rls_postgres.py` (2 new tables). Frontend: `components/placement-recruitment/*` (Outcomes, Insight,
+Portal, Drives panels, `recruitmentApi.ts`, `recruitmentCore.ts`, `useRecruitmentAccess.ts`), `app/dashboard/placement-recruitment/page.tsx`,
+`components/offers/StudentOffersPanel.tsx`, `components/recruiter/recruiterApi.ts`, unit tests, `e2e/placement-recruitment.spec.ts`.
+- **Legacy recruiter withdraw race (P1 fix):** `POST /recruiters/offers/{id}/withdraw` takes the per-student lock, re-reads, and
+  writes with compare-and-set (`WHERE status='extended'`); 409 if the offer was answered meanwhile. Never overwrites an acceptance.
+- **Tenant filter (P6):** `GET /recruiters/offers` filters `Offer.tenant_id == current_user.tenant_id` explicitly.
+- **Record correction versioning:** `placement_records.version`; `PUT` requires `expected_version` (409 on a stale version);
+  only `confirmed` records can be corrected; history keeps every version.
+- **FKs:** placement records → offers/applications/drives no longer `ON DELETE CASCADE` (NO ACTION) — deleting an offer that has a
+  record is refused; institute deletion still cascades.
+- **Robustness:** a non-object `/recruitment/access` response no longer crashes the dashboard shell (`isAccess` guard).
+
+### 17.3 Migration `a3c5e7f9b1d2` (revises `f8b2c4d6e1a3`; additive)
+`offer_status` + `revoked` (Postgres, autocommit); `institute_profiles.timezone` (nullable); `placement_records.version`
+(default 1); tables `placement_principal_viewers`, `placement_offer_upgrades` (tenant FK, RLS ENABLE+FORCE, `tenant_isolation`
+policy); record FKs recreated without CASCADE. Downgrade refuses while any offer is `revoked`. Checked on a fresh throwaway DB
+(`mig_check2.py`): upgrade with existing data, RLS/policies, enum, defaults, NO ACTION FKs, refused offer delete, refused
+downgrade, downgrade, re-upgrade, institute-delete cascade — **PASSED**.
+
+### 17.4 Reports (D9)
+Source of truth = confirmed placement records (cancelled/revoked excluded); a student counts once (`placed_student_ids`
+ignores selected applications whose offer is revoked); department/batch attribution uses the record's snapshot (current section
+as fallback); inactive students stay in historical counts; corrected packages flow into package statistics; HOD sees only
+granted departments and scoped company counts; HOD/principal never see individual packages (aggregates suppressed below 5).
+`REPORT_DEFINITIONS` documents every figure (current vs historical).
+
+### 17.5 Scenarios 1–12 (where verified)
+| # | Scenario | Backend (SQLite) | Postgres | Browser |
+|---|---|---|---|---|
+| 1 | Revocation | `test_revocation_cancels_record_and_recalculates_placement` | `test_pg_revocation_new_tables_rls_and_read_only_roles` | CA-07 spec A (revoke → record cancelled → student told) |
+| 2 | Reneging | `test_student_reneging_and_still_placed_elsewhere` | — | — |
+| 3 | Approved upgrade | `test_upgrade_rules_and_atomicity`, `test_placement_record_correction_sync_and_double_counting` | `test_pg_concurrent_upgrade_acceptances_leave_one_active_offer` | — |
+| 4 | Unauthorised upgrade | `test_upgrade_rules_and_atomicity` | (same) | — |
+| 5 | Concurrent accept/withdraw | `test_legacy_withdraw_*` (lock + CAS simulated with a second session) | `test_pg_truly_concurrent_withdraw_and_accept_end_consistent`, `test_pg_legacy_withdraw_waits_for_lock_…` | — |
+| 6 | Report correction | `test_placement_record_correction_sync_and_double_counting` | — | — |
+| 7 | Rejection protection | `test_rejection_blocked_until_revoked`, `test_rejection_waits_for_concurrent_acceptance` | `test_pg_rejection_waits_for_lock_and_refuses_after_acceptance` | — |
+| 8 | Time-zone boundary | `test_kolkata_deadline_boundaries` (23:59/00:00/05:29/05:31 IST), `test_deadline_validation_and_placed_on_use_local_date`, `test_institute_timezone_setting_and_dst_zone` (New York DST), `test_scenario_f_offer_expiry_enforced` | — | CA-07 spec A shows the zone |
+| 9 | HOD scope | `test_hod_department_scope`, `test_hod_scope_snapshot_department_and_inactive_students` | read-only roles in `test_pg_revocation_…` | CA-07 spec B/H |
+| 10 | Principal scope | `test_principal_is_read_only_institute_wide_without_packages`, `test_role_matrix` | read-only roles in `test_pg_revocation_…` | CA-07 spec B/H |
+| 11 | Tenant isolation | `test_scenario_g_tenant_isolation`, `test_legacy_staff_offer_list_has_explicit_tenant_filter`, `test_withdraw_refuses_final_states_and_foreign_offers` | RLS on new tables + tenant filter (`test_pg_revocation_…`), RLS suite | CA-07 spec B/H (institute B switched off) |
+| 12 | Feature flags | `test_flag_off_every_route_404`, `test_flag_off_existing_offer_flow_unchanged`, `test_new_routes_flag_off_and_existing_behaviour_unchanged` | — | — |
+Scenarios 2–7 and 12 are verified at API level only (no browser test).
+
+### 17.6 Test evidence (sequential; exact context; output in the session scratchpad)
+**Full backend run (the only full-suite figure):** HEAD `50e51ea`, started 2026-12-01 09:30:08 +05:30, worktree
+`D:\Campus_Ai-ca-07\backend`, command
+`env -u RLS_TEST_DATABASE_URL .venv/Scripts/python -m pytest -p no:cacheprovider -rfEs --tb=short --junitxml=…`
+(normal capture/logging; nothing else running) → **1074 collected: 1038 passed, 0 failed, 0 errors, 36 skipped**, 15 warnings,
+6731.5 s (1:52:11), exit 0. The 36 skips are the opt-in Postgres RLS files (no `RLS_TEST_DATABASE_URL`) and the 2 opt-in live
+storage tests. `45465f7` changes frontend files only.
+**Focused runs (not added to the above):** `test_placement_recruitment.py` 24 passed; `test_placement_recruitment_corrections.py`
+16 passed; 12 related placement/offer/recruiter/student-experience files 232 passed / 0 failed.
+**Postgres (fresh throwaway `campus_rls_test` on a disposable `postgres:16` container, app role NOBYPASSRLS):**
+`tests_pg_api` **268 passed, 2 skipped** (Redis not configured); RLS + isolation files **55 passed**.
+**Frontend:** `tsc --noEmit` clean; ESLint 0 errors (2 pre-existing warnings); unit **304/304**.
+**Browser (Playwright, serial, production build with all CA-04…CA-07 build flags on, backend on a throwaway Postgres as
+`app_user`, fresh seed):** smoke **4/4**; CA-07 **2/2**, repeated on the same data **2/2**; CA-04 **2/2**; CA-05 **2 passed, 1 failed,
+1 not run** in the final serial pass, then **4/4** on an immediate re-run (intermittent, not CA-07 code — KNOWN_ISSUES P15;
+it also passed 4/4 in the earlier pass of this session); CA-06 **3/3**; mocked `recruiter-invite-and-offers.spec.ts` **10/10**
+(6/10 before the `isAccess` fix in `45465f7`). Spec fixes made in this round were test-selector races only (row-scoped
+"Open", role-based locators, exact text).
+
+### 17.7 Withdrawn claim
+The earlier "backend 1022 passed / 0 failed / 36 skipped" (§11, PROJECT_STATE) combined one run with re-runs of 5 files and
+is **withdrawn**; §17.6 is the only full-suite result.
+
+### 17.8 Limitations after the correction round (`docs/KNOWN_ISSUES.md`)
+Resolved on the branch: **P2, P6, P8, P9**. Still open: **P1** (in-app notifications only, no scheduler), **P3** (no CSV/XLSX
+export of CA-07 reports), **P4** (interviewers are free-text), **P5** (rollout: link drives, create missing records), **P7** (no
+extra rate limiting), **P10** (needs Placement Hub v2). New: **P11** (time-zone database in the production image — Asia/Kolkata
+always works), **P12** (expiry sweep writes during GET, no scheduler), **P13** (single-column FKs to existing tables), **P14**
+(reports not load-tested), **P15** (CA-05/CA-06 announcement double render makes a CA-05 browser assertion flaky — not CA-07).
+No e-mail/SMS provider is configured or tested; nothing claims it is.
+
+### 17.9 Risks
+- Rollout order: migrate (`a3c5e7f9b1d2` after `f8b2c4d6e1a3`), keep flags off, then enable one pilot institute only.
+- Downgrade refuses while revoked offers exist (by design).
+- P11: confirm the production image resolves non-default zones (or add `tzdata`) before an institute picks another zone.
+
+### 17.10 Commits (local only)
+`8c8ebfd` backend · `d647b71` tests · `50e51ea` frontend · `45465f7` access guard + spec stabilisation · docs commit.
+Not pushed, no PR, not merged, not deployed. Flags unchanged and default off; no institute enabled.
+
+### 17.11 Recommendation
+Every approved P0/P1/P2 item is implemented and verified; no open item blocks acceptance.
+Recommendation: **ACCEPT** (with documented limitations P1, P3–P5, P7, P10–P15) — owner's decision. Next: owner review
+of `b451bff..HEAD`; on acceptance, close CA-07 in the docs. Do not start CA-08 without separate approval.

@@ -1,6 +1,6 @@
 # CampusAI — Known Issues (product gaps)
 
-**Last updated:** 2026-11-30 (CA-07 implemented on its branch, limitations P1–P10 below, awaiting owner review; CA-06 closed by the owner with documented limitations S1–S8 below — still open; CA-05 closed by the owner with documented limitations; CA-04 closed with documented limitations; CA-03 closed; notes below). Source: read-only product gap discovery audit of the release
+**Last updated:** 2026-12-01 (CA-07 correction round on its branch: P2, P6, P8, P9 resolved there, P11–P14 added, awaiting owner review; CA-06 closed by the owner with documented limitations S1–S8 below — still open; CA-05 closed by the owner with documented limitations; CA-04 closed with documented limitations; CA-03 closed; notes below). Source: read-only product gap discovery audit of the release
 baseline (`origin/main` `9a11af7`), checked against source code. Nothing listed here has been fixed on `main`; CA-03 branch notes are marked inline.
 
 **Release blockers, pilot limitations and risks** (AI caps, dependency advisories, CI, staging, email alerts, backups,
@@ -39,7 +39,7 @@ repeated here. Phase IDs below use the official CampusAI `CA-` scheme (`docs/ROA
 
 - Recruiter `suspended` status is enforced but no API sets it; offer `expires_on` is stored but not enforced. → CA-07
   (**CA-07 branch, flag on:** company deactivation sets `suspended`; offer expiry is enforced on every response route and
-  offers move to `expired` — `docs/SESSION_HANDOFF_CA-07.md`; unchanged while the flag is off)
+  offers move to `expired` in the institute's time zone — `docs/SESSION_HANDOFF_CA-07.md`; unchanged while the flag is off)
 - Notifications cover 7 event types; leave, verification, new-assignment, offer and approval events notify no one. → CA-10
 - No email provider and no scheduler exist anywhere (blocks forgot-password, reminders, auto-expiry). → CA-03.8 / CA-02
 - Marks, attendance edits, grading and leave/verification decisions are not audited; upserts overwrite silently. → CA-05
@@ -88,19 +88,26 @@ departments/sections/subjects; exports are not rate-limited.
 | S7 | Stored study-material files open through the existing `/files/sign-download`; not exercised against real storage in CA-06 | hosted storage verification (CA-05 A2) |
 | S8 | Pre-existing (not CA-06): with CA-05 off, the legacy `POST /assignments` looks up the section without a tenant check; the CA-06 notification it triggers is still limited to the creator's own institute | CA-01 |
 
-## CA-07 limitations (branch `feature/ca-07-placement-recruitment`; awaiting owner review — `docs/SESSION_HANDOFF_CA-07.md` §13)
+## CA-07 limitations (branch `feature/ca-07-placement-recruitment`; awaiting owner review — `docs/SESSION_HANDOFF_CA-07.md` §13, §17.8)
+P1–P10 are issue identifiers (not severities) and are distinct from CA-06 S1–S8. "Resolved on branch" = fixed and verified by automated tests on the CA-07 branch; nothing is merged or deployed.
+
 | # | Limitation | Next |
 |---|---|---|
 | P1 | Placement notifications are **in-app only** (no e-mail/SMS/push provider) and there is **no scheduler**: offer expiry and "expires soon" reminders are applied whenever offers are viewed/answered or by the TPO's "Run expiry check"; acceptance after the deadline is always refused by date | CA-02 / CA-10 |
-| P2 | An **accepted offer cannot be revoked** and a placement record cannot be cancelled (only corrected); whether a student whose offer is revoked stays "placed" needs an owner decision | owner decision |
+| P2 | ~~An accepted offer cannot be revoked and a placement record cannot be cancelled~~ | **Resolved on branch (2026-12-01, Policies A/B):** TPO/admin revoke with a reason (`revoked`; student reneging recorded the same way), record `cancelled` (kept), placement recalculated; recruiters can only request; tested SQLite + Postgres |
 | P3 | No CSV/XLSX export of the CA-07 reports (the existing Placement Hub analytics export remains) | CA-10 |
 | P4 | Interviewers are free-text names, not user accounts: no interviewer accounts, assignments or interviewer-side clash detection (student-side overlap detection exists) | future |
 | P5 | While CA-07 is on, a drive can only be (re)published when linked to a verified, active company — existing unlinked drives must be linked first; offers accepted before CA-07 need "Create missing records" | rollout step |
-| P6 | Pre-existing (not CA-07): `GET /recruiters/offers` (staff oversight) has no explicit tenant filter and relies on Postgres RLS; observed, not changed | CA-01 |
+| P6 | ~~Pre-existing: `GET /recruiters/offers` (staff oversight) has no explicit tenant filter and relies on Postgres RLS~~ | **Resolved on branch (2026-12-01):** explicit `tenant_id` filter; tested on SQLite (no RLS) and Postgres |
 | P7 | CA-07 endpoints are not rate-limited beyond authentication (same as CA-06 S6) | CA-10 |
-| P8 | No HOD or principal role exists: HOD = a teacher granted department read access by an admin; principal = the institute `admin` account | owner decision if real roles are wanted |
-| P9 | Offer deadlines are calendar dates checked against the **UTC** date (inclusive): in India an offer stays acceptable until 05:30 IST the next morning | owner decision (institute time zone) |
+| P8 | ~~No HOD or principal role; principal = the full-write `admin` account~~ | **Resolved on branch (2026-12-01, Policies F/G):** read-only HOD (department grants by TPO/admin) and principal (oversight grant by admin) scopes on teacher accounts, without individual packages; admin unchanged. Still no dedicated `UserRole` values (grant-based by design) |
+| P9 | ~~Offer deadlines checked against the UTC date~~ | **Resolved on branch (2026-12-01, Policy E):** institute IANA time zone (`institute_profiles.timezone`, default Asia/Kolkata); valid through the end of the local date; boundary + DST tests |
 | P10 | CA-07 needs Placement Hub v2 on for the institute; students browse and apply on the Placement Hub page (the CA-07 page shows their journey) | by design |
+| P11 | The production image (Debian slim) may lack a system time-zone database and `tzdata` is pinned for Windows only: Asia/Kolkata always works (exact +05:30 fallback); other zones are refused when saved unless the server can resolve them | verify at deployment / add `tzdata` dependency (owner) |
+| P12 | Mutation on read: offer lists, the journey and reports run the idempotent expiry sweep (writes expiries + reminders during GET) because no scheduler exists | CA-10 (scheduler) |
+| P13 | Foreign keys from CA-07 tables to drives / applications / offers / departments are single-column (application code enforces the institute; RLS stamps the row); composite tenant FKs would need unique `(id, tenant_id)` on existing tables | future hardening |
+| P14 | Reports aggregate in SQL but still load one small row per placed student / placement record (no pagination of totals); not load-tested | CA-10 |
+| P15 | Not CA-07 code — found during the CA-07 browser regression: the student Overview can show a section announcement in two widgets (generic `AnnouncementsFeed` and the CA-06 Home "Announcements" card), so `classroom.spec.ts` E+F (strict `getByText(annTitle)`) failed once in three runs (passed 4/4 alone and in the other two serial runs). No CA-05/CA-06 file changed on the CA-07 branch | CA-05/CA-06 owner: decide whether both widgets should show it; make the spec assertion scoped |
 
 ## Redundancies (for CA-10 cleanup)
 Legacy placement pages alongside Placement Hub v2 (two eligibility engines, three analytics surfaces); orphan
