@@ -1,6 +1,6 @@
 # CampusAI — Known Issues (product gaps)
 
-**Last updated:** 2026-12-01 (CA-07 correction round on its branch: P2, P6, P8, P9 resolved there, P11–P14 added, awaiting owner review; CA-06 closed by the owner with documented limitations S1–S8 below — still open; CA-05 closed by the owner with documented limitations; CA-04 closed with documented limitations; CA-03 closed; notes below). Source: read-only product gap discovery audit of the release
+**Last updated:** 2026-12-01 (CA-07 closed by the owner with documented limitations — P2, P6, P8, P9 resolved during CA-07, P1, P3–P5, P7, P10–P15 still open; CA-06 closed by the owner with documented limitations S1–S8 below — still open; CA-05 closed by the owner with documented limitations; CA-04 closed with documented limitations; CA-03 closed; notes below). Source: read-only product gap discovery audit of the release
 baseline (`origin/main` `9a11af7`), checked against source code. Nothing listed here has been fixed on `main`; CA-03 branch notes are marked inline.
 
 **Release blockers, pilot limitations and risks** (AI caps, dependency advisories, CI, staging, email alerts, backups,
@@ -80,7 +80,7 @@ departments/sections/subjects; exports are not rate-limited.
 | # | Limitation | Next |
 |---|---|---|
 | S1 | Reminders are computed in-app only; no scheduled / e-mail / push delivery (no scheduler, no e-mail provider) | CA-02 / CA-10 |
-| S2 | No interview-round or schedule data exists, so neither tracking nor notifications for interviews; offer expiry is shown, not enforced | CA-07 — **implemented on `feature/ca-07-placement-recruitment` (flag on): rounds, schedules, in-app interview/expiry notifications, expiry enforcement; awaiting owner review** |
+| S2 | No interview-round or schedule data exists, so neither tracking nor notifications for interviews; offer expiry is shown, not enforced | CA-07 — **implemented on `feature/ca-07-placement-recruitment` (flag on): rounds, schedules, in-app interview/expiry notifications, expiry enforcement; CA-07 closed by the owner 2026-12-01 (not merged)** |
 | S3 | Attendance is recorded per day per section, so subject-wise attendance cannot be shown | future data-model decision |
 | S4 | Résumé PDF font (DejaVu Sans) lacks Indic scripts (e.g. Devanagari): such characters print as missing glyphs | add a Noto font + shaping if needed |
 | S5 | Doubts module reused unchanged; teacher-side doubt scoping still open (CA-05 C3) | CA-10 |
@@ -88,7 +88,7 @@ departments/sections/subjects; exports are not rate-limited.
 | S7 | Stored study-material files open through the existing `/files/sign-download`; not exercised against real storage in CA-06 | hosted storage verification (CA-05 A2) |
 | S8 | Pre-existing (not CA-06): with CA-05 off, the legacy `POST /assignments` looks up the section without a tenant check; the CA-06 notification it triggers is still limited to the creator's own institute | CA-01 |
 
-## CA-07 limitations (branch `feature/ca-07-placement-recruitment`; awaiting owner review — `docs/SESSION_HANDOFF_CA-07.md` §13, §17.8)
+## CA-07 limitations (accepted at closure 2026-12-01 — open items still open; branch `feature/ca-07-placement-recruitment`; `docs/SESSION_HANDOFF_CA-07.md` §17.8, §18)
 P1–P10 are issue identifiers (not severities) and are distinct from CA-06 S1–S8. "Resolved on branch" = fixed and verified by automated tests on the CA-07 branch; nothing is merged or deployed.
 
 | # | Limitation | Next |
@@ -108,6 +108,8 @@ P1–P10 are issue identifiers (not severities) and are distinct from CA-06 S1�
 | P13 | Foreign keys from CA-07 tables to drives / applications / offers / departments are single-column (application code enforces the institute; RLS stamps the row); composite tenant FKs would need unique `(id, tenant_id)` on existing tables | future hardening |
 | P14 | Reports aggregate in SQL but still load one small row per placed student / placement record (no pagination of totals); not load-tested | CA-10 |
 | P15 | Not CA-07 code — found during the CA-07 browser regression: the student Overview can show a section announcement in two widgets (generic `AnnouncementsFeed` and the CA-06 Home "Announcements" card), so `classroom.spec.ts` E+F (strict `getByText(annTitle)`) failed once in three runs (passed 4/4 alone and in the other two serial runs). No CA-05/CA-06 file changed on the CA-07 branch | CA-05/CA-06 owner: decide whether both widgets should show it; make the spec assertion scoped |
+
+Note (closure, 2026-12-01): round Rename / History controls exist in the CA-07 drive rounds UI since `50e51ea`; their API routes are tested, but no browser or unit test exercises the two controls (`docs/SESSION_HANDOFF_CA-07.md` §18.1).
 
 ## Redundancies (for CA-10 cleanup)
 Legacy placement pages alongside Placement Hub v2 (two eligibility engines, three analytics surfaces); orphan

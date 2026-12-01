@@ -25,8 +25,8 @@ a `CA-` identifier. The earlier "Phase 0 / 10–20" numbers below are recorded o
 | CA-04 | Institute Administration & Academic Structure | Phase 13 | **CLOSED (Owner Accepted with Documented Limitations)** — CA-04.11 enforcement transferred to CA-05 |
 | CA-05 | Teaching & Classroom Management | Phase 14 | **CLOSED (Owner Accepted with Documented Limitations)** — storage verified on a local Supabase Storage server only; enforcement only with the flag on |
 | CA-06 | Student Experience & Lifecycle | Phase 15 | **CLOSED (Owner Accepted with Documented Limitations)** — reminder delivery deferred; interview/offer-expiry items deferred to CA-07 |
-| CA-07 | Placement & Recruitment Management | Phase 16 | **CORRECTION ROUND IMPLEMENTED AND VERIFIED LOCALLY — AWAITING OWNER REVIEW** (not closed; flags off; P2/P6/P8/P9 resolved on branch; open P1, P3–P5, P7, P10–P15) |
-| CA-08 | AI Career Intelligence & RAG Engineering | Phase 17 | Future planned |
+| CA-07 | Placement & Recruitment Management | Phase 16 | **CLOSED (Owner Accepted with Documented Limitations)**, 2026-12-01 — flags off; P2/P6/P8/P9 resolved; open P1, P3–P5, P7, P10–P15 |
+| CA-08 | AI Career Intelligence & RAG Engineering | Phase 17 | **PLANNED / NOT STARTED** (needs separate owner approval) |
 | CA-09 | AI Mock Interview & Assessment Platform | Phase 18 | Future planned |
 | CA-10 | Analytics, Communication & Platform Optimization | Phase 19 | Future planned |
 | CA-11 | Extended College Department Management | Phase 20 | Future planned |
@@ -151,10 +151,11 @@ interview schedules and offer-expiry notifications/enforcement (CA-07), subject-
 - Student data export
 
 ## CA-07 — Placement & Recruitment Management
-**STATUS: CORRECTION ROUND IMPLEMENTED AND VERIFIED LOCALLY — AWAITING OWNER REVIEW** (2026-12-01; not closed; owner policies A–G applied). Branch
+**STATUS: CLOSED (Owner Accepted with Documented Limitations), 2026-12-01.** Record: `docs/SESSION_HANDOFF_CA-07.md` §18 (owner policies A–G applied in the correction round, §17). Branch
 `feature/ca-07-placement-recruitment` from `85d9f7e`; modules A–L behind `PLACEMENT_RECRUITMENT_ENABLED` + tenant allow-list (default off).
 Covers the CA-06 deferrals (interview rounds/schedules, interview and offer-expiry notifications, offer-expiry enforcement — in-app,
-no scheduler). Correction round: offer revocation/reneging, one accepted offer + approved upgrade, rejection guard, institute time zone, read-only HOD/principal, record-based reports. Limitations (`docs/KNOWN_ISSUES.md`): P2/P6/P8/P9 resolved on branch; P1, P3–P5, P7, P10–P15 open; evidence: `docs/SESSION_HANDOFF_CA-07.md` §17.
+no scheduler). Correction round: offer revocation/reneging, one accepted offer + approved upgrade, rejection guard, institute time zone, read-only HOD/principal, record-based reports. Limitations (`docs/KNOWN_ISSUES.md`): P2/P6/P8/P9 resolved; P1, P3–P5, P7, P10–P15 open and accepted; evidence: `docs/SESSION_HANDOFF_CA-07.md` §17.6, §18.3 (full backend
+suite ran at `50e51ea`; later commits frontend-only / docs-only). Not pushed/merged/deployed.
 - Company verification
 - Recruiter management
 - Placement drives
@@ -166,6 +167,7 @@ no scheduler). Correction round: offer revocation/reneging, one accepted offer +
 - Final placement records and reports
 
 ## CA-08 — AI Career Intelligence & RAG Engineering
+**STATUS: PLANNED / NOT STARTED.** Requires separate, explicit owner approval before any branch, worktree or code.
 - AI Career Mentor
 - Document ingestion
 - Chunking and embeddings

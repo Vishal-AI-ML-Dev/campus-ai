@@ -1,10 +1,10 @@
 # Session Handoff — CA-07 — Placement & Recruitment Management
 
 **Official name:** CA-07 — Placement & Recruitment Management (previous ID: Phase 16).
-**Status:** **CORRECTION ROUND IMPLEMENTED AND VERIFIED LOCALLY — AWAITING OWNER REVIEW** (implementation authorized
-2026-11-30; owner audit → owner-approved correction round 2026-12-01, §17; not closed). Flags default **off**. Local
-commits only: no push, no PR, no merge, no deployment.
-**Sessions:** 2026-11-30 (implementation), 2026-12-01 (correction round, §17).
+**Status:** **CLOSED — OWNER ACCEPTED WITH DOCUMENTED LIMITATIONS** (2026-12-01, §18). Implementation authorized
+2026-11-30; owner audit → owner-approved correction round 2026-12-01 (§17) → owner acceptance 2026-12-01 (§18). Flags default
+**off**; no institute enabled. Local commits only: no push, no PR, no merge, no deployment.
+**Sessions:** 2026-11-30 (implementation), 2026-12-01 (correction round, §17; documentation-only closure, §18).
 
 > Do not silently continue into CA-08 (or CA-01/CA-02) from a CA-07 session.
 
@@ -67,7 +67,7 @@ listed) / IMPLEMENTED / DEFERRED / NOT IMPLEMENTED.
 | H Feedback and results | **VERIFIED** | Draft result (outcome, score 0-100, confidential feedback, student remark) by staff or the drive's recruiter; absent cannot pass; publish (TPO/admin) makes pass/fail final and visible; correction only by TPO/admin with reason, old/new kept, student notified; students never receive feedback or scores (schema has no such field) |
 | I Offers | **VERIFIED** | TPO/admin issue (shortlisted/selected application, verified active company, deadline required, not in the past, ≤ 1 year), withdraw (reason), history; student accept / decline once (compare-and-set under the per-student lock; expected-status check); **expiry enforced** by date on both the new and the existing response route; `expired` status set by the idempotent sweep (D6); recruiter-portal offers follow the same company/deadline rules with CA-07 on |
 | J Notifications | **VERIFIED (in-app only)** | New in-app events: interview scheduled / rescheduled / cancelled, round result (+ correction), offer extended (TPO path), offer expiring (≤ 2 days, once per deadline), offer expired (student + issuer), offer response (to the issuer), placement confirmed. Existing: drive published, application status. One delivery per event key; log visible to staff. **E-mail / SMS / push and scheduled delivery are not built** (no provider, no scheduler) |
-| K Final placement records | **VERIFIED** | One record per accepted offer (unique), snapshot of company, role, package, joining, department, batch; corrections by TPO/admin with reason (old/new in history); "create missing records" for offers accepted before CA-07 (idempotent). Multiple offers: one record each; the student counts once (D7). Revoking an accepted offer is **not** supported (see §13) |
+| K Final placement records | **VERIFIED** | One record per accepted offer (unique), snapshot of company, role, package, joining, department, batch; corrections by TPO/admin with reason (old/new in history); "create missing records" for offers accepted before CA-07 (idempotent). Multiple offers: one record each; the student counts once (D7). Revoking an accepted offer is **not** supported (see §13) — *first submission; added in the correction round (§17.1, Policies A/B)* |
 | L Dashboards and reports | **VERIFIED** | Overview (companies, verifications pending, drives, applications, shortlisted, in interview, selected, open/accepted offers, placed, packages); reports by department / batch / company / drive (conversion), offers by status, with the written definitions (`REPORT_DEFINITIONS`); TPO/admin institute-wide (admin = principal), HOD = granted departments only (403 otherwise); students: own journey; recruiters: own company. CSV export of the CA-07 reports is **not** built (the existing Placement Hub analytics export remains) |
 
 ## 5. Backend changes
@@ -207,7 +207,8 @@ ROADMAP, KNOWN_ISSUES, README). Not pushed, no PR, not merged, not deployed.
 Superseded by §17.11.
 
 ## 17. Correction round (owner-approved, 2026-12-01)
-Status: **CORRECTION ROUND IMPLEMENTED AND VERIFIED LOCALLY — AWAITING OWNER REVIEW.** CA-07 is **not closed**; CA-08 not started.
+Status at submission: correction round implemented and verified locally, submitted for owner review. **Superseded: CA-07 CLOSED —
+Owner Accepted with Documented Limitations, 2026-12-01 (§18).**
 Same branch/worktree; base of this round `b451bff`; HEAD `45465f7` + this docs commit.
 
 ### 17.1 Owner decisions (policies A–G, D1–D12)
@@ -323,5 +324,52 @@ Not pushed, no PR, not merged, not deployed. Flags unchanged and default off; no
 
 ### 17.11 Recommendation
 Every approved P0/P1/P2 item is implemented and verified; no open item blocks acceptance.
-Recommendation: **ACCEPT** (with documented limitations P1, P3–P5, P7, P10–P15) — owner's decision. Next: owner review
-of `b451bff..HEAD`; on acceptance, close CA-07 in the docs. Do not start CA-08 without separate approval.
+Recommendation: **ACCEPT** (with documented limitations P1, P3–P5, P7, P10–P15). **Owner decision 2026-12-01: accepted
+with documented limitations — see §18.** Do not start CA-08 without separate approval.
+
+## 18. Official closure (owner decision, 2026-12-01)
+**CA-07 — Placement & Recruitment Management — CLOSED — OWNER ACCEPTED WITH DOCUMENTED LIMITATIONS.** Owner acceptance is
+final. Closure is documentation-only: no code, test, migration or flag changed, and nothing was re-run to close (§18.3).
+
+### 18.1 Accepted scope — 12 modules (statuses in §4 as amended by §17)
+1 Companies (A) · 2 Recruiters (B) · 3 Placement drives (C) · 4 Eligibility (D) · 5 Student applications (E, reused Placement
+Hub v2) · 6 Shortlisting (F) · 7 Interview rounds (G) · 8 Feedback and results (H) · 9 Offers and expiry (I, incl. the correction
+round's revocation, reneging, one accepted offer + approved upgrade, institute time zone) · 10 Notifications (J, **in-app only**)
+· 11 Placement records (K, incl. cancellation and versioned corrections) · 12 Dashboards and reports (L, incl. read-only HOD and
+principal scopes without individual packages). Nothing beyond §4/§17 is claimed.
+Frontend notes kept with the closure:
+- No CSV/XLSX export of CA-07 reports (P3).
+- Round **Rename** and **History** controls were added to the drive rounds table in `50e51ea` (the earlier owner audit noted
+  them as missing). Their backend routes (`PUT /recruitment/rounds/{id}`, `GET /recruitment/rounds/{id}/history`) are covered
+  by API tests, but **no browser or unit test exercises these two controls** — they are type-checked, linted and built only.
+
+### 18.2 Accepted limitations (`docs/KNOWN_ISSUES.md`)
+Resolved during CA-07 (entries and resolution history kept): **P2** accepted-offer revocation · **P6** explicit tenant filter
+on `GET /recruiters/offers` · **P8** read-only HOD / principal scopes · **P9** institute-time-zone expiry.
+Open and accepted: **P1** in-app notifications only, no scheduler / e-mail / SMS · **P3** no CA-07 report export · **P4**
+interviewers are free-text names · **P5** rollout steps (link existing drives to verified companies; create missing records) ·
+**P7** no additional CA-07 rate limiting · **P10** Placement Hub v2 dependency · **P11** production time-zone database to be
+verified for non-default zones · **P12** expiry writes can happen on offer reads (no scheduler) · **P13** some relationships
+lack composite tenant keys · **P14** reports not load-tested · **P15** CA-05/CA-06 announcement duplication makes a CA-05
+browser assertion flaky (not CA-07 code).
+
+### 18.3 Verification record (unchanged by the closure; nothing re-run to close — details §17.6)
+- **Full backend:** 1,074 collected → **1,038 passed, 0 failed, 0 errors, 36 skipped**, exit code 0; executed at commit
+  **`50e51ea`** with normal pytest capture and no other heavy suite running. The later `45465f7` changed frontend files only and
+  `b25cec4` / the closure commit are documentation only; the full backend suite was **not** run on the final HEAD.
+- PostgreSQL API **268 passed, 2 skipped** (Redis not configured) · PostgreSQL RLS + tenant isolation **55 passed** · migration
+  check **passed**.
+- Frontend unit **304/304** · TypeScript clean · ESLint **0 errors**.
+- Browser: smoke **4/4** · CA-07 **2/2**, repeated **2/2** · CA-04 **2/2** · CA-05: first serial run 2 passed, 1 failed (the
+  announcement-duplication check, P15), 1 not run; immediate re-run **4/4** · CA-06 **3/3** · mocked recruiter/offers **10/10**.
+- The earlier "1022 passed" figure remains withdrawn (§17.7).
+
+### 18.4 Flags, Git and next phase
+- `PLACEMENT_RECRUITMENT_ENABLED` off by default, `PLACEMENT_RECRUITMENT_TENANT_IDS` empty, `NEXT_PUBLIC_PLACEMENT_RECRUITMENT_ENABLED`
+  off; Placement Hub v2 requirement/gate unchanged. No real institute enabled.
+- Branch `feature/ca-07-placement-recruitment` (worktree `D:\Campus_Ai-ca-07`, from `85d9f7e`); commits `441e96c` … `b25cec4`
+  + closure commit. Not pushed, no PR, not merged, not deployed.
+- **CA-08 — AI Career Intelligence & RAG Engineering: PLANNED / NOT STARTED.** No CA-08 branch or worktree; it needs separate,
+  explicit owner approval.
+- **CA-01 and CA-02 remain DEFERRED BY OWNER** and outstanding; both must be addressed before a real college pilot or
+  production readiness.
