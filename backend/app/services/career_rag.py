@@ -375,6 +375,46 @@ def _excerpt(claim: str) -> str:
     return "“" + (c[:117] + "..." if len(c) > 120 else c) + "”"
 
 
+def _remove_markers(answer: str, strip: list[tuple[tuple[int, int], str]]) -> str:
+    """Remove the citation markers ``ref`` that lie inside each (start, end) span of ``answer``.
+
+    Only the marker and the spaces/tabs directly before it (or after it, at the start of a
+    line) are removed; a line left holding nothing but removed markers is dropped. All other
+    text, including markers of other sentences, is kept exactly.
+    """
+    cuts: set[tuple[int, int]] = set()
+    for (start, end), ref in strip:
+        for m in _CITE.finditer(answer, start, end):
+            if m.group(1).upper() != ref:
+                continue
+            a, b = m.start(), m.end()
+            while a > 0 and answer[a - 1] in " \t":
+                a -= 1
+            if a == 0 or answer[a - 1] in "\r\n":  # at the start of a line: take the spaces after it
+                while b < len(answer) and answer[b] in " \t":
+                    b += 1
+            cuts.add((a, b))
+    if not cuts:
+        return answer
+    gone = [False] * len(answer)
+    for a, b in cuts:
+        for i in range(a, b):
+            gone[i] = True
+    out: list[str] = []
+    pos = 0
+    for line in answer.splitlines(keepends=True):
+        lo, hi = pos, pos + len(line)
+        pos = hi
+        body_end = lo + len(line.rstrip("\r\n"))
+        kept = "".join(answer[i] for i in range(lo, body_end) if not gone[i])
+        if not kept.strip() and any(gone[lo:body_end]):
+            continue  # the line held only removed markers
+        out.append(kept + answer[body_end:hi])
+    result = "".join(out)
+    # A dropped last line leaves its predecessor's line break dangling at the end.
+    return result.rstrip() if answer == answer.rstrip() else result
+
+
 def postprocess(raw: dict, passages: list[dict], evidence_skills: set[str], profile_shared: bool) -> dict:
     """Validate citations claim by claim (R22), label grounding and add quality notes.
 
@@ -404,23 +444,24 @@ def postprocess(raw: dict, passages: list[dict], evidence_skills: set[str], prof
     sourced_part = answer[: general_at.start()] if general_at else answer
     cited: list[str] = []
     unverified: list[tuple[str, list[str]]] = []
-    strip: list[tuple[str, str]] = []
+    strip: list[tuple[tuple[int, int], str]] = []  # ((start, end) of the sentence holding it, ref)
 
     def _support(claim: str, ref: str) -> verify.Check:
         return verify.check_claim(claim, by_ref[ref]["text"])
 
     # 2. Claim by claim. A marker on a sentence without factual content ("According to
     # your institute's guide [S1]:") applies to the next sentence.
-    pending: list[tuple[str, str]] = []  # (sentence holding the marker, ref)
-    for claim in verify.split_claims(sourced_part):
+    pending: list[tuple[tuple[int, int], str]] = []  # (span of the sentence holding the marker, ref)
+    for claim, c_start, c_end in verify.split_claim_spans(sourced_part):
+        span = (c_start, c_end)
         own = []
         for r in _CITE.findall(claim):
             if r.upper() in valid_refs and r.upper() not in own:
                 own.append(r.upper())
         if own and not verify.content_terms(_CITE.sub("", claim)):
-            pending.extend((claim, r) for r in own)
+            pending.extend((span, r) for r in own)
             continue
-        marks = pending + [(claim, r) for r in own]
+        marks = pending + [(span, r) for r in own]
         pending = []
         if marks:  # inline citations: each must support this claim
             checks = [(holder, ref, _support(claim, ref)) for holder, ref in marks]
@@ -474,15 +515,16 @@ def postprocess(raw: dict, passages: list[dict], evidence_skills: set[str], prof
                 unverified.append((claim, ["uncited_figure_not_in_sources"]))
     strip.extend(pending)  # markers with no following claim support nothing: not shown
     cited = list(dict.fromkeys(cited))
-    # 3. Markers that do not support their claim are removed from that claim.
-    for claim, ref in strip:
-        fixed = re.sub(rf"\[\s*{ref}\s*\]", "", claim, flags=re.I).replace("  ", " ").replace(" .", ".")
-        answer = answer.replace(claim, fixed, 1)
+    # 3. Markers that do not support their claim are removed from that claim, by position (the
+    # claim text is normalised, so a text match missed a marker on the next line or after
+    # extra spaces - audit finding 2026-12-01). Markers of other claims are untouched.
+    answer = _remove_markers(answer, strip)
     if unverified:
         flags.append("unverified_claims")
         for _, reasons in unverified:
             flags.extend(r for r in reasons if r in ("number_mismatch", "date_mismatch", "negation_mismatch",
-                                                     "antonym_mismatch", "uncited_figure_not_in_sources"))
+                                                     "antonym_mismatch", "scope_mismatch",
+                                                     "uncited_figure_not_in_sources"))
     if cited and not unverified:
         grounding = "grounded"
     elif cited:

@@ -11,12 +11,20 @@ at least one claim that uses it passes ALL of these checks against that passage:
   deadlines, times) occurs in that passage sentence;
 * month / weekday names in the claim occur in that passage sentence;
 * polarity - a negation ("not", "never", "without", ...) or an antonym
-  (mandatory/optional, allowed/prohibited, ...) is not flipped.
+  (mandatory/optional, allowed/prohibited, ...) is not flipped;
+* scope - an exclusive word ("only", "solely", "exclusively") in the claim also occurs
+  in that passage sentence. This is the ONLY scope check: an added qualifier without
+  such a word ("Final-year students need 75%") is not detected.
 
 Claims are checked one by one (sentences / bullet lines). A cited claim that
-fails is reported as unverified and its marker is removed. Uncited sentences
-with figures that occur in no passage are reported too. Passages that make
-contradicting statements are detected and flagged.
+fails is reported as unverified and its marker is removed (by position, so a
+marker on the next line or after extra spaces is removed too). Uncited sentences
+with figures that occur in no passage are reported too. Passages from different
+documents whose near-identical sentences differ in figures or negation are flagged
+as conflicting; antonym contradictions (mandatory vs optional) are NOT flagged.
+
+Known limits: a true paraphrase may be marked unverified (e.g. "no less than 75%" reads
+as a negation flip); an uncited rule without a figure or date is not checked.
 
 These are heuristics: they reduce, and make visible, unsupported statements;
 they cannot prove an answer faithful and they do not eliminate hallucinations.
@@ -61,6 +69,10 @@ _ANTONYMS = [
     ({"paid"}, {"unpaid", "free"}),
     ({"online", "remote"}, {"offline", "onsite", "in-person"}),
 ]
+# Exclusive scope words ("Only final-year students ...") narrow a rule; a claim using one is not
+# supported by a sentence that has none (audit finding 2026-12-01). Other scope changes (an
+# added qualifier without such a word, "all" vs "most", ...) are NOT detected.
+_RESTRICTORS = {"only", "solely", "exclusively", "sole"}
 _UNIT_TOKENS = {"lpa", "ctc", "inr", "rs", "usd", "pm", "am", "gpa", "cgpa", "sgpa", "kb", "mb", "gb"}
 # Words that carry no factual content for support checks (incl. meta words about sources).
 _STOP = frozenset("""
@@ -135,22 +147,41 @@ def _negated(tokens: list[str]) -> bool:
     return any(t in _NEGATIONS for t in tokens)
 
 
+def split_claim_spans(answer: str) -> list[tuple[str, int, int]]:
+    """Sentences / bullet lines of an answer with their (start, end) offsets in ``answer``.
+
+    The claim text is normalised (list marker stripped, a marker-only fragment such as a
+    "[S1]" on the next line or after extra spaces joined to the sentence before with one
+    space), so it may differ from ``answer[start:end]``; the offsets always point at the
+    original text. Citation markers are therefore removed by position, never by text match.
+    """
+    out: list[tuple[str, int, int]] = []
+    pos = 0
+    for line in answer.splitlines(keepends=True):
+        base, pos = pos, pos + len(line)
+        body = line.rstrip("\r\n\x0b\x0c\x1c\x1d\x1e\x85\u2028\u2029")
+        lm = _LIST_MARK.match(body)
+        seg_start = lm.end() if lm else 0
+        for sm in [*_SPLIT.finditer(body, seg_start), None]:
+            seg_end = sm.start() if sm else len(body)
+            raw = body[seg_start:seg_end]
+            s = raw.strip()
+            if s:
+                a = base + seg_start + (len(raw) - len(raw.lstrip()))
+                b = a + len(s)
+                if out and _MARKERS_ONLY.match(s):
+                    # "... drives. [S1]" - the marker belongs to the sentence before
+                    out[-1] = (f"{out[-1][0]} {s}", out[-1][1], b)
+                else:
+                    out.append((s, a, b))
+            if sm:
+                seg_start = sm.end()
+    return out
+
+
 def split_claims(answer: str) -> list[str]:
     """Sentences / bullet lines of an answer (list markers stripped)."""
-    out: list[str] = []
-    for line in answer.splitlines():
-        line = _LIST_MARK.sub("", line).strip()
-        if not line:
-            continue
-        for s in _SPLIT.split(line):
-            s = s.strip()
-            if not s:
-                continue
-            if out and _MARKERS_ONLY.match(s):
-                out[-1] = f"{out[-1]} {s}"  # "... drives. [S1]" - the marker belongs to the sentence before
-            else:
-                out.append(s)
-    return out
+    return [c for c, _, _ in split_claim_spans(answer)]
 
 
 def passage_sentences(text: str) -> list[str]:
@@ -198,6 +229,8 @@ def check_claim(claim: str, passage_text: str) -> Check:
                (claim_words & side_b and swords & side_a and not swords & side_b):
                 reasons.append("antonym_mismatch")
                 break
+        if claim_words & _RESTRICTORS and not swords & _RESTRICTORS:
+            reasons.append("scope_mismatch")
         if coverage < 0.5 or matched < 2:
             reasons.append("low_coverage")
         cand = Check(not reasons, coverage, matched, reasons, sent)

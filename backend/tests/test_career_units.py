@@ -14,6 +14,7 @@ from app.services import career_documents as docs
 from app.services import career_rag as rag
 from app.services import career_resume as resume
 from app.services import career_skills as vocab
+from app.services import career_verify as verify
 
 
 def make_pdf(pages: list[str]) -> bytes:
@@ -475,3 +476,78 @@ def test_r22_marker_after_the_full_stop_belongs_to_that_sentence():
     assert out["grounding"] == "grounded" and [c["ref"] for c in out["citations"]] == ["S1"]
     bad = _pp("Students need at least 50 percent attendance to register for campus placement drives. [S1]")
     assert bad["grounding"] == "unverified" and "[S1]" not in bad["answer"]
+
+
+# --------------------------------------------------------------------------
+# R22 audit corrections (2026-12-01): markers removed by position; exclusive-scope check
+# --------------------------------------------------------------------------
+WRONG = "Students need at least 60 percent attendance to register for campus placement drives."
+RIGHT = "Students need at least 75 percent attendance to register for campus placement drives."
+RESUME_RULES = _p("S2", "Resumes must fit on one page and list verified projects first.", doc_id=2, title="Resume rules")
+
+
+def test_r22_wrong_figure_marker_on_the_next_line_is_removed():
+    for answer in (f"{WRONG}\n[S1]", f"{WRONG}\n[S1]\nPractise mock interviews every week.", f"{WRONG}\r\n  [ S1 ]  "):
+        out = _pp(answer)
+        assert out["grounding"] == "unverified" and out["citations"] == [], answer
+        assert "S1" not in out["answer"], out["answer"]
+        assert out["answer"].startswith(WRONG)  # the claim text itself is unchanged
+    nxt = _pp(f"{WRONG}\n[S1]\nPractise mock interviews every week.")
+    assert nxt["answer"] == f"{WRONG}\nPractise mock interviews every week."
+
+
+def test_r22_wrong_figure_marker_after_extra_whitespace_is_removed():
+    for answer in (f"{WRONG}  [S1]", f"{WRONG[:-1]}  [S1].", f"{WRONG[:-1]}\t[S1]", f"- {WRONG}   [S1]"):
+        out = _pp(answer)
+        assert out["grounding"] == "unverified" and "S1" not in out["answer"], (answer, out["answer"])
+    assert _pp(f"{WRONG[:-1]}  [S1].")["answer"] == WRONG
+
+
+def test_r22_multiple_citations_in_one_answer_are_handled_independently():
+    # Same claim cites a supporting and a non-supporting passage: only the bad marker goes.
+    out = _pp(f"{RIGHT[:-1]} [S1] [S2].", [ATTEND, RESUME_RULES])
+    assert [c["ref"] for c in out["citations"]] == ["S1"] and out["grounding"] == "partial"
+    assert "[S1]" in out["answer"] and "[S2]" not in out["answer"]
+    # The same ref used by two claims: removed only where it does not support the claim.
+    two = _pp(f"{RIGHT[:-1]} [S1].\n{WRONG[:-1]}  [S1].")
+    assert two["grounding"] == "partial" and two["answer"] == f"{RIGHT[:-1]} [S1].\n{WRONG}"
+
+
+def test_r22_mixed_verified_and_unverified_claims_keep_valid_citations():
+    answer = (f"- {RIGHT[:-1]} [S1].\n"
+              "- Resumes may run to three pages.\n  [S2]\n"
+              "- Resumes must fit on one page and list verified projects first [S2].\n"
+              "General guidance: practise 2 aptitude tests a week.")
+    out = _pp(answer, [ATTEND, RESUME_RULES])
+    assert out["grounding"] == "partial"
+    assert [c["ref"] for c in out["citations"]] == ["S1", "S2"]
+    assert out["answer"] == (f"- {RIGHT[:-1]} [S1].\n- Resumes may run to three pages.\n"
+                             "- Resumes must fit on one page and list verified projects first [S2].\n"
+                             "General guidance: practise 2 aptitude tests a week.")
+    assert any("three pages" in n for n in out["notes"])
+
+
+def test_r22_valid_citations_and_text_are_left_exactly_as_written():
+    for answer in (f"{RIGHT[:-1]} [S1].", f"{RIGHT}\n[S1]", f"{RIGHT}  [S1]", f"{RIGHT[:-1]}  [ S1 ] ."):
+        out = _pp(answer)
+        assert out["grounding"] == "grounded" and out["answer"] == answer, answer
+
+
+def test_r22_split_claim_spans_point_at_the_original_text():
+    text = "- First rule is here.  Second rule.\n[S1]\n\n2) Third line [S2]."
+    spans = verify.split_claim_spans(text)
+    assert [c for c, _, _ in spans] == verify.split_claims(text)
+    assert [text[a:b] for _, a, b in spans] == ["First rule is here.", "Second rule.\n[S1]", "Third line [S2]."]
+
+
+def test_r22_exclusive_scope_words_need_support_in_the_passage():
+    only = _pp("Only final-year students need at least 75 percent attendance to register for campus "
+               "placement drives [S1].")
+    assert only["citations"] == [] and only["grounding"] == "unverified"
+    assert "scope_mismatch" in only["quality_flags"] and "[S1]" not in only["answer"]
+    restricted = _p("S1", "Only final-year students may register for campus placement drives.")
+    assert _pp("Only final-year students may register for campus placement drives [S1].",
+               [restricted])["grounding"] == "grounded"
+    # Documented limitation: an added qualifier WITHOUT an exclusive word is not detected.
+    assert _pp("Final-year students need at least 75 percent attendance to register for campus "
+               "placement drives [S1].")["grounding"] == "grounded"
