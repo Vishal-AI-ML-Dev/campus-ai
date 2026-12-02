@@ -175,12 +175,16 @@ def student_daily_limit(db: Session, user: User) -> int:
 
 
 def enforce_start_quota(db: Session, user: User, s: MockInterviewSession) -> None:
-    """CA-09 M5: the quota is consumed when an interview STARTS (after consent).
+    """CA-09 M5: both quotas are consumed when an interview STARTS (after consent).
 
-    Locks the student's row (Postgres; no-op on SQLite) like ``create_session``,
-    so a parallel create or start of the same student is serialized, then refuses
-    with 429 if this start would exceed the daily limit. The session's own
-    pending reservation is not counted twice.
+    Same lock order as ``create_session`` + ``enforce_create`` (student row, then
+    institute row; Postgres row locks, no-ops on SQLite), so parallel creates and
+    starts of a student / an institute are serialized. Refuses with 429 if this
+    start would exceed the student's daily limit or the institute's monthly
+    session cap. The session's own pending reservation is never counted twice:
+    usage is counted per session ROW (pending OR started), and the start turns
+    the row from pending into started in one UPDATE, so a duplicate start cannot
+    charge again.
     """
     db.execute(select(User.id).where(User.id == user.id).with_for_update())
     limit = student_daily_limit(db, user)
@@ -190,15 +194,34 @@ def enforce_start_quota(db: Session, user: User, s: MockInterviewSession) -> Non
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
             detail=f"You can start up to {limit} practice interviews per day.",
         )
+    if not ops_enabled_for(user.tenant_id):
+        return
+    month_sessions = effective(db, user.tenant_id).limits.get("tenant_sessions_per_month")
+    if month_sessions is None:
+        return
+    db.execute(select(Tenant.id).where(Tenant.id == user.tenant_id).with_for_update(key_share=True))
+    if tenant_sessions_this_month(db, user.tenant_id, exclude_session_id=s.id) >= month_sessions:
+        db.rollback()  # release the row locks
+        raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=MSG_TENANT_SESSIONS)
 
 
-def tenant_sessions_this_month(db: Session, tenant_id: int) -> int:
-    return int(db.scalar(
-        select(func.count(MockInterviewSession.id)).where(
-            MockInterviewSession.tenant_id == tenant_id,
-            MockInterviewSession.created_at >= month_start(),
-        )
-    ) or 0)
+def tenant_sessions_this_month(db: Session, tenant_id: int, *, exclude_session_id: int | None = None) -> int:
+    """The institute's monthly session usage (CA-09 owner decision 2026-12-02).
+
+    = interviews STARTED this calendar month (UTC, ``started_at``) + interviews
+    still PENDING (``setup``: reservations, at most one per student). A session
+    that ended before it started (consent declined, cancelled, failed) has no
+    ``started_at`` and is no longer ``setup``, so its reservation is released
+    automatically and idempotently. Previously every CREATED session counted for
+    the month, so a declined interview used institute capacity.
+    """
+    conditions = [
+        MockInterviewSession.tenant_id == tenant_id,
+        or_(MockInterviewSession.status == "setup", MockInterviewSession.started_at >= month_start()),
+    ]
+    if exclude_session_id is not None:
+        conditions.append(MockInterviewSession.id != exclude_session_id)
+    return int(db.scalar(select(func.count(MockInterviewSession.id)).where(*conditions)) or 0)
 
 
 def tenant_tokens_this_month(db: Session, tenant_id: int) -> int:
