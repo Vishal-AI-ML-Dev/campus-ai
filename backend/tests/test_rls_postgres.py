@@ -113,6 +113,9 @@ RLS_TABLES = [
     # CA-07 correction round (migration a3c5e7f9b1d2).
     "placement_principal_viewers",
     "placement_offer_upgrades",
+    # CA-10 oversight grants (migration d4f6a8c0e2b3).
+    "oversight_department_grants",
+    "oversight_principal_grants",
 ]
 
 
