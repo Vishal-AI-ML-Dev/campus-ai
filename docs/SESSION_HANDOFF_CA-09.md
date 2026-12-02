@@ -285,3 +285,25 @@ off in code; containers were stopped afterwards.
 **M5 status: NOT RESOLVED — one check outstanding.** Checks 1, 2, 3 and 5 passed. Check 4 (Playwright, incl. the three
 consent tests and the consent step in every flow) has never run after the M5 change; the last browser evidence (6/6 ×2,
 §7) predates M5 and does not cover it.
+
+### 13.8 Playwright (check 4) — completed 2026-12-02
+
+Stack: disposable Postgres 16 (`app_user`), backend (development; `AI_MOCK_INTERVIEW_ENABLED=true`,
+`AI_MOCK_INTERVIEW_TENANT_IDS=1`, video flags for institute 1 only — set in the shell for this throwaway stack, not in
+code), stub worker `scripts/e2e/stub_interview_worker.py` (no LLM, nothing paid), `next start` of a build made with
+`NEXT_PUBLIC_API_BASE_URL=http://localhost:8000`, `NEXT_PUBLIC_MOCK_INTERVIEW_ENABLED=true`,
+`NEXT_PUBLIC_MOCK_INTERVIEW_VIDEO_ENABLED=true`; accounts from `backend/scripts/seed_ca08_e2e.py` (A=1, B=2, C=3).
+Command: `cd frontend && E2E_VIDEO=1 API_URL=http://localhost:8000 FRONTEND_URL=http://localhost:3000 npx playwright test e2e/mock-interview.spec.ts`
+(+ `E2E_*` accounts and password from the scratchpad, never printed).
+
+| Run | Free memory with the stack up | Exit | Result |
+|---|---|---|---|
+| 1 (HEAD `af4e4e2`) | 5 700 MB — **below the 6 GB guard; run under a one-time owner override** (owner answer 2026-12-02) | 1 | **8 passed, 1 failed** (1.3 min). The decline test failed on `end_reason`: it read the session LIST, whose summary schema has never included `end_reason`. Not a product defect: the database showed the declined session `abandoned`, `end_reason = consent_declined`, consent `declined`, and the test's earlier steps (declined heading and explanation, **zero** stub calls) had passed; its later steps (direct start → 409, back to setup) did not run |
+| — | — | — | Owner-approved one-line **test-spec** fix `a7dc759` (read `end_reason` from the session detail); no product code changed |
+| 2 (HEAD `a7dc759`, fresh DB + fresh seed) | 6 353 MB (within the guard) | 0 | **9 passed, 0 failed, 0 skipped** (84 s): consent step shown unticked / blocking / listing what is sent; decline → explanation, `consent_declined`, direct start 409, **0 stub calls**; consent → start, AI called only afterwards; text interview → report → history; cancel before start; early end + late-abandon guard; provider outage + retry; isolation/roles; video with Chromium's fake camera (simulation, not a real device) |
+
+Backend log of run 2: none of the answer texts present; 0 ERROR lines. Stack and container stopped afterwards.
+
+**M5: RESOLVED** (2026-12-02). Evidence: SQLite consent + JD/quota tests with mutation checks (§13.4, §13.6); migration
+down/up/up, full `tests_pg_api` 275/0/2, RLS 40/0/0, full backend 1 143/0/47 (§13.7; backend run at `826bbee`, the later
+`a7dc759` changes only the browser spec); Playwright 9/9 (this section). Real-device voice/video is **not** claimed (M3).
