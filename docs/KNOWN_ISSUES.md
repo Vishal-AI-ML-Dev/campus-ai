@@ -145,6 +145,19 @@ R1–R26 are CA-08 issue identifiers (not severities), distinct from CA-06 S1–
 
 **CA-08 gates before enabling ANY pilot institute** (still required after the owner accepted CA-08 on 2026-12-01; acceptance did not resolve them): (1) R25 — live-validate the relevant AI features on the deployed model, or pin an explicitly tested `GROQ_MODEL`; (2) R20 — Linux staging run of `worker.py` with Redis; (3) R24 — mitigation, or a clear label/restriction for pasted-résumé ATS analyses; (4) R1 — staging run of the full stack; (5) every deployment and security acceptance check required for production (governance caps OQ-2, provider terms OQ-3, `check_compose_prod.py`). All CA-08 flags stay OFF and the institute allow-list empty until the owner approves.
 
+## CA-09 findings and limitations (IN PROGRESS — awaiting owner acceptance; branch `feature/ca-09-ai-mock-interview-assessment`; `docs/SESSION_HANDOFF_CA-09.md`)
+
+| ID | Issue | Status / gate |
+|---|---|---|
+| M1 | **Fixed 2026-12-02 (`9495288`).** Finish/abandon (`end_session`) wrote the session unconditionally, so a request that loaded it while in progress could flip a completed interview to abandoned, or reopen an abandoned one as completed (eligible for a report), and overwrite its plan meta. Now conditional on the session still being active (first terminal transition wins), as the coding round already did. SQLite regression tests (3, failed before the fix), Postgres parallel test, browser late-abandon check | — |
+| M2 | The interview engine (question generation, evaluation, report) was **not** run against a live provider in CA-09; only the deterministic stub / stubbed engine. Same item as CA-08 **R25** (global `GROQ_MODEL` = `openai/gpt-oss-120b`, a reasoning model). The worker uses structured output with a JSON fallback and the backend validates and recomputes every report score, but live quality and schema adherence are unverified. **Open** | **pilot gate** (with R25): owner-approved live smoke on synthetic data |
+| M3 | Voice (browser speech) and video were verified only by unit tests and a Chromium **fake camera**; the real-device matrix (Phase 5 A1, Phase 6 RD-01…RD-24), screen readers and Hindi/Hinglish recognition remain untested. **Open** | real-device acceptance before enabling voice/video for an institute |
+| M4 | Coding round: all 24 problems are still drafts (production serves none); student code is never executed; Phase 8 gates G2–G5 and human security acceptance are open. **Open** | named human reviewer + G2–G5 before enabling coding |
+| M5 | Owner decision pending (no change made): the CA-08 AI-processing consent covers mentor/résumé/ATS only; a mock interview sends the résumé the student explicitly selects for that session to the AI worker without that consent record. **Open, decision** | owner: keep the per-session choice, or also require the CA-08 consent |
+| M6 | Local test-environment notes (not product defects): on Windows a Docker Postgres must be addressed as `127.0.0.1` (with `localhost` new connections hung); the browser stack needs the frontend built with `NEXT_PUBLIC_API_BASE_URL` (CSP `connect-src`); a full browser run uses 5 of the 10 daily interviews per student | documented in `frontend/e2e/README.md` |
+
+CA-09 does **not** resolve any CA-08 pilot gate above (R20, R24, R25, R1, deployment/security checks). All CA-09-relevant flags stay OFF and every allow-list stays empty.
+
 ## Redundancies (for CA-10 cleanup)
 Legacy placement pages alongside Placement Hub v2 (two eligibility engines, three analytics surfaces); orphan
 `/dashboard/face` demo page; `/dashboard/analytics` meaning differs by role; `/v1` + unversioned API and Bearer +

@@ -1,5 +1,7 @@
 # AI Mock Interview — Project State
 
+> **CA-09 (2026-12-02, in progress — awaiting owner acceptance):** this subsystem is the scope of CampusAI phase CA-09. Verified on the integrated CA-08 baseline; finish/abandon lost-update defect fixed (`end_session`, KNOWN_ISSUES M1); browser spec `frontend/e2e/mock-interview.spec.ts` + stub `scripts/e2e/stub_interview_worker.py` added. Current status and evidence: `docs/SESSION_HANDOFF_CA-09.md` (supersedes the release table below for CA-09).
+
 _Last updated: 2026-11-25 (later). **PHASE 10 — BATCHES 10.2–10.10 EXECUTED LOCALLY, UNCOMMITTED; VERDICT: NOT
 PRODUCTION READY** (`specs/phase-10-production-readiness.md` §10–§11). Owner decisions this session: OQ-2 = off in
 code / required in production; OQ-4 = external free monitors; D7 = decide later; D8 = 1 institute / 100 students /
