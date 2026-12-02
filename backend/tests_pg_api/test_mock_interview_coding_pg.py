@@ -18,7 +18,7 @@ import threading
 
 import pytest
 
-from flowkit import _d
+from flowkit import _d, mi_grant
 
 BASE = "/v1/mock-interview"
 
@@ -44,6 +44,7 @@ def _start(student, **coding):
         "difficulty": "easy", **({"coding": coding} if coding else {})})
     assert r.status_code == 201, _d(r)
     sid = r.json()["id"]
+    mi_grant(student, sid)  # CA-09 M5
     r = student.post(f"{BASE}/sessions/{sid}/start")
     assert r.status_code == 200, _d(r)
     return sid

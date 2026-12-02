@@ -17,6 +17,7 @@ from app.core.db import SessionLocal
 from app.models import AIUsageEvent
 from app.observability import ai_alerts, alerts
 from app.services import ai_circuit, ai_usage
+from tests import mi_consent
 
 BASE = "/v1/mock-interview"
 TURN = {"action": "opening", "level": "medium", "provider": "fake",
@@ -203,7 +204,7 @@ def transport(monkeypatch):
 def test_open_breaker_skips_the_worker_and_writes_a_circuit_open_row(breaker, transport, make_user):
     user = make_user("circuit@x.edu")
     calls = transport((502, {"detail": "x"}))
-    with ai_usage.usage_context(user.tenant_id, user.id):
+    with mi_consent.scope(user.tenant_id, user.id):  # CA-09 M5: a consented session
         for _ in range(5):
             with pytest.raises(engine.InterviewEngineUnavailable):
                 engine.interview_turn({"transcript": []})
@@ -229,6 +230,7 @@ def test_student_gets_the_usual_503_quickly_when_open(client, make_user, token_h
         ai_circuit.allow("plan")
         ai_circuit.record("plan", success=False)
     started = time.perf_counter()
+    mi_consent.grant(client.post, BASE, sid, headers=h)  # CA-09 M5
     r = client.post(f"{BASE}/sessions/{sid}/start", headers=h)
     elapsed = time.perf_counter() - started
     assert r.status_code == 503 and "Nothing you typed was lost" in r.text

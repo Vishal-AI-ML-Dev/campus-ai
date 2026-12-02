@@ -18,6 +18,7 @@ import app.services.mock_interview_ai as engine
 from app.core.config import settings
 from tests.test_mock_interview_reports import HR, TECH, FakeReporter
 from tests.test_mock_interview_sessions import BASE, FakeEngine, _create, _student
+from tests import mi_consent
 
 ANSWERS = [
     "I led a team of four in my final year project and shipped it a week early.",
@@ -70,6 +71,7 @@ def _run(client, make_user, token_header, reporter, *, mode, interview_type, sou
     assert created.status_code == 201, created.text
     sid = created.json()["id"]
     assert created.json()["mode"] == mode
+    mi_consent.grant(client.post, BASE, sid, headers=h)  # CA-09 M5
     assert client.post(f"{BASE}/sessions/{sid}/start", headers=h).status_code == 200
     for seq, (text, source) in enumerate(zip(ANSWERS, sources), start=1):
         body = {"turn_seq": seq, "answer": text}
@@ -181,6 +183,7 @@ def test_history_labels_and_report_flow_per_mode(client, make_user, token_header
     for mode in ("text", "voice", "video"):
         extra = {} if mode == "text" else {"mode": mode}
         sid = _create(client, h, **extra).json()["id"]
+        mi_consent.grant(client.post, BASE, sid, headers=h)  # CA-09 M5
         client.post(f"{BASE}/sessions/{sid}/start", headers=h)
         client.post(f"{BASE}/sessions/{sid}/answer", json={"turn_seq": 1, "answer": ANSWERS[0]}, headers=h)
         client.post(f"{BASE}/sessions/{sid}/finish", headers=h)

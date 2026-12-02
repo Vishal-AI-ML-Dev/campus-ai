@@ -19,6 +19,7 @@ import app.models as models
 from app.core.config import ai_governance_issues, settings
 from app.services import ai_circuit, ai_governance, ai_usage
 from app.services import mock_interview_ai
+from tests import mi_consent
 
 
 @pytest.fixture(autouse=True)
@@ -507,7 +508,7 @@ def test_interview_calls_respect_kill_switch_and_platform_cap(monkeypatch, make_
     user = make_user("s@x.edu")
     worker = FakeWorker(monkeypatch, (200, {"plan": {}, "provider": "t"}), (200, {"plan": {}, "provider": "t"}))
     monkeypatch.setattr(settings, "AI_DISABLED_FEATURES", "mock_interview")
-    with ai_usage.usage_context(user.tenant_id, user.id):
+    with mi_consent.scope(user.tenant_id, user.id):  # CA-09 M5: a consented session
         with pytest.raises(mock_interview_ai.InterviewEngineUnavailable) as info:
             mock_interview_ai.plan_interview({})
     assert info.value.refused == "feature_disabled" and info.value.circuit_open
@@ -516,7 +517,7 @@ def test_interview_calls_respect_kill_switch_and_platform_cap(monkeypatch, make_
 
     monkeypatch.setattr(settings, "AI_DISABLED_FEATURES", "")
     _on(monkeypatch, AI_PLATFORM_DAILY_REQUEST_MAX="1")
-    with ai_usage.usage_context(user.tenant_id, user.id):
+    with mi_consent.scope(user.tenant_id, user.id):  # CA-09 M5: a consented session
         assert mock_interview_ai.plan_interview({})["plan"] == {}
         with pytest.raises(mock_interview_ai.InterviewEngineUnavailable) as info:
             mock_interview_ai.plan_interview({})
@@ -528,7 +529,7 @@ def test_interview_quota_signal_from_usage_block(monkeypatch, make_user):
     _on(monkeypatch)
     user = make_user("s@x.edu")
     FakeWorker(monkeypatch, (200, {"plan": {}, "provider": "t", "usage": {"quota_exhausted": True}}))
-    with ai_usage.usage_context(user.tenant_id, user.id):
+    with mi_consent.scope(user.tenant_id, user.id):  # CA-09 M5: a consented session
         mock_interview_ai.plan_interview({})
     assert ai_governance.cooldown_remaining() > 0
 
@@ -539,7 +540,7 @@ def test_interview_outright_quota_failure_starts_cooldown(monkeypatch, make_user
     user = make_user("s@x.edu")
     worker = FakeWorker(monkeypatch, (429, {"detail": "AI provider quota exhausted"}),
                         (200, {"action": "end", "provider": "t"}))
-    with ai_usage.usage_context(user.tenant_id, user.id):
+    with mi_consent.scope(user.tenant_id, user.id):  # CA-09 M5: a consented session
         with pytest.raises(mock_interview_ai.InterviewEngineUnavailable):
             mock_interview_ai.interview_turn({})
         assert ai_governance.cooldown_remaining() > 0
@@ -560,7 +561,7 @@ def test_student_text_never_triggers_interview_quota_pause(monkeypatch, make_use
     FakeWorker(monkeypatch,
                (200, {"action": "follow_up", "question": {"text": words}, "provider": "t"}),
                (502, {"detail": words}))
-    with ai_usage.usage_context(user.tenant_id, user.id):
+    with mi_consent.scope(user.tenant_id, user.id):  # CA-09 M5: a consented session
         mock_interview_ai.interview_turn({})
         with pytest.raises(mock_interview_ai.InterviewEngineUnavailable):
             mock_interview_ai.interview_turn({})

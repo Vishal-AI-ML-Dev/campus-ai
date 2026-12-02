@@ -18,6 +18,7 @@ import app.services.mock_interview_ai as engine
 from app.core.config import settings
 from app.core.db import SessionLocal
 from app.services.mock_interview import utcnow
+from tests import mi_consent
 
 BASE = "/v1/mock-interview"
 
@@ -116,6 +117,7 @@ def _started(client, h, **overrides):
     created = _create(client, h, **overrides)
     assert created.status_code == 201, created.text
     sid = created.json()["id"]
+    mi_consent.grant(client.post, BASE, sid, headers=h)  # CA-09 M5
     started = client.post(f"{BASE}/sessions/{sid}/start", headers=h)
     assert started.status_code == 200, started.text
     return sid, started.json()
@@ -308,6 +310,7 @@ def test_duplicate_and_conflicting_submissions(client, make_user, token_header, 
 def test_start_is_idempotent(client, make_user, token_header, flag, fake):
     _, h = _student(make_user, token_header)
     sid, s1 = _started(client, h)
+    mi_consent.grant(client.post, BASE, sid, headers=h)  # CA-09 M5
     s2 = client.post(f"{BASE}/sessions/{sid}/start", headers=h).json()
     assert s2["turns"] == s1["turns"]
     assert len(fake.plan_calls) == 1 and len(fake.turn_calls) == 1
@@ -349,13 +352,16 @@ def test_start_failure_then_retry_reuses_plan(client, make_user, token_header, f
     _, h = _student(make_user, token_header)
     sid = _create(client, h).json()["id"]
     fake.fail_plan = True
+    mi_consent.grant(client.post, BASE, sid, headers=h)  # CA-09 M5
     assert client.post(f"{BASE}/sessions/{sid}/start", headers=h).status_code == 503
     fake.fail_plan = False
     fake.fail_turn = True
+    mi_consent.grant(client.post, BASE, sid, headers=h)  # CA-09 M5
     assert client.post(f"{BASE}/sessions/{sid}/start", headers=h).status_code == 503
     state = client.get(f"{BASE}/sessions/{sid}", headers=h).json()
     assert state["status"] == "setup" and state["awaiting"] == "start"
     fake.fail_turn = False
+    mi_consent.grant(client.post, BASE, sid, headers=h)  # CA-09 M5
     s = client.post(f"{BASE}/sessions/{sid}/start", headers=h).json()
     assert s["status"] == "in_progress"
     assert len(fake.plan_calls) == 2  # one failed + one success; not re-planned on the 3rd try
@@ -400,6 +406,7 @@ def test_active_session_recovery_and_single_active_rule(client, make_user, token
     assert client.post(f"{BASE}/sessions/{sid}/finish", headers=h).json()["status"] == "completed"
     assert client.post(f"{BASE}/sessions/{sid}/abandon", headers=h).json()["status"] == "completed"
     assert _answer(client, h, sid, 2, "late").status_code == 409
+    mi_consent.grant(client.post, BASE, sid, headers=h)  # CA-09 M5
     assert client.post(f"{BASE}/sessions/{sid}/start", headers=h).status_code == 409
     assert client.get(f"{BASE}/sessions/active", headers=h).json() is None
     listed = client.get(f"{BASE}/sessions", headers=h).json()
@@ -579,4 +586,5 @@ def test_ai_steps_are_rate_limited_per_student(client, make_user, token_header, 
     _, other = _student(make_user, token_header, "b@x.edu")
     assert _create(client, other).status_code == 201
     osid = client.get(f"{BASE}/sessions/active", headers=other).json()["id"]
+    mi_consent.grant(client.post, BASE, osid, headers=other)  # CA-09 M5
     assert client.post(f"{BASE}/sessions/{osid}/start", headers=other).status_code == 200

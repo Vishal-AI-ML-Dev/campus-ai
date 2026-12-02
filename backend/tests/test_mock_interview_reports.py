@@ -18,6 +18,7 @@ import app.services.mock_interview_ai as engine
 import app.services.mock_interview_report as report_svc
 from app.core.config import settings
 from app.core.db import SessionLocal
+from tests import mi_consent
 from tests.test_mock_interview_sessions import (
     BASE,
     FakeEngine,
@@ -214,6 +215,7 @@ def test_eligibility(client, make_user, token_header, flag, fake, reporter):
     _, h = _student(make_user, token_header)
     created = _create(client, h).json()["id"]
     assert client.post(f"{BASE}/sessions/{created}/report", headers=h).status_code == 409  # setup
+    mi_consent.grant(client.post, BASE, created, headers=h)  # CA-09 M5
     client.post(f"{BASE}/sessions/{created}/start", headers=h)
     r = client.post(f"{BASE}/sessions/{created}/report", headers=h)
     assert r.status_code == 409 and "Finish" in r.json()["detail"]  # in progress

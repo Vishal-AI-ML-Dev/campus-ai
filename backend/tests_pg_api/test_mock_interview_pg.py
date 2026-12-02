@@ -21,7 +21,7 @@ import time
 
 import pytest
 
-from flowkit import _d
+from flowkit import _d, mi_grant
 
 BASE = "/v1/mock-interview"
 
@@ -104,6 +104,7 @@ def _started(actor, **kw):
     r = _create(actor, **kw)
     assert r.status_code == 201, _d(r)
     sid = r.json()["id"]
+    mi_grant(actor, sid)  # CA-09 M5
     s = actor.post(f"{BASE}/sessions/{sid}/start")
     assert s.status_code == 200, _d(s)
     return sid
@@ -204,6 +205,7 @@ def test_pg_mi_parallel_starts_plan_once(campus, sql, mi_flag, fake):
     sid = _create(a.student).json()["id"]
     fake.delay = 0.5
     actors = [_fresh_actor(campus, a.student, f"s{i}") for i in range(5)]
+    mi_grant(a.student, sid)  # CA-09 M5
     codes = _parallel(5, lambda i: actors[i].post(f"{BASE}/sessions/{sid}/start").status_code)
     assert codes.count(200) >= 1 and set(codes) <= {200, 409}, codes
     assert fake.plan_calls == 1 and fake.turn_calls == 1, (fake.plan_calls, fake.turn_calls)
@@ -301,3 +303,41 @@ def test_pg_mi_parallel_finish_and_abandon_agree_on_one_end(campus, sql, mi_flag
         assert (final_status, end_reason) in {("completed", "ended_by_candidate"), ("abandoned", "abandoned")}
         assert sql("SELECT status FROM mock_interview_sessions WHERE id = :i",
                    {"i": sid}, tenant=a.tenant) == [{"status": final_status}]
+
+
+def test_pg_mi_consent_race_isolation_and_no_ai_without_it(campus, sql, mi_flag, fake):
+    """CA-09 M5 on real Postgres (RLS, app_user): no consent -> no AI call;
+    conflicting decisions racing -> exactly one stored, every response agrees;
+    another institute cannot read or record a decision for the session."""
+    from app.services.mock_interview_consent import NOTICE_VERSION
+
+    a, b = campus.a, campus.b
+    plans_before = fake.plan_calls
+    sid = _create(a.student).json()["id"]
+    assert a.student.post(f"{BASE}/sessions/{sid}/start").status_code == 409
+    assert fake.plan_calls == plans_before
+
+    body = {"notice_version": NOTICE_VERSION}
+    assert b.student.get(f"{BASE}/sessions/{sid}/consent").status_code == 404
+    assert b.student.post(f"{BASE}/sessions/{sid}/consent", json={**body, "decision": "granted"}).status_code == 404
+    assert sql("SELECT count(*) AS n FROM mock_interview_consents WHERE session_id = :i",
+               {"i": sid}, tenant=a.tenant) == [{"n": 0}]
+
+    actors = [_fresh_actor(campus, a.student, f"c{i}") for i in range(8)]
+    decisions = ["granted" if i % 2 == 0 else "declined" for i in range(8)]
+    responses = _parallel(8, lambda i: actors[i].post(f"{BASE}/sessions/{sid}/consent",
+                                                      json={**body, "decision": decisions[i]}))
+    rows = sql("SELECT decision, student_id, tenant_id FROM mock_interview_consents WHERE session_id = :i",
+               {"i": sid}, tenant=a.tenant)
+    assert len(rows) == 1 and rows[0]["student_id"] == a.student.id and rows[0]["tenant_id"] == a.tenant
+    winner = rows[0]["decision"]
+    for i, r in enumerate(responses):
+        if decisions[i] == winner:
+            assert r.status_code == 200 and r.json()["decision"] == winner, _d(r)
+        else:
+            assert r.status_code == 409, _d(r)
+    status_ = sql("SELECT status FROM mock_interview_sessions WHERE id = :i", {"i": sid}, tenant=a.tenant)
+    assert status_ == [{"status": "abandoned" if winner == "declined" else "setup"}]
+    # Another institute sees no consent rows at all under RLS.
+    assert sql("SELECT count(*) AS n FROM mock_interview_consents", {}, tenant=b.tenant) == [{"n": 0}]
+    assert fake.plan_calls == plans_before

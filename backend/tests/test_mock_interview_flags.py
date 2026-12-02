@@ -121,12 +121,14 @@ def test_only_planned_interview_tables_exist():
     """Phase 1 added no tables; Phase 2 adds exactly sessions, turns, reports;
     Phase 8.1 (migration e7a1c4d9b2f6) adds exactly code attempts and code submissions;
     Phase 8.3 (migration a5c7e9b1d3f2, decision O1 = A) adds exactly code reviews;
-    Phase 8.4 (migration b6d8f0a2c4e3) adds exactly company profiles."""
+    Phase 8.4 (migration b6d8f0a2c4e3) adds exactly company profiles;
+    CA-09 M5 (migration c2e4a6b8d0f1) adds exactly the per-session AI consents."""
     assert sorted(t for t in models.Base.metadata.tables if "interview" in t) == [
         "mock_interview_code_attempts",
         "mock_interview_code_reviews",
         "mock_interview_code_submissions",
         "mock_interview_company_profiles",
+        "mock_interview_consents",
         "mock_interview_reports",
         "mock_interview_sessions",
         "mock_interview_turns",

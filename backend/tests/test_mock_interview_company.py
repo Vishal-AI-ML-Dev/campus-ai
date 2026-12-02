@@ -32,6 +32,7 @@ from app.core.db import SessionLocal
 from app.services import mock_interview_company as company_svc
 from tests.test_mock_interview_report_parity import _install_reporter, _row, _without_session_fields
 from tests.test_mock_interview_sessions import BASE, FakeEngine, _create, _student
+from tests import mi_consent
 
 C = f"{BASE}/company"
 NAME_SENTINEL = "NAME-SENTINEL-Zyxcorp"
@@ -312,6 +313,7 @@ def test_session_keeps_a_frozen_copy_and_generation_gets_context(client, on, peo
     assert snap["focus_skills"][:3] == ["Caching", "SQL", "REST APIs"]
     assert row.company_name is None  # the session column is untouched
     # Generation payloads (plan + turn) carry the context.
+    mi_consent.grant(client.post, BASE, sid, headers=h)  # CA-09 M5
     assert client.post(f"{BASE}/sessions/{sid}/start", headers=h).status_code == 200
     assert fake.plan_calls[-1]["company_context"]["name"] == NAME_SENTINEL
     assert fake.turn_calls[-1]["company_context"]["focus_skills"][0] == "Caching"
@@ -323,6 +325,7 @@ def test_sessions_without_company_context_are_unchanged(client, on, people, fake
     r = _create(client, h)
     assert "company_context" not in r.json()
     sid = r.json()["id"]
+    mi_consent.grant(client.post, BASE, sid, headers=h)  # CA-09 M5
     client.post(f"{BASE}/sessions/{sid}/start", headers=h)
     assert "company_context" not in fake.plan_calls[-1] and "company_context" not in fake.turn_calls[-1]
     assert "company_context" not in client.get(f"{BASE}/sessions/{sid}", headers=h).json()
@@ -347,6 +350,7 @@ def _interview(client, h, reporter, **extra):
                 difficulty="hard", **extra)
     assert r.status_code == 201, r.text
     sid = r.json()["id"]
+    mi_consent.grant(client.post, BASE, sid, headers=h)  # CA-09 M5
     assert client.post(f"{BASE}/sessions/{sid}/start", headers=h).status_code == 200
     for seq, text in enumerate(["I built a REST API with caching and SQL indexes for search.",
                                 "I would shard the table by user id and add read replicas."], start=1):
@@ -468,6 +472,7 @@ def test_company_context_stops_when_the_feature_is_switched_off(client, on, peop
     h = people["student"]
     sid = _create(client, h, company_profile_id=p["id"]).json()["id"]
     monkeypatch.setattr(settings, "AI_MOCK_INTERVIEW_COMPANY_ENABLED", False)
+    mi_consent.grant(client.post, BASE, sid, headers=h)  # CA-09 M5
     assert client.post(f"{BASE}/sessions/{sid}/start", headers=h).status_code == 200
     assert "company_context" not in fake.plan_calls[-1] and "company_context" not in fake.turn_calls[-1]
     # The student still sees the disclaimer of the session they created.

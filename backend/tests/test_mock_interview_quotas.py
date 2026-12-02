@@ -23,6 +23,7 @@ from app.services import mock_interview_policy as policy
 from app.services import mock_interview_usage as usage_service
 from tests.test_mock_interview_reports import FakeReporter
 from tests.test_mock_interview_sessions import BASE, FakeEngine
+from tests import mi_consent
 
 BODY = {"interview_type": "hr", "target_role": "Engineer", "duration_minutes": 15}
 
@@ -112,6 +113,7 @@ def test_pause_blocks_new_sessions_and_is_recorded(client, make_user, token_head
 def test_pause_never_interrupts_an_interview_in_progress(client, make_user, token_header, ops, fake):
     user, h = student(make_user, token_header, "r8@x.edu")
     sid = create(client, h).json()["id"]
+    mi_consent.grant(client.post, BASE, sid, headers=h)  # CA-09 M5
     assert client.post(f"{BASE}/sessions/{sid}/start", headers=h).status_code == 200
     set_controls(user.tenant_id, paused=True, tenant_sessions_per_month=1, tenant_tokens_per_month=1)
     r = client.post(f"{BASE}/sessions/{sid}/answer", json={"turn_seq": 1, "answer": "I built an API."}, headers=h)

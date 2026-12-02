@@ -13,6 +13,7 @@ import json
 
 import httpx
 import pytest
+from fastapi import HTTPException
 from sqlalchemy import select
 
 import ai_client
@@ -22,6 +23,7 @@ from app.core.db import SessionLocal
 from app.models import AIUsageEvent
 from app.observability.observability import request_id_ctx
 from app.services import ai_circuit, ai_usage
+from tests import mi_consent
 
 BASE = "/v1/mock-interview"
 SENTINEL = "ANSWER-SENTINEL-c0de I optimised the flux capacitor"
@@ -82,8 +84,7 @@ def _row_text(row: AIUsageEvent) -> str:
 
 
 def _call(user, fn=engine.interview_turn, payload=None, session_id=7):
-    with ai_usage.usage_context(user.tenant_id, user.id, subject_type="mock_interview_session",
-                                subject_id=session_id):
+    with mi_consent.scope(user.tenant_id, user.id, session_id):  # CA-09 M5: a consented session
         return fn(payload or {"transcript": [], "answer": SENTINEL, "resume_text": RESUME})
 
 
@@ -223,9 +224,13 @@ def test_failed_write_is_queued_when_redis_is_configured(tenant_user, monkeypatc
 
 
 def test_no_context_writes_nothing(transport):
-    transport((200, TURN))
-    engine.interview_turn({"transcript": []})
-    assert _rows() == []
+    # CA-09 M5: without a consented session scope the call is refused before
+    # anything happens - no worker request and no ledger row.
+    t = transport((200, TURN))
+    with pytest.raises(HTTPException) as err:
+        engine.interview_turn({"transcript": []})
+    assert err.value.status_code == 409
+    assert t.calls == [] and _rows() == []
 
 
 # --- Content-free ----------------------------------------------------------------
@@ -255,6 +260,7 @@ def test_start_writes_plan_and_turn_rows_for_the_session(client, make_user, toke
                           json={"interview_type": "hr", "target_role": "Engineer", "duration_minutes": 15})
     sid = created.json()["id"]
     transport((200, {**PLAN, "usage": USAGE}), (200, {**TURN, "usage": USAGE}))
+    mi_consent.grant(client.post, BASE, sid, headers={**h, "X-Request-ID": "api-ledger-req"})  # CA-09 M5
     r = client.post(f"{BASE}/sessions/{sid}/start", headers={**h, "X-Request-ID": "api-ledger-req"})
     assert r.status_code == 200, r.text
     assert "usage" not in r.text  # never exposed to the student
