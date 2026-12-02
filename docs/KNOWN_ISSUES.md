@@ -1,6 +1,6 @@
 # CampusAI — Known Issues (product gaps)
 
-**Last updated:** 2026-12-02 (CA-10 in progress — open, awaiting owner acceptance; final Playwright verification 9/9 passed twice, no CA-10 regression; limitations A1–A9 below and CA-10 notes on S5, S6, P3, P7, P14, L3; CA-08 closed by the owner with documented limitations — limitations R1–R26 below, still open where marked, M8 addressed for CA-08-enabled institutes; CA-07 closed by the owner with documented limitations — P2, P6, P8, P9 resolved during CA-07, P1, P3–P5, P7, P10–P15 still open; CA-06 closed by the owner with documented limitations S1–S8 below — still open; CA-05 closed by the owner with documented limitations; CA-04 closed with documented limitations; CA-03 closed; notes below). Source: read-only product gap discovery audit of the release
+**Last updated:** 2026-12-02 (CA-10 closed by the owner with documented limitations — limitations A1–A10 below, still open; final Playwright verification 9/9 passed twice, no CA-10 regression; CA-10 notes on S5, S6, P3, P7, P14, L3; CA-08 closed by the owner with documented limitations — limitations R1–R26 below, still open where marked, M8 addressed for CA-08-enabled institutes; CA-07 closed by the owner with documented limitations — P2, P6, P8, P9 resolved during CA-07, P1, P3–P5, P7, P10–P15 still open; CA-06 closed by the owner with documented limitations S1–S8 below — still open; CA-05 closed by the owner with documented limitations; CA-04 closed with documented limitations; CA-03 closed; notes below). Source: read-only product gap discovery audit of the release
 baseline (`origin/main` `9a11af7`), checked against source code. Nothing listed here has been fixed on `main`; CA-03 branch notes are marked inline.
 
 **Release blockers, pilot limitations and risks** (AI caps, dependency advisories, CI, staging, email alerts, backups,
@@ -160,7 +160,7 @@ R1–R26 are CA-08 issue identifiers (not severities), distinct from CA-06 S1–
 
 CA-09 is **CLOSED — Owner Accepted with Documented Limitations (2026-12-02)**; M1, M5 and M7 resolved; M2/R25, M3, M4, M6 and M8 accepted and still open. CA-09 does **not** resolve any CA-08 pilot gate above — **R20, R24, R25, R1 and the deployment and security acceptance checks remain outstanding** before any institute is enabled. All CA-09-relevant flags stay OFF and every allow-list stays empty.
 
-## CA-10 limitations (branch `feature/ca-10-analytics-communication-optimization`; CA-10 OPEN — awaiting owner acceptance; `docs/SESSION_HANDOFF_CA-10.md`)
+## CA-10 limitations (accepted at closure 2026-12-02 — CLOSED, Owner Accepted with Documented Limitations; all items below still open; branch `feature/ca-10-analytics-communication-optimization`; `docs/SESSION_HANDOFF_CA-10.md` §12)
 | ID | Limitation | Next |
 |---|---|---|
 | A1 | No scheduler: no scheduled announcements or reminders (owner decision Q3) | CA-02 |

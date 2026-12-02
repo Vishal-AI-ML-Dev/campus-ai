@@ -1,7 +1,8 @@
 # CA-10 — Analytics, Communication & Platform Optimization — Session Handoff
 
-**Status:** IN PROGRESS — preflight and scope discovery done; implementation not started; waiting on owner decisions
-(§4). CA-10 stays OPEN until owner acceptance. CA-01 / CA-02 DEFERRED; CA-11 FUTURE SCOPE.
+**Status:** **CLOSED — Owner Accepted with Documented Limitations** (2026-12-02; §12). Limitations A1–A10 remain open.
+CA-01 / CA-02 DEFERRED; CA-11 FUTURE SCOPE; the CampusAI project as a whole is not complete. (§1–§2 record the preflight
+and scope discovery as they were at the start of the phase.)
 
 ## 1. Preflight (2026-12-02)
 - Owner approval to start CA-10: given in the kickoff message (2026-12-02).
@@ -169,7 +170,7 @@ Note: #3/#4 ran at `f256ddb`; later commits are the e2e spec (`9038edf`, fronten
   changed): legacy `/institute/dashboard` loop relies on RLS (KNOWN_ISSUES A5).
 
 ## 10. Status, pilot readiness and recommendation
-**CA-10 is OPEN — awaiting owner acceptance. No closure commit.** All ten roadmap items are implemented behind flags
+**CA-10 was OPEN — awaiting owner acceptance at the time of this section (closed afterwards, §12).** All ten roadmap items are implemented behind flags
 that default OFF (allow-list empty, no institute enabled); with the flag off existing responses are unchanged
 (full backend suite green). Pilot readiness for CA-10 features: ready to enable for one institute on staging after
 (1) a staging check with `REDIS_URL` set (global quotas)
@@ -224,5 +225,34 @@ password never printed, deleted afterwards. No AI provider, nothing paid.
 product code changed, so no other suite needed re-running; the spec passed `tsc --noEmit` and ESLint.
 **CA-10 regressions found: none.**
 
-**Final status:** CA-10 remains **OPEN — awaiting owner acceptance**; no closure commit; nothing pushed, merged or
-deployed; flags default OFF; no institute on any allow-list.
+**Status at the end of §11:** CA-10 was still open, awaiting owner acceptance (closed afterwards, §12); nothing
+pushed, merged or deployed; flags default OFF; no institute on any allow-list.
+
+## 12. Closure — CLOSED, Owner Accepted with Documented Limitations (2026-12-02)
+The project owner explicitly approved closing CA-10 as **CLOSED — Owner Accepted with Documented Limitations**.
+
+**Accepted evidence** (§8, §11): full backend 1 241 collected / 1 189 passed / 0 failed / 0 errors / 52 skipped (45
+Postgres-only, all passed separately; 7 opt-in live, 3 of them paid Groq, deliberately not run); `tests_pg_api` 283
+collected / 281 passed / 0 failed / 2 skipped (the 2 Redis queue tests then passed with a disposable Redis, 37/37);
+Postgres RLS 45 passed / 0 skipped (before and after the migration cycle); migration `d4f6a8c0e2b3` up/down/up passed;
+CA-10 quotas on Redis 5 passed; frontend unit 344 passed; `tsc --noEmit` clean; ESLint 0 errors (2 existing warnings);
+**Playwright `e2e/oversight.spec.ts` 9 passed / 0 failed / 0 skipped, twice, each on a fresh database** (runs 3 and 4;
+runs 1–2 failed on two test defects, fixed in the spec, §11). **No product code changed during final verification**:
+`cc463fa` changed only `frontend/e2e/oversight.spec.ts`; `55801e3` changed only documentation.
+
+**Accepted limitations (still open, not fixed):** A1 no scheduler (CA-02); A2 in-app notifications only, no
+e-mail/SMS/push; A3 teacher-side doubt scoping (S5) and doubt notifications not done; A4 legacy pages hidden from the
+sidebar only, still reachable by URL; A5 legacy `/institute/dashboard` loop relies on Postgres RLS (finding F1); A6
+in-process quota window without `REDIS_URL`, limits untuned; A7 analytics not load-tested on a real-size institute;
+A8 Departments page asks for 200 rows without a pager; A9 no announcement department targeting; A10 browser
+verification on a local throwaway stack, not staging. Details: `docs/KNOWN_ISSUES.md` (CA-10 section).
+
+**Final Git state:** worktree `D:\Campus_Ai-ca-10`, branch `feature/ca-10-analytics-communication-optimization` from
+`045d118`; commits `625d2d0`, `84376d1`, `8f215f4`, `7efd0c9`, `1474f5e`, `4bc76cf`, `f256ddb`, `9038edf`, `c8e5515`,
+`c1c5b43`, `cc463fa`, `55801e3`, plus this documentation-only closure commit
+(`docs(ca-10): close phase with documented limitations`; its hash is reported in the closure message, since a commit
+cannot contain its own hash). Not pushed, no PR, not merged, not deployed. Flags default OFF, allow-lists empty, no
+institute enabled.
+
+**Programme status:** CA-01 and CA-02 remain **DEFERRED**; CA-11 remains **FUTURE SCOPE**; the CampusAI project as a
+whole is **INCOMPLETE**. No next phase is authorized by this closure.
