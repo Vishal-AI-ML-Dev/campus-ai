@@ -265,3 +265,23 @@ not this session's to close; Docker idle ≈ 233 MB, containers stopped). Not ru
 down/up/up for `c2e4a6b8d0f1`, (2) full `tests_pg_api`, (3) full Postgres RLS suite, (4) Playwright with the consent
 and JD tests. The full backend SQLite suite has also not been re-run after this round (last full run: before it,
 1 134 passed / 0 failed / 47 skipped). **M5 stays NOT RESOLVED** until these pass.
+
+### 13.7 Final verification run (2026-12-02, verification only — no code changed; HEAD `826bbee`, clean tree)
+
+Run strictly one at a time; free memory checked before each (owner guard: ≥ 6 GB). Disposable Postgres 16 container
+(`127.0.0.1` only), recreated by `scripts/ci/pg_suite_setup.sh` (`PG_DISPOSABLE=yes`), runtime role NOBYPASSRLS `app_user`.
+
+| # | Check | Free memory before | Exact command (secrets omitted) | Exit | Result |
+|---|---|---|---|---|---|
+| 1 | Migration down/up/up | 8 502 MB | setup script (empty → head: 70 upgrades, exit 0), then `alembic current`; `alembic downgrade -1`; `alembic upgrade head`; `alembic downgrade -1`; `alembic upgrade head` (as owner `postgres`) | 0 (every step) | **PASSED**: `c2e4a6b8d0f1` ↔ `b7d9f1a3c5e8` twice, ends at head; afterwards all 8 `mock_interview_*` tables incl. `mock_interview_consents`: ENABLE + FORCE RLS, `tenant_isolation` policy, `app_user` DML grants |
+| 2 | Full `tests_pg_api` | 6 294 MB | fresh DB; `pytest tests_pg_api --confcutdir=tests_pg_api -p no:cacheprovider -q -rfEs --junitxml=…` with `RLS_TEST_DATABASE_URL` (app_user) + `EXPECT_SYSID` | 0 | **277 tests: 275 passed, 0 failed, 0 errors, 2 skipped** (23 min 25 s). Skips: 2 × `test_core_flows.py` queue path — `RQ_TEST_REDIS_URL not set` (no isolated Redis). Ran and passed incl. `test_pg_mi_consent_race_isolation_and_no_ai_without_it`, `test_pg_mi_daily_quota_counts_starts_and_holds_under_parallel_requests`, `test_pg_mi_parallel_finish_and_abandon_agree_on_one_end` |
+| 3 | Full Postgres RLS suite | 6 334 MB | `pytest tests/*rls_postgres*.py -p no:cacheprovider -q -rfEs --junitxml=…` (7 files incl. `test_mock_interview_consent_rls_postgres.py`), same cluster, `RLS_TEST_DATABASE_URL` set | 0 | **40 passed, 0 failed, 0 skipped** (7 s) |
+| 4 | Playwright `e2e/mock-interview.spec.ts` (incl. consent tests) | 6 319 MB before the build; **5 870 MB, re-checked 5 904 MB** with the stack up | prepared: `next build` (exit 0, `NEXT_PUBLIC_API_BASE_URL`, mock-interview + video build flags), fresh DB, stub worker, backend, `next start`, seed (A=1, B=2, C=3) | — | **NOT RUN** — free memory below the 6 GB guard once the stack was running (twice). The stack was stopped; nothing was started |
+| 5 | Fresh full backend suite (SQLite) | 6 047 MB (after the stack was stopped) | `cd backend && .venv/Scripts/python -m pytest -p no:cacheprovider -q -rfEs --junitxml=…` | 0 | **1 190 tests: 1 143 passed, 0 failed, 0 errors, 47 skipped** (4 min 13 s). Skips: 40 opt-in Postgres RLS (run in #3: 40 passed), 3 paid live Groq (`CA08_LIVE_GROQ_TEST`), 2 live storage (`STORAGE_LIVE_TEST_*`), 1 live worker + Qdrant, 1 Redis + worker |
+
+Totals are taken from the JUnit XML reports (pytest printed no summary line). No paid AI call was made; all flags remain
+off in code; containers were stopped afterwards.
+
+**M5 status: NOT RESOLVED — one check outstanding.** Checks 1, 2, 3 and 5 passed. Check 4 (Playwright, incl. the three
+consent tests and the consent step in every flow) has never run after the M5 change; the last browser evidence (6/6 ×2,
+§7) predates M5 and does not cover it.

@@ -27,7 +27,7 @@ a `CA-` identifier. The earlier "Phase 0 / 10–20" numbers below are recorded o
 | CA-06 | Student Experience & Lifecycle | Phase 15 | **CLOSED (Owner Accepted with Documented Limitations)** — reminder delivery deferred; interview/offer-expiry items deferred to CA-07 |
 | CA-07 | Placement & Recruitment Management | Phase 16 | **CLOSED (Owner Accepted with Documented Limitations)**, 2026-12-01 — flags off; P2/P6/P8/P9 resolved; open P1, P3–P5, P7, P10–P15 |
 | CA-08 | AI Career Intelligence & RAG Engineering | Phase 17 | **CLOSED (Owner Accepted with Documented Limitations)**, 2026-12-01 — flags off; open accepted limitations R22 (heuristic), R24, R25, R20/R1 staging; pilot gates in KNOWN_ISSUES |
-| CA-09 | AI Mock Interview & Assessment Platform | Phase 18 | **IN PROGRESS — OPEN** (started 2026-12-02; M1 fixed; privacy correction M5 (+ JD acknowledgement, started-only quota) implemented, final checks not run; flags off; `docs/SESSION_HANDOFF_CA-09.md`) |
+| CA-09 | AI Mock Interview & Assessment Platform | Phase 18 | **IN PROGRESS — OPEN** (started 2026-12-02; M1 fixed; privacy correction M5 (+ JD acknowledgement, started-only quota) implemented; all final checks passed except Playwright (not run, memory guard); flags off; `docs/SESSION_HANDOFF_CA-09.md`) |
 | CA-10 | Analytics, Communication & Platform Optimization | Phase 19 | Future planned |
 | CA-11 | Extended College Department Management | Phase 20 | **FUTURE SCOPE** (not started) |
 
@@ -180,7 +180,7 @@ suite ran at `50e51ea`; later commits frontend-only / docs-only). Not pushed/mer
 - AI consent, provider failures, latency and cost
 
 ## CA-09 — AI Mock Interview & Assessment Platform
-**STATUS: IN PROGRESS — OPEN** (owner approval to start 2026-12-02; original scope validated in handoff §6–§12; owner-ordered privacy correction M5 — per-session AI-processing consent, JD-skills acknowledgement, quota only for started interviews — implemented; final Postgres/migration/browser checks not run (memory guard), handoff §13). Worktree `D:\Campus_Ai-ca-09`, branch `feature/ca-09-ai-mock-interview-assessment` from CA-08 closure `420ac89`. The ten items below are already implemented by the Mock Interview subsystem (historical Phases 3–9); CA-09 verifies them on the integrated baseline and closes gaps. Record: `docs/SESSION_HANDOFF_CA-09.md`.
+**STATUS: IN PROGRESS — OPEN** (owner approval to start 2026-12-02; original scope validated in handoff §6–§12; owner-ordered privacy correction M5 — per-session AI-processing consent, JD-skills acknowledgement, quota only for started interviews — implemented; migration, Postgres API, RLS and full backend checks passed; Playwright not run (memory guard), handoff §13.7). Worktree `D:\Campus_Ai-ca-09`, branch `feature/ca-09-ai-mock-interview-assessment` from CA-08 closure `420ac89`. The ten items below are already implemented by the Mock Interview subsystem (historical Phases 3–9); CA-09 verifies them on the integrated baseline and closes gaps. Record: `docs/SESSION_HANDOFF_CA-09.md`.
 - Text interview
 - Question generation
 - Evaluation
