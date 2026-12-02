@@ -19,6 +19,11 @@
 
 import { useCallback, useEffect, useState } from "react"
 import { api, ApiError } from "@/lib/api"
+import { oversightEnabled } from "@/components/oversight/oversightCore"
+
+// CA-10 build flag (NEXT_PUBLIC_ANALYTICS_COMMUNICATION_ENABLED, default off):
+// ask for the maximum page (200) instead of silently stopping at 50 (L3 / M4).
+const LIST_LIMIT = oversightEnabled() ? "?limit=200" : ""
 
 type Department = { id: number; name: string; code: string }
 type Section = {
@@ -49,7 +54,7 @@ export default function DepartmentsPage() {
 		setLoadingDepts(true)
 		setDeptError(null)
 		try {
-			setDepartments(await api.get<Department[]>("/admin/departments"))
+			setDepartments(await api.get<Department[]>(`/admin/departments${LIST_LIMIT}`))
 		} catch (err) {
 			setDeptError(
 				err instanceof ApiError
@@ -206,7 +211,7 @@ function SectionsPanel({ department }: { department: Department }) {
 		try {
 			setSections(
 				await api.get<Section[]>(
-					`/admin/departments/${department.id}/sections`,
+					`/admin/departments/${department.id}/sections${LIST_LIMIT}`,
 				),
 			)
 		} catch (err) {

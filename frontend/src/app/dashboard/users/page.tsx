@@ -34,9 +34,14 @@ import {
   PASSWORD_MIN_CHARS,
   passwordManagementEnabled,
 } from "@/components/account/passwordPolicy";
+import { oversightEnabled, usersPagePath } from "@/components/oversight/oversightCore";
 
 // CA-03 build flag (NEXT_PUBLIC_PASSWORD_MANAGEMENT_ENABLED, default off).
 const PASSWORD_MANAGEMENT_UI = passwordManagementEnabled();
+// CA-10 build flag (NEXT_PUBLIC_ANALYTICS_COMMUNICATION_ENABLED, default off):
+// search + real pagination instead of the silent 50-row first page (L3 / M4).
+const PAGED_USERS_UI = oversightEnabled();
+const USERS_PAGE_SIZE = 50;
 
 type User = {
   id: number;
@@ -86,6 +91,10 @@ export default function UsersPage() {
 
   const [users, setUsers] = useState<User[]>([]);
   const [roleFilter, setRoleFilter] = useState<"" | Role>("");
+  // CA-10 (flag on only): search text, page offset and the server's total.
+  const [search, setSearch] = useState("");
+  const [offset, setOffset] = useState(0);
+  const [total, setTotal] = useState<number | null>(null);
   // Self-registered students awaiting approval (approval_pending=true only;
   // accounts an admin disabled are NOT listed here).
   const [pendingStudents, setPendingStudents] = useState<User[]>([]);
@@ -125,16 +134,24 @@ export default function UsersPage() {
     setLoading(true);
     setError(null);
     try {
-      const path = roleFilter
-        ? `/admin/users?role=${roleFilter}`
-        : "/admin/users";
-      setUsers(await api.get<User[]>(path));
+      if (PAGED_USERS_UI) {
+        const { data, headers } = await api.getWithHeaders<User[]>(
+          usersPagePath({ role: roleFilter, q: search, limit: USERS_PAGE_SIZE, offset }),
+        );
+        setUsers(data);
+        setTotal(Number(headers.get("X-Total-Count") ?? data.length));
+      } else {
+        const path = roleFilter
+          ? `/admin/users?role=${roleFilter}`
+          : "/admin/users";
+        setUsers(await api.get<User[]>(path));
+      }
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Could not load users.");
     } finally {
       setLoading(false);
     }
-  }, [roleFilter]);
+  }, [roleFilter, search, offset]);
 
   useEffect(() => {
     loadUsers();
@@ -650,7 +667,10 @@ export default function UsersPage() {
         <label className="text-sm text-slate-500 dark:text-slate-400">Filter by role</label>
         <select
           value={roleFilter}
-          onChange={(e) => setRoleFilter(e.target.value as "" | Role)}
+          onChange={(e) => {
+            setRoleFilter(e.target.value as "" | Role);
+            setOffset(0);
+          }}
           className={smallSelect}
         >
           <option value="">All</option>
@@ -660,7 +680,44 @@ export default function UsersPage() {
             </option>
           ))}
         </select>
+        {PAGED_USERS_UI && (
+          <input
+            type="search"
+            aria-label="Search users by name or e-mail"
+            placeholder="Search name or e-mail"
+            maxLength={100}
+            value={search}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setOffset(0);
+            }}
+            className={smallSelect}
+          />
+        )}
       </div>
+      {PAGED_USERS_UI && total !== null && total > USERS_PAGE_SIZE && (
+        <div className="mt-3 flex items-center gap-3 text-sm text-slate-500 dark:text-slate-400">
+          <button
+            type="button"
+            className="rounded-lg border border-slate-200 px-3 py-1 disabled:opacity-50 dark:border-white/10"
+            disabled={offset === 0 || loading}
+            onClick={() => setOffset(Math.max(0, offset - USERS_PAGE_SIZE))}
+          >
+            Previous
+          </button>
+          <span>
+            {offset + 1}–{Math.min(offset + USERS_PAGE_SIZE, total)} of {total}
+          </span>
+          <button
+            type="button"
+            className="rounded-lg border border-slate-200 px-3 py-1 disabled:opacity-50 dark:border-white/10"
+            disabled={offset + USERS_PAGE_SIZE >= total || loading}
+            onClick={() => setOffset(offset + USERS_PAGE_SIZE)}
+          >
+            Next
+          </button>
+        </div>
+      )}
 
       {error && (
         <p className="mt-4 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-700 dark:text-red-300">

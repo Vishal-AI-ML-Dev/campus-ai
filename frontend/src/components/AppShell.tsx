@@ -35,6 +35,8 @@ import { INSTITUTE_ADMIN_PATH, instituteAdminEnabled } from "@/components/instit
 import { CLASSROOM_PATH, classroomEnabled } from "@/components/classroom/classroomCore"
 import { STUDENT_PATH, studentExperienceEnabled } from "@/components/student/studentCore"
 import { useCareerNavItems } from "@/components/career/useCareerAccess"
+import { useOversightNav } from "@/components/oversight/useOversightAccess"
+import { filterLegacyNav } from "@/components/oversight/oversightCore"
 
 // CA-03 build flag (NEXT_PUBLIC_PASSWORD_MANAGEMENT_ENABLED, default off).
 const PASSWORD_MANAGEMENT_UI = passwordManagementEnabled()
@@ -123,6 +125,9 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 	const recruitmentNavItem = useRecruitmentNavItem(user?.role)
 	// CA-08: Career Intelligence (students) / Knowledge Base (admin, TPO); no request unless its build flag is on.
 	const careerNavItems = useCareerNavItems(user?.role)
+	// CA-10: Oversight & Reports (admins, HODs, principals) + legacy-nav cleanup;
+	// no request unless its build flag is on.
+	const oversightNav = useOversightNav(user?.role)
 
 	// L8: mobile navigation drawer (only reachable below the `md` breakpoint).
 	const [navOpen, setNavOpen] = useState(false)
@@ -189,8 +194,12 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 
 	// Face pages only show an "unavailable" notice while the face build flag is
 	// off, so they are not advertised in the navigation (direct URLs still work).
-	const baseNav = (NAV_BY_ROLE[user.role] ?? []).filter(
-		(item) => FACE_ENABLED || !FACE_NAV_HREFS.has(item.href),
+	// CA-10 (owner decision Q2): with CA-10 on for the institute, a legacy page
+	// whose replacement the server has confirmed for this user is hidden from the
+	// sidebar (still reachable by URL; nothing is deleted).
+	const baseNav = filterLegacyNav(
+		(NAV_BY_ROLE[user.role] ?? []).filter((item) => FACE_ENABLED || !FACE_NAV_HREFS.has(item.href)),
+		{ cleanup: oversightNav.cleanup, placementHub: placementHubNavItem !== null },
 	)
 	// CA-03: "Change password" for every role, only in builds with the flag on.
 	// While a forced change is pending it is the ONLY entry (the backend refuses
@@ -216,7 +225,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 	const nav = (
 		passwordNavItem && user.must_change_password
 			? [passwordNavItem]
-			: [...baseNav, studentHubNavItem, classroomNavItem, instituteAdminNavItem, placementHubNavItem, recruitmentNavItem, ...careerNavItems, mockInterviewNavItem, interviewOpsNavItem, companyProfilesNavItem, passwordNavItem]
+			: [...baseNav, studentHubNavItem, classroomNavItem, instituteAdminNavItem, placementHubNavItem, recruitmentNavItem, oversightNav.item, ...careerNavItems, mockInterviewNavItem, interviewOpsNavItem, companyProfilesNavItem, passwordNavItem]
 	).filter((item): item is NonNullable<typeof item> => item !== null)
 
 	const isActive = (href: string) => isNavItemActive(href, pathname)
