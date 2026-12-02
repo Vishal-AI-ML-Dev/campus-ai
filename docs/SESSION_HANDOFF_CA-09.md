@@ -195,11 +195,12 @@ retries connection errors only). All calls go through `mock_interview_ai._post`.
 
 ### 13.3 Notes and limitations of M5
 
-- `POST /company/jd-skills` is not session-bound and sends only job-description text; it is outside per-session
-  consent (owner may decide whether it needs its own notice).
+- `POST /company/jd-skills` is not session-bound and sends only job-description text. **Superseded (owner decision
+  2026-12-02): it now needs its own action-level acknowledgement — §13.5.**
 - Sessions created before M5 (none exist outside test databases; nothing was ever deployed) have no consent row: they
   can be finished or abandoned, but every AI step is refused.
-- A declined session counts toward the 10 new interviews per student per day.
+- ~~A declined session counts toward the 10 new interviews per student per day.~~ **Superseded (owner decision
+  2026-12-02): only started interviews consume the daily quota — §13.5.**
 - Consent is per session by design; there is no "remember my choice".
 - The notice text is versioned (`mi-ai-consent-v1`); changing it requires a new version (older pages get 409 and reload).
 
@@ -220,3 +221,47 @@ retries connection errors only). All calls go through `mock_interview_ai._post`.
 
 **M5 status: IMPLEMENTED, PARTIALLY VERIFIED — not marked resolved.** Remaining for resolution: full `tests_pg_api`,
 full RLS suite, migration down/up/up, and the Playwright run (one full run per fresh seed; see `frontend/e2e/README.md`).
+
+### 13.5 Owner decisions of 2026-12-02 (second round): JD-skills acknowledgement and quota on decline
+
+**JD skills (`POST /mock-interview/company/jd-skills`).** Traced: the request names one source — pasted text, an open
+drive (`drive_id`) or a published company profile (`profile_id`) of the student's own institute; the backend sends the
+worker **only** `{"job_description": <text>}` (worker schema `JDSkillsRequest` has that one field); the student's verified
+skills are matched on the backend and never sent; no résumé, profile, answers or identifiers are sent; nothing is
+stored. Now: the request must carry `ai_notice_version = "jd-ai-notice-v1"` — the student's explicit, **per-request**
+acknowledgement (no stored record, no consent subsystem). Missing → 409 "… Nothing was sent", stale → 409 "notice has
+changed", both **before** any profile/drive lookup or AI call. The transport sends `/interview/jd/skills` only inside
+`jd_ai_scope` (opened after the check): a session's consent proof never unlocks it, and the JD scope never unlocks a
+session call. Frontend: next to "Map skills from the job description" a short notice (purpose; only the pasted or
+profile JD text is sent; résumé and profile are not; provider Groq or Gemini; nothing stored) and an unticked checkbox;
+the button is disabled until it is ticked.
+
+**Daily interview quota.** Before: a rolling 24 h count of every **created** session, so a declined or cancelled
+interview used quota. Now (`mock_interview_policy.student_sessions_last_day`, used by the built-in limit at create, the
+institute's per-student limit, `/usage/me` and a new start-time check): interviews **started** in the last 24 h
+(`started_at`) **plus the one pending (`setup`) reservation**. Declined, cancelled or failed/expired pre-start sessions
+are no longer `setup` and have no `started_at`, so they release the reservation automatically and idempotently. The
+start (`start_session`, coding `start`) re-checks the limit under the student's row lock (`enforce_start_quota`,
+`SELECT … FOR UPDATE` on Postgres) after consent and before any AI call, excluding the session's own reservation.
+Concurrency: creates and starts of one student are serialized by that row lock and the one-active-session rule.
+Unchanged: the limit values (10 per day built-in; institute overrides only lower it), the one-active-session rule, and
+the **institute monthly session cap**, which still counts created sessions (incl. declined ones) — a separate
+institute budget not covered by the owner decision; flagged for the owner. Two existing tests encoded the old rule
+(cancelled-before-start sessions consumed quota) and now start each interview before ending it.
+
+### 13.6 Verification evidence for the second round (2026-12-02)
+
+| Check | Result |
+|---|---|
+| New `tests/test_mock_interview_jd_ack_and_quota.py` (SQLite) | **9 passed**: JD missing / stale / malformed acknowledgement → nothing sent (incl. refusal before profile/drive lookup), acknowledged → only `{"job_description"}` sent, per-request, session consent not accepted, transport scope separation both ways, roles / other institute; quota: 12 declines in a row never block (reservation 1 → released 0, repeated decline idempotent), cancel twice, failed start, forced `failed` pre-start state all release, consent + start consumes once (repeated start counted once), limit reached → 429, start re-checks a lowered institute limit (429 before any AI call, session stays `setup`), per-student and per-institute isolation, another student cannot release my reservation (404) |
+| Mutation checks (reverted byte-for-byte) | JD check removed → 3 of 9 fail; quota counting reverted to "every created session" → 2 of 9 fail |
+| All affected SQLite suites (`test_mock_interview_*`, governance, circuit, ledger) | **545 tests: 519 passed, 0 failed, 26 skipped** (opt-in Postgres) |
+| Frontend | `tsc` clean; ESLint on the changed files: no problems |
+| New Postgres test `test_pg_mi_daily_quota_counts_starts_and_holds_under_parallel_requests` | written; **NOT RUN** (see below) |
+
+**The four final checks (Task 4) were NOT RUN.** Memory guard (owner: ≥ 6 GB free before a heavy run): 5 034 MB free,
+re-checked 4 974 MB free — below the guard both times (largest consumers: the browser and system processes, which are
+not this session's to close; Docker idle ≈ 233 MB, containers stopped). Not run, no result: (1) migration
+down/up/up for `c2e4a6b8d0f1`, (2) full `tests_pg_api`, (3) full Postgres RLS suite, (4) Playwright with the consent
+and JD tests. The full backend SQLite suite has also not been re-run after this round (last full run: before it,
+1 134 passed / 0 failed / 47 skipped). **M5 stays NOT RESOLVED** until these pass.

@@ -436,3 +436,13 @@ Student only (staff 403), own session only (404 otherwise), 404 when the feature
 Every AI step for a session (`start`, `answer`/`next`, `report`, coding start/hint/explanation/feedback) requires a
 `granted` decision; without it the step returns **409** "Please read the AI-processing notice …" (coding hint and
 explanation follow-up fall back exactly as for an AI outage) and nothing is sent to the worker.
+
+### JD skill mapping acknowledgement and daily quota (owner decisions 2026-12-02)
+
+- `POST /mock-interview/company/jd-skills` additionally requires `ai_notice_version: "jd-ai-notice-v1"` (the student's
+  explicit acknowledgement for this request). Missing → 409 "… Nothing was sent"; stale → 409; checked before any
+  lookup or AI call. Only the job-description text is sent to the worker; nothing is stored.
+- Daily limit (built-in 10, institute may lower): interviews **started** in the last 24 h plus the one pending
+  (`setup`) interview. A declined, cancelled or failed-before-start interview does not count. `POST …/start` can return
+  **429** when the limit was reached (checked after consent, before any AI call). `/usage/me` `used_today` follows the
+  same rule.
