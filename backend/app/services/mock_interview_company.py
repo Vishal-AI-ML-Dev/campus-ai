@@ -45,7 +45,6 @@ from app.schemas.mock_interview_company import (
     JDSkillsIn,
     url_domain,
 )
-from app.services import ai_usage
 from app.services import mock_interview as svc
 from app.services import mock_interview_ai as engine
 from app.services import role_templates
@@ -495,6 +494,11 @@ def canonical(skill: str) -> str:
 
 
 def jd_skills(db: Session, user: User, payload: JDSkillsIn) -> dict:
+    # CA-09 (owner decision 2026-12-02): explicit action-level acknowledgement
+    # first - before any lookup or AI call. Only the JD text is ever sent.
+    from app.services import mock_interview_consent as consent
+
+    consent.require_jd_ack(payload.ai_notice_version)
     if payload.job_description is not None:
         source, jd = "job_description", payload.job_description
     elif payload.drive_id is not None:
@@ -505,7 +509,7 @@ def jd_skills(db: Session, user: User, payload: JDSkillsIn) -> dict:
         raise _http(422, "There is no job description to read")
     verified = {canonical(s) for s in (_build_verified_profile(db, user.id).get("verified_skills") or [])}
     try:
-        with ai_usage.usage_context(user.tenant_id, user.id, subject_type="jd_skills"):
+        with consent.jd_ai_scope(user.tenant_id, user.id):
             raw = engine.jd_skills({"job_description": jd})
     except engine.InterviewEngineUnavailable:
         logger.warning("jd skills unavailable for tenant %s", user.tenant_id)

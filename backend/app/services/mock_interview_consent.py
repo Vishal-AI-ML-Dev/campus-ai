@@ -17,9 +17,11 @@ Two independent server-side layers (React only shows the notice):
    such a scope for that same session and institute. A future call site that
    forgets layer 1 therefore fails closed instead of sending data.
 
-The one worker path without a session is ``/interview/jd/skills`` (a student's
-job-description text only - no résumé, profile or answers); it is not
-session-bound, so it is outside this per-session consent (handoff §13).
+The one worker path without a session is ``/interview/jd/skills`` (job-description
+text only - no résumé, profile or answers). Owner decision 2026-12-02: it needs
+its OWN explicit, action-level acknowledgement (``JD_NOTICE_VERSION`` sent with
+the request; nothing stored). The transport accepts that path only inside
+``jd_ai_scope`` - never with a session's consent, and a session never with it.
 
 The record is minimal and immutable: student, institute, session, decision,
 notice version, time. No résumé text or other content is copied into it.
@@ -45,7 +47,15 @@ logger = logging.getLogger(__name__)
 
 NOTICE_VERSION = "mi-ai-consent-v1"
 SUBJECT_TYPE = "mock_interview_session"
-UNSCOPED_WORKER_PATHS = frozenset({"/interview/jd/skills"})
+JD_SKILLS_PATH = "/interview/jd/skills"
+
+# --- /company/jd-skills: action-level acknowledgement (owner decision 2026-12-02) ---
+JD_NOTICE_VERSION = "jd-ai-notice-v1"
+JD_ACK_REQUIRED = (
+    "Please confirm that the job-description text may be sent to the AI before mapping skills. "
+    "Nothing was sent."
+)
+JD_STALE_NOTICE = "The AI notice for skill mapping has changed. Reload the page to read the current version."
 
 CONSENT_REQUIRED = (
     "Please read the AI-processing notice for this interview and choose whether to "
@@ -86,6 +96,26 @@ class ConsentProof:
 
 
 _active_proof: ContextVar[ConsentProof | None] = ContextVar("mi_consent_proof", default=None)
+_jd_ack: ContextVar[bool] = ContextVar("mi_jd_ack", default=False)
+
+
+def require_jd_ack(notice_version: str | None) -> None:
+    """409 unless this request explicitly acknowledged the current JD notice."""
+    if notice_version is None:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=JD_ACK_REQUIRED)
+    if notice_version != JD_NOTICE_VERSION:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=JD_STALE_NOTICE)
+
+
+@contextmanager
+def jd_ai_scope(tenant_id: int, user_id: int) -> Iterator[None]:
+    """The only scope in which the transport sends a job description (after ``require_jd_ack``)."""
+    token = _jd_ack.set(True)
+    try:
+        with ai_usage.usage_context(tenant_id, user_id, subject_type="jd_skills"):
+            yield
+    finally:
+        _jd_ack.reset(token)
 
 
 def _row(db: Session, s: MockInterviewSession) -> MockInterviewConsent | None:
@@ -247,10 +277,14 @@ def session_ai_scope(proof: ConsentProof, student_id: int) -> Iterator[None]:
 
 
 def assert_transport_allowed(path: str) -> None:
-    """Fail closed at the worker transport: a session call needs its own proof."""
-    if path in UNSCOPED_WORKER_PATHS:
-        return
+    """Fail closed at the worker transport: a session call needs its own proof,
+    a job-description call its own acknowledgement scope."""
     ctx = ai_usage.current_context()
+    if path == JD_SKILLS_PATH:
+        if _jd_ack.get() and ctx is not None and ctx.subject_type == "jd_skills":
+            return
+        logger.error("mock interview worker call %s refused: no JD acknowledgement in scope", path)
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=JD_ACK_REQUIRED)
     proof = _active_proof.get()
     if (
         ctx is None

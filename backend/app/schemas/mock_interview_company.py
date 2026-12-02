@@ -228,6 +228,9 @@ class JDSkillsIn(BaseModel):
     job_description: str | None = Field(default=None, max_length=JD_MAX_CHARS)
     drive_id: int | None = Field(default=None, ge=1)
     profile_id: int | None = Field(default=None, ge=1)
+    # CA-09: the version of the AI notice the student explicitly acknowledged for
+    # THIS request (``jd-ai-notice-v1``); missing or stale -> 409, nothing sent.
+    ai_notice_version: str | None = Field(default=None, min_length=1, max_length=40)
 
     @field_validator("job_description")
     @classmethod

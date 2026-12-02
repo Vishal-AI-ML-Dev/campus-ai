@@ -289,14 +289,9 @@ def create_session(
             status_code=status.HTTP_409_CONFLICT,
             detail="You already have an interview in progress. Resume or end it first.",
         )
-    recent = db.scalars(
-        select(MockInterviewSession.created_at)
-        .where(*_owned(user))
-        .order_by(MockInterviewSession.id.desc())
-        .limit(MAX_SESSIONS_PER_DAY)
-    ).all()
-    since = utcnow() - timedelta(hours=24)
-    if sum(1 for c in recent if c is not None and _aware(c) > since) >= MAX_SESSIONS_PER_DAY:
+    # CA-09 M5: started interviews (24 h) + the pending one count; declined or
+    # cancelled-before-start sessions do not (policy.student_sessions_last_day).
+    if policy.student_sessions_last_day(db, user) >= MAX_SESSIONS_PER_DAY:
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
             detail=f"You can start up to {MAX_SESSIONS_PER_DAY} practice interviews per day.",
@@ -492,6 +487,8 @@ def start_session(db: Session, user: User, s: MockInterviewSession) -> MockInter
     if s.status == "in_progress":
         return s  # idempotent: already started (status + turn 1 commit together)
     proof = consent.require(db, s)  # CA-09 M5: nothing is built or sent without it
+    policy.enforce_start_quota(db, user, s)  # CA-09 M5: the quota is consumed by starting
+    s = _reload(db, s.id)  # the quota check may have rolled back (expired the object)
 
     s_id, tenant_id = s.id, s.tenant_id
     config = _config(s)

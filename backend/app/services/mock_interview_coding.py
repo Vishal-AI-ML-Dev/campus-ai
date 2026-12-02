@@ -255,6 +255,8 @@ def start(db: Session, user: User, s: MockInterviewSession) -> MockInterviewSess
     if s.status == "in_progress":
         return s  # idempotent
     consent.require(db, s)  # CA-09 M5: one consent step for every interview type
+    svc.policy.enforce_start_quota(db, user, s)  # CA-09 M5: the quota is consumed by starting
+    s = svc._reload(db, s.id)
     problems = select_problems(db, user, s)
     if not problems:
         raise _http(status.HTTP_409_CONFLICT, MSG_NO_PROBLEMS)

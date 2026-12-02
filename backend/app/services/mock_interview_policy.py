@@ -32,7 +32,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 
 from fastapi import HTTPException, status
-from sqlalchemy import case, func, select
+from sqlalchemy import case, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
@@ -139,15 +139,57 @@ def _aware(dt: datetime) -> datetime:
     return dt if dt.tzinfo is not None else dt.replace(tzinfo=timezone.utc)
 
 
-def student_sessions_last_day(db: Session, user: User) -> int:
+def student_sessions_last_day(db: Session, user: User, *, exclude_session_id: int | None = None) -> int:
+    """The student's daily-quota usage (CA-09 M5 owner decision 2026-12-02).
+
+    = interviews actually STARTED in the last 24 h (``started_at``; consent was
+    given and the start succeeded) + interviews still PENDING (``setup``: a
+    reservation, at most one because only one interview can be active).
+    Anything that ended before it started - consent declined, cancelled, failed -
+    has no ``started_at`` and is no longer ``setup``, so it releases its
+    reservation automatically (idempotent by construction). Previously every
+    CREATED session counted for 24 h, so a declined one used up quota.
+    ``exclude_session_id``: the session being started (its own reservation).
+    """
     since = datetime.now(timezone.utc) - timedelta(hours=24)
-    created = db.scalars(
-        select(MockInterviewSession.created_at).where(
+    rows = db.execute(
+        select(MockInterviewSession.id, MockInterviewSession.status, MockInterviewSession.started_at).where(
             MockInterviewSession.tenant_id == user.tenant_id,
             MockInterviewSession.student_id == user.id,
-        ).order_by(MockInterviewSession.id.desc()).limit(STUDENT_DAILY_CEILING + 1)
+            or_(MockInterviewSession.status == "setup", MockInterviewSession.started_at.is_not(None)),
+        ).order_by(MockInterviewSession.id.desc()).limit(STUDENT_DAILY_CEILING + 2)
     ).all()
-    return sum(1 for c in created if c is not None and _aware(c) > since)
+    return sum(
+        1 for sid, st, started in rows
+        if sid != exclude_session_id
+        and (st == "setup" or (started is not None and _aware(started) > since))
+    )
+
+
+def student_daily_limit(db: Session, user: User) -> int:
+    """The built-in ceiling, or the institute's lower limit when operations are on."""
+    if not ops_enabled_for(user.tenant_id):
+        return STUDENT_DAILY_CEILING
+    daily = effective(db, user.tenant_id).limits.get("student_sessions_per_day")
+    return min(daily, STUDENT_DAILY_CEILING) if daily is not None else STUDENT_DAILY_CEILING
+
+
+def enforce_start_quota(db: Session, user: User, s: MockInterviewSession) -> None:
+    """CA-09 M5: the quota is consumed when an interview STARTS (after consent).
+
+    Locks the student's row (Postgres; no-op on SQLite) like ``create_session``,
+    so a parallel create or start of the same student is serialized, then refuses
+    with 429 if this start would exceed the daily limit. The session's own
+    pending reservation is not counted twice.
+    """
+    db.execute(select(User.id).where(User.id == user.id).with_for_update())
+    limit = student_daily_limit(db, user)
+    if student_sessions_last_day(db, user, exclude_session_id=s.id) >= limit:
+        db.rollback()  # release the row lock
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=f"You can start up to {limit} practice interviews per day.",
+        )
 
 
 def tenant_sessions_this_month(db: Session, tenant_id: int) -> int:
