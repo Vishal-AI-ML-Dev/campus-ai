@@ -668,3 +668,71 @@ def test_concurrent_heavy_requests_never_exceed_quota(on, monkeypatch):
     with ThreadPoolExecutor(max_workers=8) as pool:
         admitted = sum(pool.map(one, range(40)))
     assert admitted == 5
+
+
+# =============================================================================
+# Large datasets: fixed number of queries, whatever the size
+# =============================================================================
+def _count_queries(session, fn):
+    from sqlalchemy import event
+
+    engine = session.get_bind()
+    seen = []
+
+    def before(conn, cursor, statement, params, context, executemany):
+        seen.append(statement)
+
+    event.listen(engine, "before_cursor_execute", before)
+    try:
+        result = fn()
+    finally:
+        event.remove(engine, "before_cursor_execute", before)
+    _count_queries.last = [x.split()[0:6] for x in seen]
+    return result, len(seen)
+
+
+def test_metrics_query_count_does_not_grow_with_size(session, on, make_user):
+    w = on
+    tid = w.a.id  # captured: reading an expired ORM attribute would itself be a query
+    _, small = _count_queries(session, lambda: oversight.student_metrics(session, tid))
+    # Add 12 sections with 25 students each, attendance and submissions.
+    due = datetime.now(timezone.utc)
+    for i in range(12):
+        sec = models.Section(tenant_id=w.a.id, name=f"BULK-{i:02d}", year=1, department_id=w.ece.id)
+        session.add(sec)
+        session.flush()
+        hw = models.Assignment(tenant_id=w.a.id, section_id=sec.id, title="HW", due_date=due)
+        session.add(hw)
+        session.flush()
+        for j in range(25):
+            u = models.User(email=f"bulk{i}-{j}@a.dev", full_name=f"Bulk {i}-{j}", hashed_password="x",
+                            role=U.student, is_active=True, tenant_id=w.a.id, section_id=sec.id)
+            session.add(u)
+            session.flush()
+            session.add(models.AttendanceRecord(tenant_id=w.a.id, student_id=u.id, section_id=sec.id,
+                                                date=date(2026, 11, 2), status=models.AttendanceStatus.present))
+            if j % 2:
+                session.add(models.Submission(tenant_id=w.a.id, assignment_id=hw.id, student_id=u.id, content="x"))
+    session.commit()
+    rows, big = _count_queries(session, lambda: oversight.student_metrics(session, tid))
+    assert len(rows) == 5 + 300
+    assert big == small == 6, (small, big, getattr(_count_queries, "last", None))
+    bulk = [r for r in rows if r.student_name.startswith("Bulk")]
+    assert all(r.attendance_pct == 100.0 and r.total_assignments == 1 for r in bulk)
+    assert sum(r.submitted for r in bulk) == 12 * 12
+
+
+def test_report_pagination_over_large_list(client, on, session):
+    w = on
+    for j in range(230):
+        session.add(models.User(email=f"p{j}@a.dev", full_name=f"Page {j:03d}", hashed_password="x",
+                                role=U.student, is_active=True, tenant_id=w.a.id, section_id=w.cse_b.id))
+    session.commit()
+    h = w.h(w.admin)
+    seen = []
+    for off in range(0, 400, 200):
+        r = client.get(O + f"/reports/attendance?limit=200&offset={off}", headers=h)
+        assert r.headers["X-Total-Count"] == "235"
+        seen += [row[0] for row in r.json()["rows"]]
+    assert len(seen) == 235 and len(set(seen)) == 235
+    assert client.get(O + "/reports/attendance?limit=201", headers=h).status_code == 422
