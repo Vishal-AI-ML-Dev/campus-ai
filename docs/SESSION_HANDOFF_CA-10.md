@@ -145,7 +145,7 @@ check, `EXPECT_SYSID`). SQLite suite and frontend ran on the host.
 | 7 | CA-10 Postgres API (new file) | runner: `pytest tests_pg_api/test_oversight_pg.py …` | 0 | **4 passed** (also inside #4): RLS on grants, composite FK, HOD scope, report = export, audited exports, flag off 404, 4 parallel verification decisions → exactly 1 notification |
 | 8 | **Frontend unit** | `cd frontend && npm run test:unit` | 0 | **344 passed** (323 existing + 21 CA-10), 0 failed, 0 skipped |
 | 9 | **TypeScript** | `cd frontend && npx tsc --noEmit` | 0 | clean (incl. `e2e/oversight.spec.ts`) |
-| 10 | **ESLint** | `npx eslint` on all changed/new frontend files incl. the e2e spec | 0 | 0 errors, 0 warnings (full `npm run lint` not re-run separately) |
+| 10 | **ESLint** | `npx eslint` on all changed/new frontend files incl. the e2e spec | 0 | changed files: 0 errors, 0 warnings; full `npm run lint`: **0 errors, 2 warnings** (the 2 existing unused-`eslint-disable` warnings, not CA-10 files) |
 | 11 | **Playwright** `e2e/oversight.spec.ts` (3 tests) | — | — | **NOT RUN**: free memory 2.7 GB, 3.4 GB after reclaiming Docker's page cache — below the 6 GB guard used in CA-09 for `next build` + backend + Postgres + Chromium; the remaining memory is held by the owner's own applications. Spec committed (`9038edf`), type-checked and linted only. To run: build with `NEXT_PUBLIC_ANALYTICS_COMMUNICATION_ENABLED=true`, backend with `ANALYTICS_COMMUNICATION_ENABLED=true` + `ANALYTICS_COMMUNICATION_TENANT_IDS=<institute A>`, accounts from `seed_ca08_e2e.py` |
 | 12 | Deploy policy + config hardening | `pytest tests/test_deploy_policy.py tests/test_config_hardening.py` | 0 | **31 passed** |
 
