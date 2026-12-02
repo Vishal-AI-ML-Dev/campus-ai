@@ -224,4 +224,9 @@ class NotificationType(str, enum.Enum):
     offer_revoked = "offer_revoked"
     offer_revocation_requested = "offer_revocation_requested"
     offer_upgrade_approved = "offer_upgrade_approved"
+    # CA-10 (plain strings, no migration; emitted only while CA-10 is on).
+    verification_decision = "verification_decision"
+    leave_submitted = "leave_submitted"
+    leave_cancelled = "leave_cancelled"
+    registration_approved = "registration_approved"
     generic = "generic"

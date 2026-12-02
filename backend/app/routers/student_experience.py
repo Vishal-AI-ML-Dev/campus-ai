@@ -54,6 +54,7 @@ from app.schemas.student_experience import (
 from app.services import resume_pdf
 from app.services import student_experience as svc
 from app.services import student_export
+from app.core.quota import heavy_request
 from pagination import Pagination, paginate, paginate_list, paginate_rows, pagination_params
 
 gate = svc.require_student_experience
@@ -318,6 +319,7 @@ def resume_download(
     include_unverified: bool = False,
     db: Session = Depends(get_db),
     student: User = Depends(gate),
+    _quota: User = Depends(heavy_request),  # CA-10 quota (no-op while CA-10 is off)
 ):
     data = resume_pdf.resume_data(db, student, include_unverified)
     try:
@@ -347,6 +349,7 @@ def export(
     export_format: Literal["csv", "xlsx"] = Query(default="csv", alias="format"),
     db: Session = Depends(get_db),
     student: User = Depends(gate),
+    _quota: User = Depends(heavy_request),  # CA-10 quota (no-op while CA-10 is off)
 ):
     keys = student_export.parse_categories(categories)
     body, media, filename = student_export.build(db, student, keys, export_format)

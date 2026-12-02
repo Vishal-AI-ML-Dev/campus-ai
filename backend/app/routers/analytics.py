@@ -102,7 +102,27 @@ def _assess(
     submitted_count: int,
 ) -> StudentRiskOut:
     """Build one student's explainable risk assessment."""
-    attendance_pct = _attendance_pct(records, ranges)
+    return assess_values(
+        student_id=student.id,
+        student_name=student.full_name,
+        attendance_pct=_attendance_pct(records, ranges),
+        cgpa=cgpa,
+        total_assignments=total_assignments,
+        submitted_count=submitted_count,
+    )
+
+
+def assess_values(
+    *,
+    student_id: int,
+    student_name: str,
+    attendance_pct: float | None,
+    cgpa: float | None,
+    total_assignments: int,
+    submitted_count: int,
+) -> StudentRiskOut:
+    """The explainable risk model over already-computed inputs (CA-10 feeds it
+    from bulk SQL aggregates; ``_assess`` feeds it from ORM rows)."""
     submission_rate = (
         round(submitted_count / total_assignments * 100, 1)
         if total_assignments > 0
@@ -167,8 +187,8 @@ def _assess(
         reasons.append("Insufficient data to assess yet")
 
     return StudentRiskOut(
-        student_id=student.id,
-        student_name=student.full_name,
+        student_id=student_id,
+        student_name=student_name,
         risk_score=score,
         band="low" if not avail else _band_for(score),
         attendance_pct=attendance_pct,

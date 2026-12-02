@@ -368,6 +368,25 @@ class Settings(BaseSettings):
     CAREER_RAG_TOP_K: int = 5
     CAREER_RAG_MIN_SCORE: float = 0.35
 
+    # CA-10 Analytics, Communication & Platform Optimization (/oversight:
+    # read-only HOD / principal oversight grants, principal and HOD dashboards,
+    # department analytics, attendance / performance reports with CSV/XLSX
+    # export, audit history search + export, CA-07 placement report export;
+    # in-app notifications for verification decisions, leave/OD submitted or
+    # cancelled by staff and sign-up approval; per-user and per-institute
+    # quotas on expensive report/export/PDF endpoints). Active for an institute
+    # only when the switch is on AND the institute is listed in
+    # ANALYTICS_COMMUNICATION_TENANT_IDS (empty or invalid = no institute).
+    # Off = every /oversight route is a 404 and every existing route behaves
+    # exactly as before (no new notification, no quota).
+    ANALYTICS_COMMUNICATION_ENABLED: bool = False
+    ANALYTICS_COMMUNICATION_TENANT_IDS: str = ""
+    # Quotas for expensive report/export/PDF requests ("<n>/<second|minute|
+    # hour>", `limits` syntax). Counted per user AND per institute (both must
+    # pass), shared through REDIS_URL when configured (in-memory otherwise).
+    HEAVY_REQUEST_USER_LIMIT: str = "20/minute"
+    HEAVY_REQUEST_TENANT_LIMIT: str = "120/minute"
+
     @property
     def docs_enabled(self) -> bool:
         """Swagger UI, ReDoc and /openapi.json (Phase 7).

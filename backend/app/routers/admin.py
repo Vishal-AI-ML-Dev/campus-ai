@@ -31,6 +31,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.routers.audit import record_audit
+from app.services import oversight
 from app.services import institute_admin as institute_admin_svc
 from app.core.db import get_db
 from app.models import Department, Section, User, UserRole
@@ -299,6 +300,10 @@ def approve_registration(
     Another institute's account is a 404, exactly like an unknown id.
     """
     user = get_scoped_user(db, user_id, admin.tenant_id)
+    if user is not None and oversight.enabled_for(admin):
+        # CA-10: lock + re-read, so a double approval notifies once (the second
+        # request sees approval_pending False and gets 409).
+        user = oversight.load_for_decision(db, User, user.id, admin)
     if user is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="User not found"
@@ -318,6 +323,7 @@ def approve_registration(
         target_type="user",
         target_id=user.id,
     )
+    oversight.notify_registration_approved(db, admin, user)  # CA-10 (flag-gated)
     db.commit()
     db.refresh(user)
     return user

@@ -7,6 +7,7 @@ from sqlalchemy import (
     DateTime,
     Enum,
     ForeignKey,
+    Index,
     Integer,
     String,
     Text,
@@ -88,6 +89,9 @@ class AuditLog(Base):
     """
 
     __tablename__ = "audit_logs"
+    # CA-10 (migration d4f6a8c0e2b3): the audit history is always read per
+    # institute, newest first.
+    __table_args__ = (Index("ix_audit_logs_tenant_created", "tenant_id", "created_at"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
     # Tenant the action belongs to. Denormalised from the actor at write time

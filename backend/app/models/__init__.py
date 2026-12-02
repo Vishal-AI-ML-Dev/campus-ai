@@ -150,6 +150,9 @@ from app.models.career_intelligence import (
     CareerRoadmap,
 )
 
+# CA-10 read-only academic oversight grants (HOD / principal).
+from app.models.oversight import OversightDepartmentGrant, OversightPrincipalGrant
+
 __all__ = [
     "Base",
     "UserRole",
@@ -257,4 +260,6 @@ __all__ = [
     "CareerProofAssessment",
     "CareerResumeDraft",
     "CareerRoadmap",
+    "OversightDepartmentGrant",
+    "OversightPrincipalGrant",
 ]

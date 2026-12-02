@@ -22,6 +22,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.db import get_db
+from app.core.quota import heavy_request
 from app.core.security import apply_tenant_guc, get_current_user, get_scoped_user, require_roles
 from app.models import (
     AcademicTerm,
@@ -1241,6 +1242,7 @@ def export_institute_data(
     include_email: bool = False,
     db: Session = Depends(get_db),
     admin: User = Depends(admin_only),
+    _quota: User = Depends(heavy_request),  # CA-10 quota (no-op while CA-10 is off)
 ) -> Response:
     """Institute-scoped CSV/XLSX export. Emails are left out unless requested;
     passwords, tokens and other secrets are never exported. Every export is

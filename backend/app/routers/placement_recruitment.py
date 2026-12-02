@@ -20,13 +20,15 @@ applicants, single and bulk status, history), which CA-07 reuses.
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
 from typing import Literal
 
-from fastapi import APIRouter, Depends, Query, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from fastapi.encoders import jsonable_encoder
 from sqlalchemy.orm import Session
 
 from app.core.db import get_db
+from app.core.quota import heavy_request
 from app.core.security import apply_tenant_guc
 from app.models import Drive, Offer, User, UserRole
 from app.schemas.placement_recruitment import (
@@ -80,6 +82,9 @@ from app.schemas.placement_recruitment import (
     ViewerIn,
     ViewerOut,
 )
+from app.routers.audit import record_audit
+from app.services import institute_admin as writers
+from app.services import oversight
 from app.services import placement_recruitment as svc
 from pagination import Pagination, paginate, paginate_rows, pagination_params
 
@@ -517,10 +522,79 @@ def report_summary(
     graduation_year: int | None = Query(default=None, ge=2000, le=2100),
     company_id: int | None = None,
     user: User = Depends(any_user),
+    _quota: User = Depends(heavy_request),  # CA-10 quota (no-op while CA-10 is off)
     db: Session = Depends(get_db),
 ) -> dict:
     scope = svc.report_scope(db, user)
     return svc.report(db, user.tenant_id, scope, department_id, graduation_year, company_id)
+
+
+# CA-10 (KNOWN_ISSUES P3): CSV/XLSX export of the report above. Same builder,
+# same scope and filters, so an export never holds a row the report would not
+# show (HOD: own departments; read-only viewers: no individual packages and
+# package aggregates suppressed below the minimum group). 404 unless CA-10 is
+# also on for the institute. Audited; counts against the heavy-request quota.
+REPORT_EXPORT_KINDS = {
+    "summary": None,
+    "departments": "by_department",
+    "companies": "by_company",
+    "batches": "by_batch",
+    "drives": "by_drive",
+    "offers": "offers_by_status",
+}
+
+
+def _report_table(data: dict, kind: str) -> tuple[list[str], list[list]]:
+    if kind == "summary":
+        rows = [["totals", k, v] for k, v in data["totals"].items()]
+        rows += [["packages", k, v] for k, v in data["packages"].items()]
+        return ["Section", "Metric", "Value"], rows
+    if kind == "offers":
+        return ["Offer status", "Offers"], [[k, v] for k, v in data["offers_by_status"].items()]
+    items = data[REPORT_EXPORT_KINDS[kind]]
+    header: list[str] = []
+    for item in items:
+        header += [k for k in item if k not in header]
+    return header, [[item.get(k) for k in header] for item in items]
+
+
+@router.get("/reports/export")
+def report_export(
+    kind: str = Query(pattern="^(summary|departments|companies|batches|drives|offers)$"),
+    export_format: str = Query(default="csv", alias="format", pattern="^(csv|xlsx)$"),
+    department_id: int | None = None,
+    graduation_year: int | None = Query(default=None, ge=2000, le=2100),
+    company_id: int | None = None,
+    user: User = Depends(any_user),
+    _quota: User = Depends(heavy_request),
+    db: Session = Depends(get_db),
+) -> Response:
+    if not oversight.enabled_for(user):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not Found")
+    scope = svc.report_scope(db, user)
+    data = svc.report(db, user.tenant_id, scope, department_id, graduation_year, company_id)
+    header, rows = _report_table(data, kind)
+    filters = [f"{k}={v}" for k, v in (("department_id", department_id), ("graduation_year", graduation_year),
+                                      ("company_id", company_id)) if v is not None]
+    record_audit(
+        db, user, "recruitment.report_export",
+        f"Placement report export '{kind}' ({export_format}, viewer {scope.kind}): {len(rows)} rows; "
+        f"filters: {', '.join(filters) or 'none'}",
+        target_type="tenant", target_id=user.tenant_id,
+    )
+    db.commit()
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M")
+    filename = f"placement_report_{kind}_{stamp}.{export_format}"
+    if export_format == "xlsx":
+        body = writers.to_xlsx(header, rows, sheet_name=kind.capitalize())
+        media = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    else:
+        body, media = writers.export_csv(header, rows), "text/csv; charset=utf-8"
+    return Response(
+        content=body, media_type=media,
+        headers={"Content-Disposition": f'attachment; filename="{filename}"', "Cache-Control": "no-store",
+                 "X-Content-Type-Options": "nosniff"},
+    )
 
 
 # --- Institute placement settings (Policy E) ----------------------------------------

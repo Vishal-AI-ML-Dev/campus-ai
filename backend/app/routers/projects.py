@@ -46,6 +46,7 @@ from app.schemas import (
 )
 from app.core.security import get_current_tenant_id, get_current_user, require_roles
 from app.routers.audit import record_audit
+from app.services import oversight
 
 router = APIRouter(prefix="/projects", tags=["projects"])
 
@@ -283,17 +284,25 @@ def decide_member(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Decision must be 'verified' or 'flagged'",
         )
-    member = db.get(ProjectMember, member_id)
+    member = oversight.load_for_decision(db, ProjectMember, member_id, mentor)
     # Tenant guard: a mentor can only act on contributions from their own
     # institute. Treating a cross-tenant row as 404 also hides its existence.
     if member is None or member.tenant_id != mentor.tenant_id:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Project member not found"
         )
+    previous = member.status
     member.status = payload.status
     member.review_note = payload.review_note
     member.reviewed_by_id = mentor.id
     member.reviewed_at = datetime.now(timezone.utc)
+    if oversight.enabled_for(mentor):  # CA-10 (flag-gated)
+        project = db.get(Project, member.project_id)
+        oversight.notify_verification_decision(
+            db, mentor, student_id=member.student_id, kind="project",
+            item=project.title if project is not None and project.tenant_id == mentor.tenant_id else "contribution",
+            previous_status=previous, new_status=member.status, note=payload.review_note,
+        )
     db.commit()
     db.refresh(member)
     return member

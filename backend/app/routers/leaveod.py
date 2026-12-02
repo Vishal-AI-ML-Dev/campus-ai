@@ -56,6 +56,7 @@ from app.routers.audit import record_audit
 from app.models import NotificationType
 from app.services import classroom
 from app.services.notifications import notify
+from app.services import oversight
 
 
 def _ca05_teacher_sections(db: Session, user: User) -> set[int] | None:
@@ -180,6 +181,7 @@ def apply_leave(
         applied_by_id=current_user.id,
     )
     db.add(req)
+    oversight.notify_leave_submitted(db, current_user, req)  # CA-10 (flag-gated)
     db.commit()
     db.refresh(req)
     return _out(db, req)
@@ -422,7 +424,8 @@ def cancel_request(
     have approved it, the decision stands (403) - the row is left untouched.
     Staff paths are unchanged: an admin, or the staff member who raised a bulk
     OD, may still cancel an approved request."""
-    req = db.get(LeaveRequest, request_id)
+    # CA-10: with the feature on, lock + re-read so a double cancel notifies once.
+    req = oversight.load_for_decision(db, LeaveRequest, request_id, current_user)
     if req is None or req.tenant_id != current_user.tenant_id:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Request not found"
@@ -447,6 +450,7 @@ def cancel_request(
             detail="Only pending requests can be cancelled once staff have decided",
         )
     req.status = LeaveStatus.cancelled
+    oversight.notify_leave_cancelled(db, current_user, req)  # CA-10 (flag-gated)
     db.commit()
     db.refresh(req)
     return _out(db, req)

@@ -63,6 +63,7 @@ from app.schemas import (
     InstituteUsersKpi,
 )
 from app.core.security import require_roles
+from app.services import oversight
 
 router = APIRouter(prefix="/institute", tags=["institute"])
 
@@ -163,14 +164,25 @@ def institute_dashboard(
     att_vals: list[float] = []
     cgpa_vals: list[float] = []
     assessed = 0
-    for section in db.scalars(select(Section)):
-        for a in _assess_section(db, section):
-            assessed += 1
-            bands[a.band] = bands.get(a.band, 0) + 1
-            if a.attendance_pct is not None:
-                att_vals.append(a.attendance_pct)
-            if a.cgpa is not None:
-                cgpa_vals.append(a.cgpa)
+    if oversight.enabled_for(_admin):
+        # CA-10 (platform optimization): the same per-student values from a
+        # fixed number of grouped queries with an explicit institute filter,
+        # instead of a full assessment per section. Only students with a
+        # section are counted, exactly as in the per-section loop below.
+        assessments = [
+            m for m in oversight.student_metrics(db, _admin.tenant_id) if m.section_id is not None
+        ]
+    else:
+        assessments = [
+            a for section in db.scalars(select(Section)) for a in _assess_section(db, section)
+        ]
+    for a in assessments:
+        assessed += 1
+        bands[a.band] = bands.get(a.band, 0) + 1
+        if a.attendance_pct is not None:
+            att_vals.append(a.attendance_pct)
+        if a.cgpa is not None:
+            cgpa_vals.append(a.cgpa)
 
     academics = InstituteAcademicsKpi(
         avg_attendance_pct=_avg(att_vals),
