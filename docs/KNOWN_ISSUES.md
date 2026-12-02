@@ -1,6 +1,6 @@
 # CampusAI — Known Issues (product gaps)
 
-**Last updated:** 2026-12-01 (CA-08 closed by the owner with documented limitations — limitations R1–R26 below, still open where marked, M8 addressed for CA-08-enabled institutes; CA-07 closed by the owner with documented limitations — P2, P6, P8, P9 resolved during CA-07, P1, P3–P5, P7, P10–P15 still open; CA-06 closed by the owner with documented limitations S1–S8 below — still open; CA-05 closed by the owner with documented limitations; CA-04 closed with documented limitations; CA-03 closed; notes below). Source: read-only product gap discovery audit of the release
+**Last updated:** 2026-12-02 (CA-10 in progress — open, awaiting owner acceptance; limitations A1–A9 below and CA-10 notes on S5, S6, P3, P7, P14, L3; CA-08 closed by the owner with documented limitations — limitations R1–R26 below, still open where marked, M8 addressed for CA-08-enabled institutes; CA-07 closed by the owner with documented limitations — P2, P6, P8, P9 resolved during CA-07, P1, P3–P5, P7, P10–P15 still open; CA-06 closed by the owner with documented limitations S1–S8 below — still open; CA-05 closed by the owner with documented limitations; CA-04 closed with documented limitations; CA-03 closed; notes below). Source: read-only product gap discovery audit of the release
 baseline (`origin/main` `9a11af7`), checked against source code. Nothing listed here has been fixed on `main`; CA-03 branch notes are marked inline.
 
 **Release blockers, pilot limitations and risks** (AI caps, dependency advisories, CI, staging, email alerts, backups,
@@ -14,7 +14,7 @@ repeated here. Phase IDs below use the official CampusAI `CA-` scheme (`docs/ROA
 | M1 | No self-service password change; no forced change after a temporary password — **addressed by CA-03 (closed; committed locally on `feature/ca-03-account-password`, flag off, not on `main`)** | `backend/app/routers/auth.py` (register, login, refresh, logout, me only) | CA-03 |
 | M2 | No admin "reset password" action (only the CLI `backend/scripts/reset_password.py`, which needs DB access and does not end sessions) — **addressed by CA-03 (closed; committed locally, flag off, not on `main`); the CLI still does not end sessions** | `backend/app/routers/admin.py` | CA-03 |
 | M3 | Admin cannot correct a user's name or login email — **addressed by CA-04 (closed; `PATCH /institute-admin/users/{id}/profile`; committed locally on `feature/ca-04-institute-administration`, flag off, not on `main`)** | `admin.py` has only role/status/section/approve updates | CA-04 |
-| M4 | Lists silently stop at 50 rows: Users page, attendance and gradebook rosters, other lists (API pages at 50 by default; these pages send no `limit` and ignore `X-Total-Count`) — **CA-04 (closed): the Institute Control Center Users tab paginates with `X-Total-Count`; the old Users and Departments pages and rosters still stop at 50 rows — accepted CA-04 limitation; rosters → CA-05. **CA-05 (branch, flag on): the Classroom roster, attendance sheet, submissions, results and reports paginate with `X-Total-Count`; the legacy attendance/gradebook pages are unchanged** | `backend/pagination.py`; `frontend/src/app/dashboard/users/page.tsx`, `attendance/page.tsx`, `gradebook/page.tsx` | CA-04 / CA-05 |
+| M4 | Lists silently stop at 50 rows: Users page, attendance and gradebook rosters, other lists (API pages at 50 by default; these pages send no `limit` and ignore `X-Total-Count`) — **CA-04 (closed): the Institute Control Center Users tab paginates with `X-Total-Count`; the old Users and Departments pages and rosters still stop at 50 rows — accepted CA-04 limitation; rosters → CA-05. **CA-05 (branch, flag on): the Classroom roster, attendance sheet, submissions, results and reports paginate with `X-Total-Count`; the legacy attendance/gradebook pages are unchanged** — **CA-10 (branch, flag on): old Users page searchable + paged; old Departments page asks for 200 rows; legacy attendance/gradebook pages still unchanged** | `backend/pagination.py`; `frontend/src/app/dashboard/users/page.tsx`, `attendance/page.tsx`, `gradebook/page.tsx` | CA-04 / CA-05 |
 | M5 | Resubmitting an assignment after grading erases marks and feedback; deadlines not enforced or flagged — **addressed by CA-05 on `feature/ca-05-teaching-classroom` while `TEACHING_CLASSROOM_ENABLED` is on for the institute (graded work locked unless the teacher allows one resubmission; old version + grade kept; server-side deadlines and late flag). Acceptance correction `a1fb016`: also fixed with the flag off — the legacy route locks graded work (409) and archives earlier versions; legacy grading records every grade/overwrite** | `backend/app/routers/assignments.py` `submit_assignment` | CA-05 |
 | M6 | No verified server-side size limit for signed uploads (extension allow-list only) — bucket setting **needs verification**. CA-05 assignment attachments (flag on) are uploaded through the API with a server-side size cap and signature check, verified against a local Supabase Storage server (`docs/SESSION_HANDOFF_CA-05.md` §14.3); the hosted bucket limit for the legacy signed-URL routes is still unverified | `backend/app/routers/files.py`; `README.md` §7 | CA-02 / CA-10 |
 | M7 | No privacy policy, terms or consent at registration | no such routes under `frontend/src/app/` | not yet assigned |
@@ -51,7 +51,7 @@ repeated here. Phase IDs below use the official CampusAI `CA-` scheme (`docs/ROA
 |---|---|---|
 | L1 | Teacher attendance and grading access is **not restricted to assigned sections** (CA-04.11 mappings stored, not enforced) | **CA-05: implemented and verified on `feature/ca-05-teaching-classroom`, active only with `TEACHING_CLASSROOM_ENABLED` + the institute listed** |
 | L2 | **OQ-1:** inactive-institute users can still log in — security / pilot-readiness concern | owner decision (deferred) |
-| L3 | Old Users and Departments pages still have the **50-row** pagination limit | CA-05 / CA-10 |
+| L3 | Old Users and Departments pages still have the **50-row** pagination limit — **CA-10 (branch, flag on): Users page searchable + paged with `X-Total-Count`; Departments/sections lists request 200 rows (no pager)** | CA-05 / CA-10 |
 | L4 | An incorrect student promotion **cannot be undone through the UI** (history rows are kept) | future |
 | L5 | `departments.code` declares an index in the model but **no migration creates `ix_departments_code`** (predates CA-04) | future additive migration |
 
@@ -83,8 +83,8 @@ departments/sections/subjects; exports are not rate-limited.
 | S2 | No interview-round or schedule data exists, so neither tracking nor notifications for interviews; offer expiry is shown, not enforced | CA-07 — **implemented on `feature/ca-07-placement-recruitment` (flag on): rounds, schedules, in-app interview/expiry notifications, expiry enforcement; CA-07 closed by the owner 2026-12-01 (not merged)** |
 | S3 | Attendance is recorded per day per section, so subject-wise attendance cannot be shown | future data-model decision |
 | S4 | Résumé PDF font (DejaVu Sans) lacks Indic scripts (e.g. Devanagari): such characters print as missing glyphs | add a Noto font + shaping if needed |
-| S5 | Doubts module reused unchanged; teacher-side doubt scoping still open (CA-05 C3) | CA-10 |
-| S6 | `/student/export` and `/student/resume.pdf` are not rate-limited beyond authentication (own bounded data; per-IP limits would throttle a campus NAT) | CA-10 |
+| S5 | Doubts module reused unchanged; teacher-side doubt scoping still open (CA-05 C3) — **CA-10 (open, not addressed): teacher-side doubt scoping was not in the owner-approved CA-10 set; still open** | CA-10 |
+| S6 | `/student/export` and `/student/resume.pdf` are not rate-limited beyond authentication (own bounded data; per-IP limits would throttle a campus NAT) — **CA-10 (branch, flag on): per-user + per-institute quota (`core/quota.py`, 429 + Retry-After, Redis when configured) on both endpoints; no change with the flag off** | CA-10 |
 | S7 | Stored study-material files open through the existing `/files/sign-download`; not exercised against real storage in CA-06 | hosted storage verification (CA-05 A2) |
 | S8 | Pre-existing (not CA-06): with CA-05 off, the legacy `POST /assignments` looks up the section without a tenant check; the CA-06 notification it triggers is still limited to the creator's own institute | CA-01 |
 
@@ -95,18 +95,18 @@ P1–P10 are issue identifiers (not severities) and are distinct from CA-06 S1�
 |---|---|---|
 | P1 | Placement notifications are **in-app only** (no e-mail/SMS/push provider) and there is **no scheduler**: offer expiry and "expires soon" reminders are applied whenever offers are viewed/answered or by the TPO's "Run expiry check"; acceptance after the deadline is always refused by date | CA-02 / CA-10 |
 | P2 | ~~An accepted offer cannot be revoked and a placement record cannot be cancelled~~ | **Resolved on branch (2026-12-01, Policies A/B):** TPO/admin revoke with a reason (`revoked`; student reneging recorded the same way), record `cancelled` (kept), placement recalculated; recruiters can only request; tested SQLite + Postgres |
-| P3 | No CSV/XLSX export of the CA-07 reports (the existing Placement Hub analytics export remains) | CA-10 |
+| P3 | No CSV/XLSX export of the CA-07 reports (the existing Placement Hub analytics export remains) — **CA-10 (branch, flag on): `GET /recruitment/reports/export` (CSV/XLSX, same `report_scope` as the reports, audited)** | CA-10 |
 | P4 | Interviewers are free-text names, not user accounts: no interviewer accounts, assignments or interviewer-side clash detection (student-side overlap detection exists) | future |
 | P5 | While CA-07 is on, a drive can only be (re)published when linked to a verified, active company — existing unlinked drives must be linked first; offers accepted before CA-07 need "Create missing records" | rollout step |
 | P6 | ~~Pre-existing: `GET /recruiters/offers` (staff oversight) has no explicit tenant filter and relies on Postgres RLS~~ | **Resolved on branch (2026-12-01):** explicit `tenant_id` filter; tested on SQLite (no RLS) and Postgres |
-| P7 | CA-07 endpoints are not rate-limited beyond authentication (same as CA-06 S6) | CA-10 |
+| P7 | CA-07 endpoints are not rate-limited beyond authentication (same as CA-06 S6) — **CA-10 (branch, flag on): quota on `/recruitment/reports/summary` and the new export; other CA-07 endpoints still only authenticated** | CA-10 |
 | P8 | ~~No HOD or principal role; principal = the full-write `admin` account~~ | **Resolved on branch (2026-12-01, Policies F/G):** read-only HOD (department grants by TPO/admin) and principal (oversight grant by admin) scopes on teacher accounts, without individual packages; admin unchanged. Still no dedicated `UserRole` values (grant-based by design) |
 | P9 | ~~Offer deadlines checked against the UTC date~~ | **Resolved on branch (2026-12-01, Policy E):** institute IANA time zone (`institute_profiles.timezone`, default Asia/Kolkata); valid through the end of the local date; boundary + DST tests |
 | P10 | CA-07 needs Placement Hub v2 on for the institute; students browse and apply on the Placement Hub page (the CA-07 page shows their journey) | by design |
 | P11 | The production image (Debian slim) may lack a system time-zone database and `tzdata` is pinned for Windows only: Asia/Kolkata always works (exact +05:30 fallback); other zones are refused when saved unless the server can resolve them | verify at deployment / add `tzdata` dependency (owner) |
 | P12 | Mutation on read: offer lists, the journey and reports run the idempotent expiry sweep (writes expiries + reminders during GET) because no scheduler exists | CA-10 (scheduler) |
 | P13 | Foreign keys from CA-07 tables to drives / applications / offers / departments are single-column (application code enforces the institute; RLS stamps the row); composite tenant FKs would need unique `(id, tenant_id)` on existing tables | future hardening |
-| P14 | Reports aggregate in SQL but still load one small row per placed student / placement record (no pagination of totals); not load-tested | CA-10 |
+| P14 | Reports aggregate in SQL but still load one small row per placed student / placement record (no pagination of totals); not load-tested — **CA-10: unchanged for CA-07 reports (not load-tested); the new CA-10 analytics run a fixed number of grouped queries (test-proven), also not load-tested on a real dataset** | CA-10 |
 | P15 | Not CA-07 code — found during the CA-07 browser regression: the student Overview can show a section announcement in two widgets (generic `AnnouncementsFeed` and the CA-06 Home "Announcements" card), so `classroom.spec.ts` E+F (strict `getByText(annTitle)`) failed once in three runs (passed 4/4 alone and in the other two serial runs). No CA-05/CA-06 file changed on the CA-07 branch | CA-05/CA-06 owner: decide whether both widgets should show it; make the spec assertion scoped |
 
 Note (closure, 2026-12-01): round Rename / History controls exist in the CA-07 drive rounds UI since `50e51ea`; their API routes are tested, but no browser or unit test exercises the two controls (`docs/SESSION_HANDOFF_CA-07.md` §18.1).
@@ -160,7 +160,22 @@ R1–R26 are CA-08 issue identifiers (not severities), distinct from CA-06 S1–
 
 CA-09 is **CLOSED — Owner Accepted with Documented Limitations (2026-12-02)**; M1, M5 and M7 resolved; M2/R25, M3, M4, M6 and M8 accepted and still open. CA-09 does **not** resolve any CA-08 pilot gate above — **R20, R24, R25, R1 and the deployment and security acceptance checks remain outstanding** before any institute is enabled. All CA-09-relevant flags stay OFF and every allow-list stays empty.
 
+## CA-10 limitations (branch `feature/ca-10-analytics-communication-optimization`; CA-10 OPEN — awaiting owner acceptance; `docs/SESSION_HANDOFF_CA-10.md`)
+| ID | Limitation | Next |
+|---|---|---|
+| A1 | No scheduler: no scheduled announcements or reminders (owner decision Q3) | CA-02 |
+| A2 | No e-mail/SMS/push; CA-10 notifications are in-app only | CA-02 / CA-03.8 |
+| A3 | Teacher-side doubt scoping (S5) and "doubt posted" notifications not done (not in the approved set) | owner decision |
+| A4 | Legacy pages are only hidden from the sidebar (Q2); they still work by URL and nothing is deleted | later cleanup phase |
+| A5 | F1: the legacy `/institute/dashboard` per-section loop (flag off) relies on Postgres RLS to stay in the institute; on SQLite it also assessed another institute's section. CA-10 path filters explicitly; legacy path not changed (no response change while off) | fix when the legacy path is retired |
+| A6 | Quotas use an in-process window when `REDIS_URL` is unset (per replica, not global); limits are configuration values, not tuned on real traffic | staging load test |
+| A7 | Analytics not load-tested on a real-size institute (query count fixed and tested; timing not measured) | staging |
+| A8 | Departments/sections legacy pages ask for 200 rows but have no pager (more than 200 still truncated) | later |
+| A9 | Announcement department targeting not added (not on the roadmap) | future |
+
 ## Redundancies (for CA-10 cleanup)
+**CA-10 (flag on):** the three legacy placement pages are hidden from the sidebar when Placement Hub v2 is available
+(handoff §6); everything else below is unchanged.
 Legacy placement pages alongside Placement Hub v2 (two eligibility engines, three analytics surfaces); orphan
 `/dashboard/face` demo page; `/dashboard/analytics` meaning differs by role; `/v1` + unversioned API and Bearer +
 cookie auth; leads/feedback endpoints without UI; pricing page without billing; `code-runner/` unconnected.

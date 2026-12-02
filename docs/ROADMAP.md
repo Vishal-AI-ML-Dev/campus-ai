@@ -28,7 +28,7 @@ a `CA-` identifier. The earlier "Phase 0 / 10–20" numbers below are recorded o
 | CA-07 | Placement & Recruitment Management | Phase 16 | **CLOSED (Owner Accepted with Documented Limitations)**, 2026-12-01 — flags off; P2/P6/P8/P9 resolved; open P1, P3–P5, P7, P10–P15 |
 | CA-08 | AI Career Intelligence & RAG Engineering | Phase 17 | **CLOSED (Owner Accepted with Documented Limitations)**, 2026-12-01 — flags off; open accepted limitations R22 (heuristic), R24, R25, R20/R1 staging; pilot gates in KNOWN_ISSUES |
 | CA-09 | AI Mock Interview & Assessment Platform | Phase 18 | **CLOSED (Owner Accepted with Documented Limitations)**, 2026-12-02 — flags off; M1, M5, M7 resolved; open accepted limitations M2/R25, M3, M4, M6, M8; CA-08 pilot gates still outstanding |
-| CA-10 | Analytics, Communication & Platform Optimization | Phase 19 | **PLANNED — NOT STARTED** (needs separate owner approval) |
+| CA-10 | Analytics, Communication & Platform Optimization | Phase 19 | **IN PROGRESS — OPEN** (owner-approved 2026-12-02; implemented on branch, awaiting owner acceptance) |
 | CA-11 | Extended College Department Management | Phase 20 | **FUTURE SCOPE** (not started) |
 
 ---
@@ -193,17 +193,20 @@ suite ran at `50e51ea`; later commits frontend-only / docs-only). Not pushed/mer
 - Operations and concurrency tests
 
 ## CA-10 — Analytics, Communication & Platform Optimization
-**STATUS: PLANNED — NOT STARTED** (needs separate owner approval; no CA-10 work has begun).
-- Principal dashboard
-- HOD dashboard
-- Department analytics
-- Attendance/performance reports
-- Placement analytics
-- Audit history
-- Missing notifications
-- Search and filtering
-- Legacy and duplicate workflow cleanup
-- Regression testing
+**STATUS: IN PROGRESS — OPEN** (started 2026-12-02 with owner approval; worktree `D:\Campus_Ai-ca-10`, branch
+`feature/ca-10-analytics-communication-optimization` from `045d118`; local commits only; awaiting owner acceptance —
+not closed). Flags off by default, allow-list empty, no institute enabled. Details: `docs/SESSION_HANDOFF_CA-10.md`.
+- Principal dashboard — implemented (principal = teacher with an institute-wide read-only grant; admins)
+- HOD dashboard — implemented (HOD = teacher with department grants)
+- Department analytics — implemented (sections, at-risk students, queues)
+- Attendance/performance reports — implemented (+ CSV/XLSX export with identical scope, audited)
+- Placement analytics — CA-07 report export added (P3); placement blocks on the CA-10 dashboards
+- Audit history — implemented (search, filters, export; admins)
+- Missing notifications — verification decisions, leave/OD submitted + staff cancellation, sign-up approved (owner set)
+- Search and filtering — reports/audit paged + searchable; legacy Users page paged + searchable
+- Legacy and duplicate workflow cleanup — hide + document (deprecation list); nothing deleted
+- Regression testing — see handoff §8
+- Not in CA-10 (owner decisions): scheduler / scheduled announcements (CA-02), doubt notifications, e-mail/SMS
 
 ## CA-11 — Extended College Department Management
 - Admissions
