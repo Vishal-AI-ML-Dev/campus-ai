@@ -86,6 +86,9 @@ ACADEMIC_TYPES = {
     NotificationType.leave_decision.value,
     NotificationType.doubt_answer.value,
     NotificationType.assignment_published.value,
+    # CA-10 (only emitted while CA-10 is on).
+    NotificationType.verification_decision.value,
+    NotificationType.leave_cancelled.value,
 }
 PLACEMENT_TYPES = {
     NotificationType.application_status.value,

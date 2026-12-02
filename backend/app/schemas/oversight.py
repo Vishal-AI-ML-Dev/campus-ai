@@ -13,6 +13,13 @@ class DepartmentRef(BaseModel):
     code: str
 
 
+class SectionRefOut(BaseModel):
+    id: int
+    name: str
+    year: int | None
+    department_id: int
+
+
 class OversightAccessOut(BaseModel):
     role: str  # admin | principal | hod | none
     institute_wide: bool

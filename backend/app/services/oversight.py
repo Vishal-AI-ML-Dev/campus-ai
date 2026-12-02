@@ -238,6 +238,20 @@ def access_out(db: Session, user: User) -> dict:
     )
 
 
+def sections_in_scope(db: Session, user: User, scope: Scope, department_id: int | None) -> list[dict]:
+    """Sections the caller may filter reports by (HOD: own departments only)."""
+    stmt = select(Section).where(Section.tenant_id == user.tenant_id)
+    if department_id is not None:
+        check_department(db, user.tenant_id, scope, department_id)
+        stmt = stmt.where(Section.department_id == department_id)
+    elif scope.department_ids is not None:
+        stmt = stmt.where(Section.department_id.in_(list(scope.department_ids)))
+    return [
+        dict(id=s.id, name=s.name, year=s.year, department_id=s.department_id)
+        for s in db.scalars(stmt.order_by(Section.name, Section.id))
+    ]
+
+
 # =============================================================================
 # Grants (admin only; audited)
 # =============================================================================

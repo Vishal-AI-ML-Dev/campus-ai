@@ -34,6 +34,7 @@ from app.schemas.oversight import (
     PrincipalGrantIn,
     PrincipalGrantOut,
     ReportOut,
+    SectionRefOut,
 )
 from app.services import institute_admin as writers
 from app.services import oversight as svc
@@ -102,6 +103,14 @@ def add_department(data: DepartmentGrantIn, admin: User = Depends(admin_only), d
 def remove_department(grant_id: int, admin: User = Depends(admin_only), db: Session = Depends(get_db)) -> Response:
     svc.revoke_department(db, admin, grant_id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.get("/sections", response_model=list[SectionRefOut])
+def sections(
+    department_id: int | None = None, user: User = Depends(get_current_user), db: Session = Depends(get_db)
+) -> list[dict]:
+    """Sections in the caller's scope (report filter options)."""
+    return svc.sections_in_scope(db, user, svc.require_scope(db, user), department_id)
 
 
 # --- Dashboards --------------------------------------------------------------------

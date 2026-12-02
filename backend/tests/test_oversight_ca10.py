@@ -234,6 +234,17 @@ def test_hod_sees_only_granted_department(client, on):
     assert names == {"Asha One", "=HYPERLINK(evil)", "Chandra Three"}  # no ECE, no section-less, no B
 
 
+def test_sections_filter_options_follow_scope(client, on):
+    w = on
+    hod = client.get(O + "/sections", headers=w.h(w.hod)).json()
+    assert {s["name"] for s in hod} == {"CSE-A", "CSE-B"}
+    assert client.get(O + f"/sections?department_id={w.ece.id}", headers=w.h(w.hod)).status_code == 404
+    adm = client.get(O + f"/sections?department_id={w.ece.id}", headers=w.h(w.admin)).json()
+    assert [s["name"] for s in adm] == ["ECE-A"]
+    assert client.get(O + "/sections", headers=w.h(w.teacher)).status_code == 403
+    assert {s["name"] for s in client.get(O + "/sections", headers=w.h(w.admin_b)).json()} == {"ME-X"}
+
+
 def test_inactive_or_revoked_grant_loses_access(client, on, session):
     w = on
     h = w.h(w.hod)
