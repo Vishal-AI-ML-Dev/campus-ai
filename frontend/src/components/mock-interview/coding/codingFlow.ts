@@ -178,3 +178,16 @@ export function objectiveLabel(o: { status: string }): string {
 export function evidenceSource(e: { line: number | null }): string {
 	return e.line === null ? "From your explanation" : `Your code, line ${e.line}`
 }
+
+/**
+ * CA-09 M7: how a finished coding round ended, from the session's actual state.
+ * "expired" only when the server says the pending round was never started within
+ * 30 minutes (end_reason "pending_expired"); every other abandoned round stays
+ * "cancelled" exactly as before.
+ */
+export type CodingEnd = "expired" | "cancelled" | "complete"
+
+export function codingEnd(s: { status: string; end_reason?: string | null }): CodingEnd {
+	if (s.status !== "abandoned") return "complete"
+	return s.end_reason === "pending_expired" ? "expired" : "cancelled"
+}
