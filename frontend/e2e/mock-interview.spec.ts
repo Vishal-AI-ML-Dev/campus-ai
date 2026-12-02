@@ -13,9 +13,10 @@ import { expect, test, type APIRequestContext, type Page } from "@playwright/tes
  * Optional video run (E2E_VIDEO=1): also backend AI_MOCK_INTERVIEW_VIDEO_ENABLED=true +
  *   AI_MOCK_INTERVIEW_VIDEO_TENANT_IDS=1 and frontend NEXT_PUBLIC_MOCK_INTERVIEW_VIDEO_ENABLED=true;
  *   Chromium's fake camera is used (a simulation, NOT a real-device test).
- * Every test ends its own interview. A full run creates 5 interviews for student A and the
- * backend allows 10 new interviews per student per day, so at most TWO full runs fit per day
- * per seed; after that the page correctly shows the daily-limit alert - re-seed a fresh DB.
+ * Every test ends its own interview. A full run (incl. the 3 CA-09 M5 consent tests) creates 8
+ * interviews for student A and the backend allows 10 new interviews per student per day, so ONE
+ * full run fits per day per seed; after that the page correctly shows the daily-limit alert -
+ * re-seed a fresh DB. The stub's GET /__stats call counter proves "declined = no AI call".
  */
 
 const API_URL = (process.env.API_URL || "http://localhost:8000").replace(/\/$/, "");
@@ -69,11 +70,37 @@ async function clearActive(request: APIRequestContext, email: string) {
 	if (body && body.id) await api.post(`/mock-interview/sessions/${body.id}/abandon`);
 }
 
-async function setUpTextInterview(page: Page, role: string) {
+async function stubCalls(request: APIRequestContext): Promise<number> {
+	const res = await request.get(`${STUB_URL}/__stats`);
+	expect(res.ok(), "stub stats").toBeTruthy();
+	const calls = (await res.json()).calls as Record<string, number>;
+	return Object.values(calls).reduce((a, b) => a + b, 0);
+}
+
+const CONSENT_HEADING = "Before you start: AI processing for this interview";
+const CONSENT_BOX = /I agree that the information listed above is sent/;
+
+/** CA-09 M5: the consent step must appear, unticked and blocking, before any start screen. */
+async function expectConsentStep(page: Page) {
+	await expect(page.getByRole("heading", { name: CONSENT_HEADING })).toBeVisible();
+	await expect(page.getByRole("checkbox", { name: CONSENT_BOX })).not.toBeChecked();
+	await expect(page.getByRole("button", { name: "Allow and continue" })).toBeDisabled();
+	await expect(page.getByRole("button", { name: "Start interview" })).toHaveCount(0);
+}
+
+async function giveConsent(page: Page) {
+	await expectConsentStep(page);
+	await page.getByRole("checkbox", { name: CONSENT_BOX }).check();
+	await page.getByRole("button", { name: "Allow and continue" }).click();
+}
+
+async function setUpTextInterview(page: Page, role: string, { consent = true } = {}) {
 	await page.goto(PAGE);
 	await expect(page.getByRole("heading", { name: "Set up your practice interview" })).toBeVisible();
 	await page.locator("#mi-role").fill(role);
 	await page.getByRole("button", { name: "Continue" }).click();
+	if (!consent) return;
+	await giveConsent(page);
 	await expect(page.getByRole("button", { name: "Start interview" })).toBeVisible();
 }
 
@@ -94,6 +121,63 @@ test.describe("CA-09 mock interview", () => {
 	test.beforeEach(async ({ request }) => {
 		await stubMode(request, "ok");
 		await clearActive(request, env("E2E_STUDENT_A_EMAIL"));
+	});
+
+	test("consent step: shown before starting, never pre-ticked, lists what is sent", async ({ page, request }) => {
+		const before = await stubCalls(request);
+		await login(page, env("E2E_STUDENT_A_EMAIL"));
+		await setUpTextInterview(page, "Data Engineer", { consent: false });
+		await expectConsentStep(page);
+		await expect(page.getByText(/Your verified profile: your verified skills/)).toBeVisible();
+		await expect(page.getByText(/No résumé is selected for this interview/)).toBeVisible();
+		await expect(page.getByText(/Groq or Google Gemini/)).toBeVisible();
+		// Ticking alone records nothing; the start screen still does not exist.
+		await page.getByRole("checkbox", { name: CONSENT_BOX }).check();
+		await expect(page.getByRole("button", { name: "Allow and continue" })).toBeEnabled();
+		await page.getByRole("checkbox", { name: CONSENT_BOX }).uncheck();
+		await expect(page.getByRole("button", { name: "Allow and continue" })).toBeDisabled();
+		// Reloading keeps asking (nothing was recorded).
+		await page.reload();
+		await expectConsentStep(page);
+		// A direct API start without consent is refused and reaches no AI.
+		const api = await apiAs(request, env("E2E_STUDENT_A_EMAIL"));
+		const active = await (await api.get("/mock-interview/sessions/active")).json();
+		const start = await api.post(`/mock-interview/sessions/${active.id}/start`);
+		expect(start.status()).toBe(409);
+		expect(await stubCalls(request)).toBe(before);
+	});
+
+	test("declining: interview cancelled with an explanation and no AI call", async ({ page, request }) => {
+		const before = await stubCalls(request);
+		await login(page, env("E2E_STUDENT_A_EMAIL"));
+		await setUpTextInterview(page, "Data Engineer", { consent: false });
+		await expectConsentStep(page);
+		await page.getByRole("button", { name: "Don't allow" }).click();
+		await expect(page.getByRole("heading", { name: "AI processing not allowed" })).toBeVisible();
+		await expect(page.getByText(/Nothing from it was sent to the AI/)).toBeVisible();
+		expect(await stubCalls(request)).toBe(before);
+		const api = await apiAs(request, env("E2E_STUDENT_A_EMAIL"));
+		const latest = (await (await api.get("/mock-interview/sessions")).json())[0];
+		expect([latest.status, latest.end_reason]).toEqual(["abandoned", "consent_declined"]);
+		expect((await api.post(`/mock-interview/sessions/${latest.id}/start`)).status()).toBe(409);
+		expect(await stubCalls(request)).toBe(before);
+		await page.getByRole("button", { name: "Set up a new interview" }).click();
+		await expect(page.getByRole("heading", { name: "Set up your practice interview" })).toBeVisible();
+	});
+
+	test("consenting: the interview starts and the AI is called only afterwards", async ({ page, request }) => {
+		await login(page, env("E2E_STUDENT_A_EMAIL"));
+		await setUpTextInterview(page, "Site Reliability Engineer", { consent: false });
+		const before = await stubCalls(request);
+		await giveConsent(page);
+		await expect(page.getByRole("button", { name: "Start interview" })).toBeVisible();
+		expect(await stubCalls(request)).toBe(before); // consent alone calls nothing
+		await page.getByRole("button", { name: "Start interview" }).click();
+		await expect(page.getByText("Tell me about yourself.")).toBeVisible();
+		expect(await stubCalls(request)).toBeGreaterThan(before);
+		await page.getByRole("button", { name: "End interview" }).click();
+		await page.getByRole("button", { name: "Yes, end" }).click();
+		await expect(page.getByRole("heading", { name: "Interview cancelled" })).toBeVisible();
 	});
 
 	test("text interview: setup, three answers, natural end, evidence-based report, history", async ({ page }) => {
@@ -214,6 +298,7 @@ test.describe("CA-09 video interview (fake camera, simulation only)", () => {
 		await page.locator("label[for='mode-video']").click(); // the radio itself is visually hidden (sr-only)
 		await expect(page.getByRole("radio", { name: "Video" })).toBeChecked();
 		await page.getByRole("button", { name: "Continue" }).click();
+		await giveConsent(page); // CA-09 M5: before the camera lobby too
 
 		const start = page.getByRole("button", { name: "Start interview" });
 		await expect(start).toBeDisabled();

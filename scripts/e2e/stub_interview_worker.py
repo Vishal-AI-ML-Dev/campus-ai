@@ -13,6 +13,9 @@ Point the backend at it with ``AI_WORKER_URL=http://127.0.0.1:8199``. Behaviour 
 switched at runtime (loopback only) for the outage scenario:
 
     POST /__mode {"mode": "ok" | "error"}   error = 502 on every interview call
+    GET  /__stats                           call counts per path (no content) - lets the
+                                            CA-09 M5 browser test prove that declining
+                                            consent sends nothing to the worker
 
 Binds to 127.0.0.1 only. Never logs request content.
 """
@@ -26,6 +29,7 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 STATE = {"mode": "ok"}
+CALLS: dict[str, int] = {}
 LOCK = threading.Lock()
 TOKEN = ""
 QUESTION_BUDGET = 3
@@ -120,6 +124,9 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):  # noqa: N802
         if self.path == "/health":
             return self._send(200, {"status": "healthy"})
+        if self.path == "/__stats":
+            with LOCK:
+                return self._send(200, {"calls": dict(CALLS)})
         self._send(404, {"detail": "not stubbed"})
 
     def do_POST(self):  # noqa: N802
@@ -136,6 +143,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(404, {"detail": "not stubbed"})
         with LOCK:
             mode = STATE["mode"]
+            CALLS[self.path] = CALLS.get(self.path, 0) + 1
         if mode == "error":
             return self._send(502, {"detail": "LLM call failed"})
         self._send(200, handler(json.loads(raw or b"{}")))
