@@ -19,7 +19,7 @@ a `CA-` identifier. The earlier "Phase 0 / 10–20" numbers below are recorded o
 | Official ID | Official phase name | Previous ID | Status |
 |---|---|---|---|
 | CA-00 | Project Foundation & Documentation | Phase 0 | Existing baseline and documentation audit available |
-| CA-01 | Multi-Tenant Security & Isolation | Phase 10 | **OPEN — implemented and verified, awaiting owner review** (2026-12-02; not closed) |
+| CA-01 | Multi-Tenant Security & Isolation | Phase 10 | **CLOSED — Owner Accepted with Documented Limitations** (2026-12-02) |
 | CA-02 | Pilot Readiness & Release Acceptance | Phase 11 | **DEFERRED BY OWNER** (scope preserved; not cancelled, not completed) |
 | CA-03 | Account & Password Management | Phase 12 | **CLOSED (Owner Accepted with Documented Limitations)** — CA-03.1–.6 accepted; CA-03.7–.9 deferred |
 | CA-04 | Institute Administration & Academic Structure | Phase 13 | **CLOSED (Owner Accepted with Documented Limitations)** — CA-04.11 enforcement transferred to CA-05 |
@@ -53,12 +53,17 @@ gap discovery audit, 2026-11-29; summarized in `docs/PROJECT_STATE.md` and `docs
 - SQLite/PostgreSQL test evidence
 - Review, approval, merge and handoff
 
-**STATUS: OPEN — implemented and verified, awaiting owner review (resumed by the owner 2026-12-02).** Worktree
+**STATUS: CA-01 CLOSED — Owner Accepted with Documented Limitations (2026-12-02).** Previously: OPEN — implemented
+and verified, awaiting owner review (resumed by the owner 2026-12-02). Worktree
 `D:\Campus_Ai-ca-01`, branch `feature/ca-01-multi-tenant-security-isolation` from CA-10 tip `acec1a7` (owner choice);
 the deferred `fix/tenant-section-hardening` work was ported by hand (that worktree is preserved, untouched). Scoped
 section lookups, catalog-wide Postgres RLS guard, cross-tenant API tests, inactive-institute lock-out behind
 `TENANT_ACTIVE_ENFORCEMENT_ENABLED` (default off). No migration. Local commits only; not pushed/merged/deployed.
 Record: `docs/SESSION_HANDOFF_CA-01.md`.
+Review documentation corrections recorded, then closed by the owner (2026-12-02; local closure only — not production
+readiness or pilot acceptance). Still outstanding: GitHub Actions remote CI (unverified until an approved push), the
+hosted Qdrant access and `campus-uploads` bucket privacy gates (KNOWN_ISSUES G1, G2 — not verified), worker/Linux/Redis,
+Playwright and the other checks in the handoff §7. `TENANT_ACTIVE_ENFORCEMENT_ENABLED` stays OFF by default.
 
 ## CA-02 — Pilot Readiness & Release Acceptance
 - AI provider limits

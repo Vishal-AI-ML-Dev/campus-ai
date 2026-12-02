@@ -1,6 +1,7 @@
 # CA-01 — Multi-Tenant Security & Isolation — Session Handoff
 
-**Status: OPEN — implementation and verification complete, awaiting owner review.** Not closed; no closure commit.
+**Status: CA-01 CLOSED — Owner Accepted with Documented Limitations (2026-12-02)** (§10). Local closure only: not
+production-ready, no pilot acceptance; the limitations and pilot gates in §7 remain open.
 Nothing pushed, merged or deployed. Flags off by default; tenant allow-lists empty; no institute enabled.
 
 ## 1. Preflight (2026-12-02)
@@ -67,6 +68,11 @@ section lookups), `auth.py` (login), `tenants.py` + `recruiters.py` (accept-invi
 `test_rls_catalog_ca01.py`, `backend/tests_pg_api/test_cross_tenant_sections.py` (ported),
 `test_ca01_tenant_security_pg.py`; modified `backend/tests/test_tenant_isolation.py` (cross-tenant section attendance
 is now 404 on SQLite as on Postgres — stricter, not weakened).
+**CI (commit `fa707d4`):** `.github/workflows/ci.yml` only — the backend-postgres "RLS suites" step now also runs
+`test_mock_interview_consent_rls_postgres.py` (CA-09), `test_oversight_rls_postgres.py` (CA-10) and
+`test_rls_catalog_ca01.py` (CA-01 catalog-wide RLS guard) as the NOBYPASSRLS `app_user`; pushes to
+`feature/ca-01-multi-tenant-security-isolation` now trigger CI. `main`, `feature/ai-mock-interview` and
+`pull_request` triggers unchanged.
 **No migration, no schema change, no frontend change, no API response change for legitimate callers.** Behaviour
 changes: SQLite only (cross-tenant section id 404 instead of 200/201); with the new flag on (off by default) inactive
 institutes get 401/400.
@@ -101,6 +107,7 @@ printed. Frontend ran on the host. Suites ran sequentially.
 | 10 | Frontend `npm run lint` | host | **0 errors**, 2 warnings (pre-existing unused `eslint-disable` in `e2e/smoke.spec.ts`) |
 | 11 | Frontend unit (`npm run test:unit`) | host | **344 passed**, 0 failed, 0 skipped |
 | 12 | `ruff check` | runner | changed/new files clean; 5 pre-existing findings in untouched files (`career_intelligence.py`, `career_resume.py`, `services/institute_admin.py`, `services/mock_interview.py`) |
+| 13 | **CI RLS step coverage (`fa707d4`)** — the exact file list of the updated `ci.yml` RLS step, run locally as `app_user` | runner + disposable PG | **53 collected, 53 passed, 0 failed, 0 skipped**. Local run only; GitHub Actions has not run (§9) |
 | — | Playwright, AI-worker tests | — | **not run** (no frontend/worker change; see §7 C5, C7) |
 
 ### 6.4 Mutation checks (tests proven to detect the defect)
@@ -123,6 +130,8 @@ printed. Frontend ran on the host. Suites ran sequentially.
 | C8 | Composite tenant FKs (KNOWN_ISSUES P13) not added — child rows rely on RLS `WITH CHECK` + app checks | future hardening (needs unique `(id, tenant_id)`) |
 | C9 | `deploy/check_compose_prod.py` was not run end-to-end (needs `docker compose config` with the deploy env); its policy is covered by `tests/test_deploy_policy.py` | run during deployment checks |
 | C10 | CA-01 is stacked on 91 unpushed commits (CA-03…CA-10); review/merge order is an owner decision | owner |
+| C11 | **Pilot gate — Qdrant access (KNOWN_ISSUES G1).** Tenant filters exist in code, but `QDRANT_API_KEY` is optional (empty → no authentication). An unauthenticated, reachable Qdrant exposes every tenant's vectors regardless of the filters. **Not verified; not claimed configured** | before pilot: authenticated Qdrant (API key) **or** verified private-network-only access |
+| C12 | **Pilot gate — Supabase Storage bucket privacy (KNOWN_ISSUES G2).** The backend's service-role key bypasses Storage policies, so file isolation relies on app-layer path checks (R13) and on `campus-uploads` being private. **Hosted bucket not verified** | before pilot: verify the hosted `campus-uploads` bucket is private (deployment verification gate) |
 
 ## 8. Flags and allow-lists
 New: backend `TENANT_ACTIVE_ENFORCEMENT_ENABLED` (default **false**; deploy templates `false`). No frontend flag. No
@@ -132,3 +141,19 @@ existing flag changed; no allow-list populated; no institute enabled; no paid AI
 Branch `feature/ca-01-multi-tenant-security-isolation` from `acec1a7`; local commits `c23366e` (code), `ebc0842`
 (tests), `9905f92` (deploy policy fix) + this docs commit. Not pushed, no PR, not merged, not deployed. CA-01 stays **OPEN** until the owner reviews the evidence
 and explicitly approves closure.
+Later local commits: `cad3052` (this handoff) and `fa707d4` (CI coverage, §5). **GitHub Actions has NOT run for this
+branch:** it has not been pushed, so the new `ci.yml` trigger has never fired. **Remote CI remains unverified**; the
+only CI-equivalent evidence is the local run in §6.3 #13.
+
+## 10. Owner closure (2026-12-02)
+**CA-01 CLOSED — Owner Accepted with Documented Limitations (2026-12-02).** The owner approved closure after the
+read-only review and the reviewed documentation diff; recorded in the local docs-only commit "docs: close CA-01 with
+documented limitations". This is a local phase closure only: the cumulative branch stays unpushed, no PR, not merged,
+not deployed. It is **not** a production-readiness or pilot acceptance. Still open:
+- GitHub Actions remote CI is unverified until an approved push (§9).
+- Qdrant needs verified API-key authentication or private-network-only access before pilot (C11, KNOWN_ISSUES G1).
+- Hosted `campus-uploads` bucket privacy must be verified before pilot (C12, KNOWN_ISSUES G2).
+- Worker/Linux/Redis, real Storage, Playwright and the other recorded checks remain outstanding (C5–C7, C9).
+- Every other limitation in §7 (C1–C4, C8, C10) stays open.
+- `TENANT_ACTIVE_ENFORCEMENT_ENABLED` remains **OFF** by default; no flag changed, no institute enabled.
+CA-02 Pilot Readiness & Release Acceptance remains deferred / not started.

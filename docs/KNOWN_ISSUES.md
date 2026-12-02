@@ -35,7 +35,7 @@ repeated here. Phase IDs below use the official CampusAI `CA-` scheme (`docs/ROA
   logout everywhere.
 - `Tenant.is_active` is checked at registration/invite only, not at login or per request; public institute sign-up
   is open. → owner decision OQ-1 (**kept deferred by the owner during CA-04**, 2026-11-29). **Security / pilot-readiness
-  concern:** users of an inactive institute can still log in. **CA-01 branch (open, flag off):** `TENANT_ACTIVE_ENFORCEMENT_ENABLED` locks an inactive institute out of login, every request, refresh and invite
+  concern:** users of an inactive institute can still log in. **CA-01 branch (closed with documented limitations 2026-12-02, flag off):** `TENANT_ACTIVE_ENFORCEMENT_ENABLED` locks an inactive institute out of login, every request, refresh and invite
   acceptance; unchanged while off. Enabling it, and who may deactivate an institute (no API; operator DB action), are
   owner decisions (`docs/SESSION_HANDOFF_CA-01.md`).
 
@@ -175,6 +175,15 @@ CA-09 is **CLOSED — Owner Accepted with Documented Limitations (2026-12-02)**;
 | A8 | Departments/sections legacy pages ask for 200 rows but have no pager (more than 200 still truncated) | later |
 | A9 | Announcement department targeting not added (not on the roadmap) | future |
 | A10 | Browser verification ran on a local throwaway stack (Postgres + backend in Linux containers because Windows Application Control blocks psycopg/libpq on the dev machine); not on staging, not with Redis-backed quotas in the browser run | staging |
+
+## CA-01 pilot/production gates (recorded 2026-12-02 — still open; CA-01 CLOSED — Owner Accepted with Documented Limitations, 2026-12-02; `docs/SESSION_HANDOFF_CA-01.md` §7, §10)
+Deployment verification gates found in the CA-01 review. Neither has been verified on a hosted environment; nothing
+below claims that either is configured.
+
+| ID | Gate | Required before pilot |
+|---|---|---|
+| G1 | **Qdrant access.** Tenant filters exist in code (face and career KB filter every upsert/search/delete on a mandatory `tenant_id`), but `QDRANT_API_KEY` is optional (`ai-worker/face.py`, `career_kb.py`, `rag.py` default it to empty and connect without a key). Anyone who can reach an unauthenticated Qdrant can read every tenant's vectors, bypassing the filters | Authenticated Qdrant access with an API key, **or** verified private-network-only access (Qdrant not reachable outside the worker's network). **Not yet verified** |
+| G2 | **Supabase Storage bucket privacy.** The backend uses the service-role key (`SUPABASE_SERVICE_KEY`), which bypasses Storage policies; tenant isolation of files relies on the app-layer path checks in `/files/sign-download` (CA-01 R13) and on the bucket not being public | Verify on the hosted project that the `campus-uploads` bucket is **private** and not publicly accessible (no public bucket, no public object URLs); authorized downloads must use expiring signed URLs issued by `/files/sign-download` (after its tenant and access checks). Explicit deployment verification gate. **Not yet verified** |
 
 ## Redundancies (for CA-10 cleanup)
 **CA-10 (flag on):** the three legacy placement pages are hidden from the sidebar when Placement Hub v2 is available
