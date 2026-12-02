@@ -683,24 +683,37 @@ def advance(db: Session, user: User, s: MockInterviewSession) -> MockInterviewSe
 
 
 def end_session(db: Session, s: MockInterviewSession, *, abandon: bool) -> MockInterviewSession:
-    """End early. Always wins over an in-flight AI step (its result is dropped)."""
+    """End early. Always wins over an in-flight AI step (its result is dropped).
+
+    CA-09: the write is conditional on the session still being active, so the
+    first terminal transition wins (finish, abandon, natural end, time-out); a
+    request that loaded the session earlier can no longer overwrite it (same
+    rule as the coding round's ``end``).
+    """
     if s.status in TERMINAL_STATUSES:
         return s  # idempotent
+    s_id, tenant_id = s.id, s.tenant_id
     answered = any(t.answer_text is not None for t in _turns(db, s))
     meta = _plan_meta(s)
     meta.pop("lease", None)
     if abandon or not answered:
-        s.status = "abandoned"
+        final_status = "abandoned"
         meta["end_reason"] = "abandoned"
     else:
-        s.status = "completed"
+        final_status = "completed"
         meta["end_reason"] = "ended_by_candidate"
-    s.plan_json = meta
     now = utcnow()
-    s.completed_at = now
-    s.updated_at = now
-    db.commit()
-    return _reload(db, s.id)
+    db.execute(
+        update(MockInterviewSession)
+        .where(
+            MockInterviewSession.id == s_id,
+            MockInterviewSession.tenant_id == tenant_id,
+            MockInterviewSession.status.in_(ACTIVE_STATUSES),
+        )
+        .values(status=final_status, plan_json=meta, completed_at=now, updated_at=now)
+    )
+    db.commit()  # rowcount 0 = ended concurrently: keep the other result
+    return _reload(db, s_id)
 
 
 # ---------------------------------------------------------------------------

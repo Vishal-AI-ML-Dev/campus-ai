@@ -469,6 +469,65 @@ def test_finish_wins_over_an_in_flight_ai_step(client, make_user, token_header, 
     assert [t["seq"] for t in s["turns"]] == [1]  # the late question was dropped
 
 
+# --- CA-09 W2: the first terminal transition wins (finish / abandon / natural end) ---
+def _stale_copy(sid):
+    """A second request that loaded the session while it was still in progress."""
+    other = SessionLocal()
+    row = other.get(models.MockInterviewSession, sid)
+    assert row.status == "in_progress"
+    return other, row
+
+
+def test_stale_abandon_does_not_overwrite_a_finished_session(client, make_user, token_header, flag, fake, session):
+    _, h = _student(make_user, token_header)
+    sid, _ = _started(client, h)
+    _answer(client, h, sid, 1, "My answer")
+    other, stale = _stale_copy(sid)
+    try:
+        assert client.post(f"{BASE}/sessions/{sid}/finish", headers=h).json()["status"] == "completed"
+        late = svc.end_session(other, stale, abandon=True)
+        assert late.status == "completed"
+    finally:
+        other.close()
+    s = client.get(f"{BASE}/sessions/{sid}", headers=h).json()
+    assert s["status"] == "completed" and s["end_reason"] == "ended_by_candidate"
+
+
+def test_stale_finish_does_not_reopen_an_abandoned_session_for_a_report(
+    client, make_user, token_header, flag, fake, session
+):
+    _, h = _student(make_user, token_header)
+    sid, _ = _started(client, h)
+    _answer(client, h, sid, 1, "My answer")
+    other, stale = _stale_copy(sid)
+    try:
+        assert client.post(f"{BASE}/sessions/{sid}/abandon", headers=h).json()["status"] == "abandoned"
+        assert svc.end_session(other, stale, abandon=False).status == "abandoned"
+    finally:
+        other.close()
+    s = client.get(f"{BASE}/sessions/{sid}", headers=h).json()
+    assert s["status"] == "abandoned" and s["end_reason"] == "abandoned"
+    assert client.post(f"{BASE}/sessions/{sid}/report", headers=h).status_code == 409
+
+
+def test_stale_abandon_keeps_a_natural_end_and_its_closing_message(
+    client, make_user, token_header, flag, fake, session
+):
+    fake.budget = 1
+    _, h = _student(make_user, token_header)
+    sid, _ = _started(client, h)
+    other, stale = _stale_copy(sid)
+    try:
+        ended = _answer(client, h, sid, 1, "My only answer").json()
+        assert ended["status"] == "completed" and ended["end_reason"] == "question_budget_reached"
+        assert svc.end_session(other, stale, abandon=True).status == "completed"
+    finally:
+        other.close()
+    s = client.get(f"{BASE}/sessions/{sid}", headers=h).json()
+    assert s["status"] == "completed" and s["end_reason"] == "question_budget_reached"
+    assert s["closing_message"] == "Thank you, that's all."
+
+
 def test_overdue_session_closes_itself_and_unblocks_new_ones(client, make_user, token_header, flag, fake, session):
     _, h = _student(make_user, token_header)
     sid, _ = _started(client, h)
