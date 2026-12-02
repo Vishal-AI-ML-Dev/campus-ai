@@ -180,7 +180,7 @@ suite ran at `50e51ea`; later commits frontend-only / docs-only). Not pushed/mer
 - AI consent, provider failures, latency and cost
 
 ## CA-09 — AI Mock Interview & Assessment Platform
-**STATUS: IN PROGRESS** (owner approval 2026-12-02). Worktree `D:Campus_Ai-ca-09`, branch `feature/ca-09-ai-mock-interview-assessment` from CA-08 closure `420ac89`. The ten items below are already implemented by the Mock Interview subsystem (historical Phases 3–9); CA-09 verifies them on the integrated baseline and closes gaps. Record: `docs/SESSION_HANDOFF_CA-09.md`.
+**STATUS: IN PROGRESS** (owner approval 2026-12-02). Worktree `D:\Campus_Ai-ca-09`, branch `feature/ca-09-ai-mock-interview-assessment` from CA-08 closure `420ac89`. The ten items below are already implemented by the Mock Interview subsystem (historical Phases 3–9); CA-09 verifies them on the integrated baseline and closes gaps. Record: `docs/SESSION_HANDOFF_CA-09.md`.
 - Text interview
 - Question generation
 - Evaluation
