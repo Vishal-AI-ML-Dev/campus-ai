@@ -1,6 +1,6 @@
 # CampusAI — Known Issues (product gaps)
 
-**Last updated:** 2026-12-02 (CA-10 in progress — open, awaiting owner acceptance; limitations A1–A9 below and CA-10 notes on S5, S6, P3, P7, P14, L3; CA-08 closed by the owner with documented limitations — limitations R1–R26 below, still open where marked, M8 addressed for CA-08-enabled institutes; CA-07 closed by the owner with documented limitations — P2, P6, P8, P9 resolved during CA-07, P1, P3–P5, P7, P10–P15 still open; CA-06 closed by the owner with documented limitations S1–S8 below — still open; CA-05 closed by the owner with documented limitations; CA-04 closed with documented limitations; CA-03 closed; notes below). Source: read-only product gap discovery audit of the release
+**Last updated:** 2026-12-02 (CA-10 in progress — open, awaiting owner acceptance; final Playwright verification 9/9 passed twice, no CA-10 regression; limitations A1–A9 below and CA-10 notes on S5, S6, P3, P7, P14, L3; CA-08 closed by the owner with documented limitations — limitations R1–R26 below, still open where marked, M8 addressed for CA-08-enabled institutes; CA-07 closed by the owner with documented limitations — P2, P6, P8, P9 resolved during CA-07, P1, P3–P5, P7, P10–P15 still open; CA-06 closed by the owner with documented limitations S1–S8 below — still open; CA-05 closed by the owner with documented limitations; CA-04 closed with documented limitations; CA-03 closed; notes below). Source: read-only product gap discovery audit of the release
 baseline (`origin/main` `9a11af7`), checked against source code. Nothing listed here has been fixed on `main`; CA-03 branch notes are marked inline.
 
 **Release blockers, pilot limitations and risks** (AI caps, dependency advisories, CI, staging, email alerts, backups,
@@ -172,6 +172,7 @@ CA-09 is **CLOSED — Owner Accepted with Documented Limitations (2026-12-02)**;
 | A7 | Analytics not load-tested on a real-size institute (query count fixed and tested; timing not measured) | staging |
 | A8 | Departments/sections legacy pages ask for 200 rows but have no pager (more than 200 still truncated) | later |
 | A9 | Announcement department targeting not added (not on the roadmap) | future |
+| A10 | Browser verification ran on a local throwaway stack (Postgres + backend in Linux containers because Windows Application Control blocks psycopg/libpq on the dev machine); not on staging, not with Redis-backed quotas in the browser run | staging |
 
 ## Redundancies (for CA-10 cleanup)
 **CA-10 (flag on):** the three legacy placement pages are hidden from the sidebar when Placement Hub v2 is available

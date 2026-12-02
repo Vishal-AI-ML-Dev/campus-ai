@@ -146,10 +146,10 @@ check, `EXPECT_SYSID`). SQLite suite and frontend ran on the host.
 | 8 | **Frontend unit** | `cd frontend && npm run test:unit` | 0 | **344 passed** (323 existing + 21 CA-10), 0 failed, 0 skipped |
 | 9 | **TypeScript** | `cd frontend && npx tsc --noEmit` | 0 | clean (incl. `e2e/oversight.spec.ts`) |
 | 10 | **ESLint** | `npx eslint` on all changed/new frontend files incl. the e2e spec | 0 | changed files: 0 errors, 0 warnings; full `npm run lint`: **0 errors, 2 warnings** (the 2 existing unused-`eslint-disable` warnings, not CA-10 files) |
-| 11 | **Playwright** `e2e/oversight.spec.ts` (3 tests) | — | — | **NOT RUN**: free memory 2.7 GB, 3.4 GB after reclaiming Docker's page cache — below the 6 GB guard used in CA-09 for `next build` + backend + Postgres + Chromium; the remaining memory is held by the owner's own applications. Spec committed (`9038edf`), type-checked and linted only. To run: build with `NEXT_PUBLIC_ANALYTICS_COMMUNICATION_ENABLED=true`, backend with `ANALYTICS_COMMUNICATION_ENABLED=true` + `ANALYTICS_COMMUNICATION_TENANT_IDS=<institute A>`, accounts from `seed_ca08_e2e.py` |
+| 11 | **Playwright** `e2e/oversight.spec.ts` | see §11 | 0 | **9 passed, 0 failed, 0 skipped — twice, each on a fresh database** (final verification, §11). First recorded as NOT RUN (free memory 2.7 GB) |
 | 12 | Deploy policy + config hardening | `pytest tests/test_deploy_policy.py tests/test_config_hardening.py` | 0 | **31 passed** |
 
-Not claimed: Playwright (#11); load/timing on a real-size institute (A7); staging; any live AI (none is used by CA-10).
+Not claimed: load/timing on a real-size institute (A7); staging; any live AI (none is used by CA-10).
 Note: #3/#4 ran at `f256ddb`; later commits are the e2e spec (`9038edf`, frontend test file only) and docs.
 
 ## 9. Security evidence and findings
@@ -172,9 +172,57 @@ Note: #3/#4 ran at `f256ddb`; later commits are the e2e spec (`9038edf`, fronten
 **CA-10 is OPEN — awaiting owner acceptance. No closure commit.** All ten roadmap items are implemented behind flags
 that default OFF (allow-list empty, no institute enabled); with the flag off existing responses are unchanged
 (full backend suite green). Pilot readiness for CA-10 features: ready to enable for one institute on staging after
-(1) the Playwright run (#11) on a machine with enough memory, (2) a staging check with `REDIS_URL` set (global quotas)
-and realistic data volume (A6, A7), (3) the administrator granting HOD/principal access. The project's earlier pilot
+(1) a staging check with `REDIS_URL` set (global quotas)
+and realistic data volume (A6, A7), (2) the administrator granting HOD/principal access. The project's earlier pilot
 gates (CA-01, CA-02 deferred; CA-08/CA-09 open limitations) are unaffected and still outstanding — the CampusAI
 project as a whole is **not complete**.
 
-**Recommendation: A — Ready for Owner Acceptance with Documented Limitations** (A1–A9, Playwright not run).
+**Recommendation: A — Ready for Owner Acceptance with Documented Limitations** (A1–A10; Playwright now run, §11).
+
+## 11. Final verification — Playwright (2026-12-02, owner-requested; verification only, no new features)
+**Memory:** 8 124 MB free at start; 5 096 MB before `next build` (Docker cache) → Docker page cache dropped →
+6 152 MB; **6 004 MB with the whole stack up** before run 1; 6 271 MB before run 2, 6 453 MB before run 3, 6 382 MB before run 4.
+Every run started at ≥ 6 GB free. Suites ran one at a time.
+
+**Stack (throwaway, removed afterwards):** disposable `postgres:16` (CI digest) on a private Docker network, fresh
+database `campus_e2e` migrated to head (`d4f6a8c0e2b3`) as owner, backend running as NOBYPASSRLS `app_user` in a Linux
+container (`uv sync --frozen`; psycopg cannot load on this Windows host, §8) published on `127.0.0.1:8000` only;
+`next build` + `next start` on the host. Flags were set **only in the throwaway processes' environment** — backend
+`ANALYTICS_COMMUNICATION_ENABLED=true`, `ANALYTICS_COMMUNICATION_TENANT_IDS=1`, `PLACEMENT_MANAGEMENT_*` and
+`PLACEMENT_RECRUITMENT_*` for institute 1; build `NEXT_PUBLIC_API_BASE_URL=http://localhost:8000`,
+`NEXT_PUBLIC_ANALYTICS_COMMUNICATION_ENABLED=true`, `NEXT_PUBLIC_PLACEMENT_MANAGEMENT_ENABLED=true`,
+`NEXT_PUBLIC_PLACEMENT_RECRUITMENT_ENABLED=true`. No code, config, deploy file or allow-list was changed; defaults
+remain OFF. Accounts: `backend/scripts/seed_ca08_e2e.py` (synthetic; A=1 listed, B=2 and C=3 not listed); throwaway
+password never printed, deleted afterwards. No AI provider, nothing paid.
+
+**Command:** `cd frontend && API_URL=http://localhost:8000 FRONTEND_URL=http://localhost:3000 npx playwright test e2e/oversight.spec.ts`
+(+ `E2E_*` from the seed; 1 worker, 0 retries).
+
+| Run | DB | Exit | Result |
+|---|---|---|---|
+| 1 | fresh | 1 | 0 passed, **1 failed**, 8 did not run — test-selector defect: `getByLabel("Department")` also matched the "Group by" select (its option "Department"); fixed in the spec (selects matched by role + name prefix). Not a product defect |
+| 2 | fresh | 1 | **8 passed, 1 failed** — rate-limit UI step: the API returned 429 (`Retry-After`, message correct) but by the time the page loaded, hits from ~60 s earlier had left the 60-second moving window, so the UI export legitimately succeeded. Test timing assumption, not a product defect; the spec now fills the window from the open page and clicks at once (≤ 3 tries) |
+| **3** | fresh | **0** | **9 passed, 0 failed, 0 skipped** (1.6 min). Backend log: 349 lines, 0 ERROR, 0 5xx, 0 tracebacks; 4xx only the asserted denials (403/404 scope, 3 × 429 quota) |
+| **4** (repeat) | fresh | **0** | **9 passed, 0 failed, 0 skipped** (1.6 min). Backend log: 0 ERROR, 0 5xx, 0 tracebacks, 2 × 429 (asserted) |
+
+**What the 9 tests verify (all passed in runs 3 and 4):**
+| Requirement | Test | Checks |
+|---|---|---|
+| Principal dashboard, read-only | 2 | principal label, Institute tab, departments; no Audit/Access tabs; server 403 on grant + audit; revoke → institute view 403 |
+| HOD scoping, cross-department denial | 1, 3 | admin grants HOD in the UI; HOD sees Departments + Reports only; other department of the same institute → 404 (dashboard **and** export); department list = own only; forged `?tab=audit` falls back; institute view 403 |
+| Department analytics | 3 | department dashboard, sections, "Students most at risk" |
+| Attendance/performance CSV + XLSX | 1 | attendance CSV = header + 2 student rows; performance XLSX is a real zip (`PK`); department grouping = 1 row; filenames; success notice |
+| Placement analytics + exports | 8 | Placement Hub summary export 200; CA-07 report export CSV and XLSX 200, attachment, `no-store`; audited (`recruitment.report_export` ≥ 2); institute B (not listed) → 404 |
+| Admin audit history search/export | 1 | prefix filter, free-text search narrows results, CSV export + notice |
+| Notification workflows | 5 | leave submitted → admins; staff cancellation → student; verification decision → student exactly once (repeat decision: no 2nd notice); shown in the bell UI; self-registered student approved → `registration_approved` |
+| Reports, audit and Users pagination/search | 1, 6 | report "row(s)" + pager; audit filters; old Users page requests `limit=50&offset=0`, "1–50 of N", Next → `offset=50`, search narrows to one user (52 synthetic users created) |
+| Legacy placement sidebar | 7 | institute A student: Placement Hub shown, legacy `/dashboard/placements` hidden but reachable by URL; institute C student and institute B TPO (CA-10 off): legacy entries unchanged |
+| Rate limit UI/API | 9 | HOD export → 429 with `Retry-After` > 0 and message; UI shows the message; another user of the same institute still gets 200 |
+| Off for others | 4 | student: no nav item, "No oversight access", API 403; institute B: no nav item, `/oversight/access` 404, "switched off" page |
+
+**Changes in this verification:** only `frontend/e2e/oversight.spec.ts` (6 tests added, 2 selector/timing fixes). No
+product code changed, so no other suite needed re-running; the spec passed `tsc --noEmit` and ESLint.
+**CA-10 regressions found: none.**
+
+**Final status:** CA-10 remains **OPEN — awaiting owner acceptance**; no closure commit; nothing pushed, merged or
+deployed; flags default OFF; no institute on any allow-list.
