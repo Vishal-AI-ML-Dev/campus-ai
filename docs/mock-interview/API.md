@@ -423,3 +423,16 @@ Teachers and recruiters: **403** on every route. Another institute's profile or 
 - Worker `/interview/plan` and `/interview/turn`: optional `company_context` (generation only). `/interview/report`
   is unchanged: the evaluation payload is identical with and without a profile; no company-fit or competency score.
 - Worker `POST /interview/jd/skills` (`{job_description}` → `{skills: [{skill, category, importance, evidence}]}`).
+
+## CA-09 M5 — per-session AI-processing consent (2026-12-02)
+
+Student only (staff 403), own session only (404 otherwise), 404 when the feature is off for the institute.
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/mock-interview/sessions/{id}/consent` | `{session_id, notice_version, purpose, processor, data_sent[], limits[], decision: null\|"granted"\|"declined", decided_notice_version, decided_at, message, can_decide}` — `data_sent` lists exactly what this session sends to the AI (the selected résumé is named by title, never copied) |
+| POST | `/mock-interview/sessions/{id}/consent` | body `{decision: "granted"\|"declined", notice_version}` (extra fields 422). Only while `status = setup` (else 409). Same decision again = 200 no-op; different decision = 409; stale `notice_version` = 409. `declined` cancels the session (`abandoned`, `end_reason = consent_declined`) with no AI processing |
+
+Every AI step for a session (`start`, `answer`/`next`, `report`, coding start/hint/explanation/feedback) requires a
+`granted` decision; without it the step returns **409** "Please read the AI-processing notice …" (coding hint and
+explanation follow-up fall back exactly as for an AI outage) and nothing is sent to the worker.

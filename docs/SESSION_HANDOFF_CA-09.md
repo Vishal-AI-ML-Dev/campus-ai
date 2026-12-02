@@ -1,7 +1,6 @@
 # CA-09 — AI Mock Interview & Assessment Platform — Session Handoff
 
-**STATUS: IN PROGRESS — implementation and validation complete, AWAITING OWNER ACCEPTANCE** (started with owner
-approval 2026-12-02). Not closed; no closure commit; closure needs separate owner approval. Recommendation: §11; open gates: §12.
+**STATUS: IN PROGRESS — OPEN** (started with owner approval 2026-12-02). Owner-ordered privacy correction **M5** (per-session AI-processing consent) implemented, **verification partial** (§13.4). No closure commit; closure needs separate owner approval. The §11 recommendation predates M5 and is superseded by §13.
 
 ## 1. Preflight (2026-12-02)
 
@@ -147,3 +146,77 @@ M4 (coding gates/review), M5 (consent decision) and every CA-08 pilot gate remai
 Live Groq/Gemini run of the interview engine (R25 — paid, needs owner approval); real-device voice/video matrix;
 Phase 8 G2–G5 and human review of the 24 coding problems; staging (R1, Linux worker + Redis); CA-08 pilot gates R24,
 R25, R1, deployment/security checks. CA-01/CA-02 deferred; CA-10 not started; CA-11 future scope.
+
+## 13. Privacy correction M5 — per-session AI-processing consent (owner decision 2026-12-02)
+
+Owner decision: an AI mock interview needs a separate, explicit, per-session AI-processing consent. CA-09 stays OPEN.
+
+### 13.1 Data flow before the correction (traced from code at `19e0bed`)
+
+| Step | Where | What is sent to the AI worker | Consent check before M5 |
+|---|---|---|---|
+| Résumé choice | `InterviewSetupForm` (`#mi-resume`, own résumés from `GET /options`) → `POST /mock-interview/sessions` stores only `resume_id` (ownership checked) | nothing | none |
+| Plan + opening question | `POST /sessions/{id}/start` → `mock_interview.start_session` → worker `/interview/plan` and `/interview/turn` | `config` (type, difficulty, duration, target role, company name, language); `profile` = verified skill names, up to 10 verified project titles + contribution notes, CGPA (attendance computed but dropped); `resume_text` = the selected résumé's markdown, first 8 000 characters (it may contain the student's name and contact details); `job_description`; `company_context` (published institute profile) when chosen | **none** |
+| Next question | `POST /answer` and `POST /next` → `advance` → `/interview/turn` | the above + transcript (questions, answers incl. reviewed speech-to-text, evaluations), remaining time | **none** |
+| Report | `POST /report` → `mock_interview_report.generate_report` → `/interview/report` | config, slim plan, transcript (no profile/résumé) | **none** |
+| Coding round | `start` (no AI) → hints `/interview/coding/hint`, explanation `/interview/coding/followup`, feedback `/interview/coding/review` | problem (public material), language, the student's code, explanation Q&A, hints used | **none** |
+| JD skills | `POST /company/jd-skills` (student) → `/interview/jd/skills` | the job-description text only; no session, résumé, profile or answers | none (not session-bound) |
+
+Provider operations: the worker (`ai-worker/interview/*`) calls the configured LLM (Groq default `openai/gpt-oss-120b`,
+or Gemini) through LangChain with tracing disabled. There is **no background queue** for mock interviews: every AI call
+runs synchronously inside the student's request (retries = the student repeating the request; the worker HTTP client
+retries connection errors only). All calls go through `mock_interview_ai._post`. CA-08 Career Intelligence consent
+(`career_ai_consents`) was never consulted by the mock interview.
+
+### 13.2 Design (implemented)
+
+- **Record** (`mock_interview_consents`, migration `c2e4a6b8d0f1`, additive): one immutable row per session — `tenant_id`,
+  `session_id`, `student_id`, `decision` (`granted`/`declined`), `notice_version` (`mi-ai-consent-v1`), `decided_at`.
+  Composite FKs `(session_id, tenant_id)` and `(student_id, tenant_id)`, unique `session_id`, CHECK on `decision`,
+  ENABLE + FORCE RLS + `tenant_isolation`. No content column; résumé text is never copied.
+- **API** (student only, own session, 404 otherwise; staff 403; flag off 404): `GET /mock-interview/sessions/{id}/consent`
+  (the notice: purpose, processor, the exact list of what THIS session sends — naming the selected résumé by title —,
+  limits, the recorded decision); `POST …/consent {decision, notice_version}` — only while the session is `setup`;
+  same decision again = no-op; different decision = 409; stale notice version = 409; extra fields (e.g. `student_id`,
+  `tenant_id`) = 422. **Declined** → the session is cancelled (`abandoned`, `end_reason = consent_declined`; a coding
+  round via its own `end`) with no AI processing and a user-facing explanation.
+- **Server enforcement, two independent layers:** (1) `mock_interview_consent.require(db, s)` before every AI step —
+  `start_session`, `advance`, `generate_report`, coding `start`, coding feedback (409 before any lease, ledger row or
+  call); coding hint / explanation follow-up treat "no consent" exactly like an AI outage (slot given back / fixed
+  fallback question) and send nothing. (2) `mock_interview_ai._post` first calls `assert_transport_allowed`: every
+  session worker call must run inside `session_ai_scope(proof)` for **that** session and institute, otherwise 409 before
+  governance, breaker, ledger or HTTP. Only `/interview/jd/skills` (no session) is exempt.
+- **Frontend:** `InterviewConsentGate` wraps every session in `setup` (text, voice, video lobby, coding round) — the start
+  screens mount only after a `granted` decision. Unticked checkbox; "Allow and continue" disabled until ticked;
+  "Don't allow"; loading / error (retry) / saving / declined states; résumé selection is not consent; the CA-08
+  consent is not reused.
+- **No feature flag of its own:** the consent is unconditional inside the (still flag-off) mock interview; a privacy
+  control behind an off-by-default flag would be off by default.
+
+### 13.3 Notes and limitations of M5
+
+- `POST /company/jd-skills` is not session-bound and sends only job-description text; it is outside per-session
+  consent (owner may decide whether it needs its own notice).
+- Sessions created before M5 (none exist outside test databases; nothing was ever deployed) have no consent row: they
+  can be finished or abandoned, but every AI step is refused.
+- A declined session counts toward the 10 new interviews per student per day.
+- Consent is per session by design; there is no "remember my choice".
+- The notice text is versioned (`mi-ai-consent-v1`); changing it requires a new version (older pages get 409 and reload).
+
+### 13.4 Verification evidence for M5 (2026-12-02) — PARTIAL
+
+| Check | Result |
+|---|---|
+| New SQLite consent tests `tests/test_mock_interview_consent.py` | **15 passed** (no / explicit / declined consent, repeats, stale notice, malformed and extra-field bodies, every AI step incl. coding hint/follow-up/feedback on a session without consent, worker retry after consent, transport refusal without the session's own proof, cross-student / cross-institute / staff / flag off, CA-08 consent not accepted, minimal record columns, no résumé text in record or log) |
+| Mutation checks (temporary, reverted byte-for-byte) | server check `require` disabled → **7 of 15** consent tests fail; transport gate disabled → the transport test and the ledger no-context test fail. Both layers are independently covered |
+| Affected existing suites (all `test_mock_interview_*`, governance, circuit, ledger) | **515 tests: 495 passed, 0 failed, 20 skipped** (opt-in Postgres) — existing interview, voice, video, report and coding behaviour preserved for students who consent |
+| Full backend suite (SQLite) | **1 181 tests: 1 134 passed, 0 failed, 0 errors, 47 skipped** (4 min 7 s). Skips: 40 opt-in Postgres RLS (34 existing + 6 new), 3 paid live Groq, 2 live storage, 1 live worker + Qdrant, 1 Redis + worker |
+| Postgres, targeted (disposable PG 16, NOBYPASSRLS `app_user`, migrated to `c2e4a6b8d0f1`) | mock-interview `tests_pg_api` files **17 passed** (incl. new race/isolation test: 8 conflicting parallel decisions → exactly one row, every response agrees, other institute sees nothing); RLS **14 passed** (6 new for `mock_interview_consents` + 8 existing) |
+| Frontend | unit **319/319**; `tsc` clean; ESLint **0 errors** (2 old warnings, `e2e/smoke.spec.ts`) |
+| **Full `tests_pg_api`** | **NOT COMPLETED** — the background run was stopped by Claude Code because the machine was critically low on memory (it had reached ~26 % with no failure; this is not a result). Not restarted without owner approval |
+| **Full RLS suite** | **NOT RUN** (same stop; it was queued after `tests_pg_api`) |
+| **Migration up/down/up for `c2e4a6b8d0f1`** | **NOT RUN** (upgrade empty → head ran 2× via the setup script and succeeded; down/up not run) |
+| **Playwright** (`e2e/mock-interview.spec.ts`, now with 3 consent tests + consent step in every flow, incl. video) | **NOT RUN** after the M5 change (spec updated, type-checked and linted only; earlier 6/6 ×2 results predate M5 and no longer apply) |
+
+**M5 status: IMPLEMENTED, PARTIALLY VERIFIED — not marked resolved.** Remaining for resolution: full `tests_pg_api`,
+full RLS suite, migration down/up/up, and the Playwright run (one full run per fresh seed; see `frontend/e2e/README.md`).
