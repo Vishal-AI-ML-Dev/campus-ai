@@ -446,3 +446,11 @@ explanation follow-up fall back exactly as for an AI outage) and nothing is sent
   (`setup`) interview. A declined, cancelled or failed-before-start interview does not count. `POST …/start` can return
   **429** when the limit was reached (checked after consent, before any AI call). `/usage/me` `used_today` follows the
   same rule.
+
+### Pending-interview expiry (CA-09 M7, owner decision 2026-12-02)
+
+- A session still `setup` expires at `created_at + 30 min` (UTC). On the next access it becomes `abandoned` with
+  `end_reason = "pending_expired"`; it stops counting toward the daily and monthly limits at `expires_at` already.
+- `POST …/start` and `POST …/consent` on an expired session → **409** "This interview expired because it was not started
+  within 30 minutes of being set up. …". `GET …/consent` returns `expires_at` (null once started or ended).
+- Started interviews never expire by this rule (the in-progress time-out is separate and unchanged).

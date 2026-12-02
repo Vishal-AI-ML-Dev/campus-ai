@@ -357,3 +357,51 @@ reports show "sessions created" as a reporting metric, not a quota — unchanged
 
 No schema, migration or frontend change in this round, so the RLS suite, migration cycle and Playwright results of
 §13.7–§13.8 are not affected.
+
+### 13.10 M7 — pending interviews expire 30 minutes after creation (owner decision 2026-12-02)
+
+**Lifecycle inspected (at `dd59681`).** Statuses `setup → in_progress → evaluating → completed`, plus `abandoned`, `failed`
+(CHECK constraint). Quota usage is derived from session rows (no counters): started interviews + pending (`setup`)
+reservations (§13.5, §13.9). Before M7 a `setup` session never expired. Existing time-based handling was lazy only:
+`expire_if_overdue` closes overdue **in-progress** interviews on access (`get_owned_session`, `active_session`).
+**Scheduling infrastructure:** `backend/worker.py` is an RQ worker whose built-in scheduler only serves retry backoff of
+enqueued jobs; it needs Redis, which the free-tier pilot does not have (documented pilot limitation), and there is no
+periodic/cron job mechanism. **Decision: no scheduler — logical expiry in the quota counts + physical expiry on access.**
+
+**Policy implemented (`8a5b4a3`).**
+- `expires_at = created_at + 30 min` (derived, UTC; `created_at` is stamped by the app server's UTC clock at create, and
+  every comparison uses that clock: `mock_interview.utcnow`, `mock_interview_policy._utcnow`). Expired when
+  `now >= expires_at`, whether consent is pending or was accepted, as long as the interview has not started.
+  `GET /sessions/{id}/consent` returns `expires_at` while the session is pending.
+- **Logical expiry (immediate):** both quota counts treat a `setup` row as a reservation only while
+  `created_at > now − 30 min`, so daily and monthly reservations are released at `expires_at` without any write.
+- **Physical expiry (lazy, on access):** `expire_if_pending_timed_out` runs first in `expire_if_overdue`, i.e. on every
+  owned-session access (detail, consent read/decision, start, answer, finish/abandon, report, coding routes) and on the
+  active-session lookup used by create and `/sessions/active`. One conditional UPDATE — `WHERE status = 'setup' AND
+  updated_at = <as read>` → `status = abandoned`, `end_reason = pending_expired`, `completed_at = now`. "Marked expired"
+  = this end reason (no new status value: the status CHECK constraint is unchanged, per the "do not change existing
+  tables" rule; same pattern as `consent_declined` / `time_up`). Physical cleanup therefore happens on access; rows
+  nobody touches stay `setup` but no longer count.
+- Declined / cancelled / failed sessions are already terminal and are never rewritten (the UPDATE requires `setup`).
+  Started sessions are exempt permanently (status is no longer `setup`); the separate in-progress time-out is unchanged.
+- **Refusals:** start (text/voice/video and coding) and any consent decision on an expired session → **409** "This
+  interview expired because it was not started within 30 minutes of being set up. It no longer counts toward your
+  interview limits. Set up a new interview to continue." The student can create a new session at once (the expired one
+  is no longer active). UI: the consent step shows that message with "Set up a new interview"; the finished view shows
+  "Interview expired" instead of "Interview cancelled".
+- **Concurrency:** a start that **claimed** the session (lease) before `expires_at` wins — expiry stands aside while the
+  lease is active and the interview becomes active. If expiry commits first, it changes `updated_at`, so the start's
+  compare-and-set (`_finalize` / coding `start` UPDATE) fails and the start is refused with the expiry message. Parallel
+  expiries: only the first UPDATE matches; the rest change nothing (idempotent, no double release — there is nothing to
+  release except the row state). Lock order unchanged (student row, then institute row, only in create/start).
+
+**Evidence (2026-12-02).**
+
+| Check | Command | Result |
+|---|---|---|
+| New `tests/test_mock_interview_pending_expiry.py` (pinned clock, no real waits) | `pytest -p no:cacheprovider -q tests/test_mock_interview_pending_expiry.py` | **9 passed** — covers the owner's 15 cases: valid at 29:59, expired at exactly 30:00 and after; consent-pending and consent-accepted sessions expire; daily + monthly released (logically before any access, and after physical expiry; cap of 1 free again); expired session refuses start and consent (409, no consent row, no AI call); started interview never expires; declined / cancelled reasons preserved; repeated and duplicate (stale-copy) expiry change the row once; start holding the lease before 30:00 wins against a concurrent expiry; expiry that commits first refuses a stale start; per-student and per-institute isolation |
+| Mutation checks (reverted byte-for-byte) | — | physical expiry disabled → 6 fail; logical cutoff removed from both quota counts → 2 fail; expiry ignoring an in-flight start's lease → the start-wins test fails |
+| Affected SQLite suites | `pytest -p no:cacheprovider -q tests/test_mock_interview_*.py tests/test_ai_governance.py tests/test_ai_circuit.py tests/test_ai_usage_ledger.py` | **558 tests: 532 passed, 0 failed, 26 skipped** (opt-in Postgres) — consent, daily and monthly quota, start/finish/abandon, AI invocation, reports, history, roles/isolation |
+| Postgres targeted (disposable PG 16, fresh DB at head, `app_user`; free memory 5 521 MB) | `pytest tests_pg_api/test_mock_interview_pg.py tests_pg_api/test_mock_interview_ops_pg.py --confcutdir=tests_pg_api` | **17 passed, 0 failed, 0 skipped** (3 min 2 s), incl. `test_pg_mi_pending_expiry_under_parallel_reads_and_starts` (8 parallel starts/reads on a 31-min-old pending session: all starts 409, one expiry, no AI call; a 29-min-old one starts once and is never expired), `test_pg_institute_monthly_cap_lifecycle_under_parallel_requests` (§13.9), daily-quota and consent races |
+| Frontend | `npx tsc --noEmit`; ESLint on changed files | clean; no problems |
+| Full `tests_pg_api`, fresh full backend suite, Playwright | — | **NOT RUN** — free memory 5 521 MB and then 3 507 MB, below the owner's 6 GB guard |
