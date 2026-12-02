@@ -35,7 +35,9 @@ repeated here. Phase IDs below use the official CampusAI `CA-` scheme (`docs/ROA
   logout everywhere.
 - `Tenant.is_active` is checked at registration/invite only, not at login or per request; public institute sign-up
   is open. → owner decision OQ-1 (**kept deferred by the owner during CA-04**, 2026-11-29). **Security / pilot-readiness
-  concern:** users of an inactive institute can still log in.
+  concern:** users of an inactive institute can still log in. **CA-01 branch (open, flag off):** `TENANT_ACTIVE_ENFORCEMENT_ENABLED` locks an inactive institute out of login, every request, refresh and invite
+  acceptance; unchanged while off. Enabling it, and who may deactivate an institute (no API; operator DB action), are
+  owner decisions (`docs/SESSION_HANDOFF_CA-01.md`).
 
 - Recruiter `suspended` status is enforced but no API sets it; offer `expires_on` is stored but not enforced. → CA-07
   (**CA-07 branch, flag on:** company deactivation sets `suspended`; offer expiry is enforced on every response route and
@@ -50,7 +52,7 @@ repeated here. Phase IDs below use the official CampusAI `CA-` scheme (`docs/ROA
 | # | Limitation | Next |
 |---|---|---|
 | L1 | Teacher attendance and grading access is **not restricted to assigned sections** (CA-04.11 mappings stored, not enforced) | **CA-05: implemented and verified on `feature/ca-05-teaching-classroom`, active only with `TEACHING_CLASSROOM_ENABLED` + the institute listed** |
-| L2 | **OQ-1:** inactive-institute users can still log in — security / pilot-readiness concern | owner decision (deferred) |
+| L2 | **OQ-1:** inactive-institute users can still log in — security / pilot-readiness concern — **CA-01 branch: enforcement implemented and tested behind `TENANT_ACTIVE_ENFORCEMENT_ENABLED` (default off)** | owner decision to enable |
 | L3 | Old Users and Departments pages still have the **50-row** pagination limit — **CA-10 (branch, flag on): Users page searchable + paged with `X-Total-Count`; Departments/sections lists request 200 rows (no pager)** | CA-05 / CA-10 |
 | L4 | An incorrect student promotion **cannot be undone through the UI** (history rows are kept) | future |
 | L5 | `departments.code` declares an index in the model but **no migration creates `ix_departments_code`** (predates CA-04) | future additive migration |
@@ -86,7 +88,7 @@ departments/sections/subjects; exports are not rate-limited.
 | S5 | Doubts module reused unchanged; teacher-side doubt scoping still open (CA-05 C3) — **CA-10 (open, not addressed): teacher-side doubt scoping was not in the owner-approved CA-10 set; still open** | CA-10 |
 | S6 | `/student/export` and `/student/resume.pdf` are not rate-limited beyond authentication (own bounded data; per-IP limits would throttle a campus NAT) — **CA-10 (branch, flag on): per-user + per-institute quota (`core/quota.py`, 429 + Retry-After, Redis when configured) on both endpoints; no change with the flag off** | CA-10 |
 | S7 | Stored study-material files open through the existing `/files/sign-download`; not exercised against real storage in CA-06 | hosted storage verification (CA-05 A2) |
-| S8 | Pre-existing (not CA-06): with CA-05 off, the legacy `POST /assignments` looks up the section without a tenant check; the CA-06 notification it triggers is still limited to the creator's own institute | CA-01 |
+| S8 | Pre-existing (not CA-06): with CA-05 off, the legacy `POST /assignments` looks up the section without a tenant check; the CA-06 notification it triggers is still limited to the creator's own institute — **resolved on the CA-01 branch:** `get_scoped_section` (404 for another institute's section; SQLite and Postgres tests) | — |
 
 ## CA-07 limitations (accepted at closure 2026-12-01 — open items still open; branch `feature/ca-07-placement-recruitment`; `docs/SESSION_HANDOFF_CA-07.md` §17.8, §18)
 P1–P10 are issue identifiers (not severities) and are distinct from CA-06 S1–S8. "Resolved on branch" = fixed and verified by automated tests on the CA-07 branch; nothing is merged or deployed.
@@ -167,7 +169,7 @@ CA-09 is **CLOSED — Owner Accepted with Documented Limitations (2026-12-02)**;
 | A2 | No e-mail/SMS/push; CA-10 notifications are in-app only | CA-02 / CA-03.8 |
 | A3 | Teacher-side doubt scoping (S5) and "doubt posted" notifications not done (not in the approved set) | owner decision |
 | A4 | Legacy pages are only hidden from the sidebar (Q2); they still work by URL and nothing is deleted | later cleanup phase |
-| A5 | F1: the legacy `/institute/dashboard` per-section loop (flag off) relies on Postgres RLS to stay in the institute; on SQLite it also assessed another institute's section. CA-10 path filters explicitly; legacy path not changed (no response change while off) | fix when the legacy path is retired |
+| A5 | F1: the legacy `/institute/dashboard` per-section loop (flag off) relies on Postgres RLS to stay in the institute; on SQLite it also assessed another institute's section. CA-10 path filters explicitly; legacy path not changed (no response change while off). **CA-01:** isolation under RLS proven on Postgres as `app_user` (`tests_pg_api/test_ca01_tenant_security_pg.py`); still no app-layer filter (defence in depth) | fix when the legacy path is retired |
 | A6 | Quotas use an in-process window when `REDIS_URL` is unset (per replica, not global); limits are configuration values, not tuned on real traffic | staging load test |
 | A7 | Analytics not load-tested on a real-size institute (query count fixed and tested; timing not measured) | staging |
 | A8 | Departments/sections legacy pages ask for 200 rows but have no pager (more than 200 still truncated) | later |
