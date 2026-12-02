@@ -1,6 +1,6 @@
 # CA-09 — AI Mock Interview & Assessment Platform — Session Handoff
 
-**STATUS: IN PROGRESS — OPEN** (started with owner approval 2026-12-02). Owner-ordered privacy correction **M5** (per-session AI-processing consent) implemented, **verification partial** (§13.4). No closure commit; closure needs separate owner approval. The §11 recommendation predates M5 and is superseded by §13.
+**STATUS: IN PROGRESS — OPEN, awaiting owner review** (started with owner approval 2026-12-02). Owner-ordered privacy correction **M5** (per-session AI-processing consent, JD-skills acknowledgement, quota only for started interviews) **implemented and verified — resolved** (§13, final evidence §13.7–§13.8). No closure commit; closure needs separate owner approval. The §11 recommendation predates M5 and is superseded by §13.
 
 ## 1. Preflight (2026-12-02)
 
