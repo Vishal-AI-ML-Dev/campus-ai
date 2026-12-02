@@ -281,3 +281,23 @@ def test_pg_mi_finish_beats_late_ai_result(campus, sql, mi_flag, fake):
                {"i": sid}, tenant=a.tenant) == [{"seq": 1, "answer_text": "Thinking..."}]
     assert sql("SELECT status FROM mock_interview_sessions WHERE id = :i",
                {"i": sid}, tenant=a.tenant) == [{"status": "completed"}]
+
+
+def test_pg_mi_parallel_finish_and_abandon_agree_on_one_end(campus, sql, mi_flag, fake):
+    """CA-09 W2: finish and abandon racing on real Postgres - the first terminal
+    transition wins and every response reports that same, stored, result."""
+    a = campus.a
+    for round_no, owner in enumerate((a.student, a.student2)):
+        sid = _started(owner)
+        assert owner.post(f"{BASE}/sessions/{sid}/answer",
+                          json={"turn_seq": 1, "answer": "My answer"}).status_code == 200
+        actors = [_fresh_actor(campus, owner, f"end{round_no}-{i}") for i in range(8)]
+        paths = ["finish" if i % 2 == 0 else "abandon" for i in range(8)]
+        responses = _parallel(8, lambda i: actors[i].post(f"{BASE}/sessions/{sid}/{paths[i]}"))
+        assert all(r.status_code == 200 for r in responses), [r.status_code for r in responses]
+        seen = {(r.json()["status"], r.json()["end_reason"]) for r in responses}
+        assert len(seen) == 1, seen
+        (final_status, end_reason), = seen
+        assert (final_status, end_reason) in {("completed", "ended_by_candidate"), ("abandoned", "abandoned")}
+        assert sql("SELECT status FROM mock_interview_sessions WHERE id = :i",
+                   {"i": sid}, tenant=a.tenant) == [{"status": final_status}]
