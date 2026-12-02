@@ -1,6 +1,6 @@
 # CA-09 — AI Mock Interview & Assessment Platform — Session Handoff
 
-**STATUS: IN PROGRESS — OPEN, awaiting owner review** (started with owner approval 2026-12-02). Owner-ordered corrections **M5** (per-session AI-processing consent, JD-skills acknowledgement, daily and institute monthly quota only for started interviews) and **M7** (30-minute pending-interview expiry) implemented and verified — **resolved** (§13; final regression on release candidate `7006e97`, §13.11). No closure commit; closure needs separate owner approval. The §11 recommendation predates these corrections and is superseded by §13.
+**STATUS: CLOSED — Owner Accepted with Documented Limitations (2026-12-02).** Started with owner approval 2026-12-02; closure approved by the owner 2026-12-02 (§14). M1, M5 and M7 resolved; M2/R25, M3, M4, M6 and M8 accepted and still open; CA-08 pilot gates still outstanding. Sections §1–§13 are the dated working record; §14 is the closure record.
 
 ## 1. Preflight (2026-12-02)
 
@@ -441,3 +441,60 @@ All three suites ran **on `7006e97` (the latest code)**, strictly one at a time;
 **M5: RESOLVED** (consent, JD acknowledgement, daily and monthly quota release — all evidence above and §13.4–§13.9).
 **M7: RESOLVED** (implementation §13.10; targeted SQLite + PG tests; full `tests_pg_api`, full backend and Playwright on
 `7006e97`). Not claimed: live AI (M2/R25), real devices (M3), coding security gates and problem review (M4).
+
+## 14. Closure record — CLOSED, Owner Accepted with Documented Limitations (2026-12-02)
+
+**Decision:** the owner approved closing CA-09 as **"Owner Accepted with Documented Limitations"** on **2026-12-02**.
+Worktree `D:\Campus_Ai-ca-09`, branch `feature/ca-09-ai-mock-interview-assessment` from CA-08 closure `420ac89`. Final
+code commit `7006e97`; final pre-closure documentation commit `fc7a3c6`; this closure is a documentation-only local
+commit. Not pushed, no PR, not merged, not deployed; all flags off; all institute allow-lists empty; no institute enabled.
+
+### 14.1 Final verified evidence
+
+| Check | Result | Where |
+|---|---|---|
+| PostgreSQL API (`tests_pg_api`, fresh disposable PG 16, NOBYPASSRLS `app_user`) on `7006e97` | **279 collected, 277 passed, 0 failed, 2 skipped** (Redis queue path, `RQ_TEST_REDIS_URL` unset) | §13.11 |
+| Full backend (SQLite) on `7006e97` | **1 203 collected, 1 156 passed, 0 failed, 47 skipped** (40 opt-in Postgres RLS, 3 paid live Groq, 2 live storage, 1 live worker + Qdrant, 1 Redis + worker) | §13.11 |
+| Playwright `e2e/mock-interview.spec.ts` on `7006e97` | **9 passed, 0 failed, 0 skipped** | §13.11 |
+| Frontend unit | **323 passed** | §13.11 |
+| TypeScript (`tsc --noEmit`) | **clean** | §13.11 |
+| ESLint | **0 errors** (2 old warnings in `e2e/smoke.spec.ts`) | §13.11, §6 |
+| PostgreSQL RLS suite | **40/40 passed in the previously recorded run (§13.7, at `826bbee`)** — **not** re-run on `7006e97`; no schema or migration change since | §13.7 |
+| Migration `c2e4a6b8d0f1` (additive, RLS) | empty → head (70 upgrades) and down/up/down/up all exit 0; RLS + policy + grants intact on all 8 `mock_interview_*` tables | §13.7 |
+| Quota lifecycle | institute monthly cap: §13.9 trace + SQLite tests + PG concurrency test (6 parallel creates at cap 3 → 3/3; parallel duplicate declines release; duplicate parallel starts → 3 started, 3 AI plan calls; full → all 429); daily quota §13.5; both re-verified in §13.11 | §13.5, §13.9, §13.11 |
+| No paid provider call | none made during CA-09 | — |
+
+### 14.2 Resolved
+
+- **M1** — finish/abandon lost update (first terminal transition wins), `9495288`.
+- **M5 — RESOLVED:** separate, explicit **per-session** mock-interview AI-processing consent (`mock_interview_consents`,
+  immutable **auditable record**: student, institute, session, decision, notice version, time; no content); **JD skills
+  action-level acknowledgement** (`ai_notice_version`, per request, 409 before any lookup or AI call); **declined consent
+  blocks all AI processing** (enforced at every AI step and again at the worker transport); **daily and institute monthly
+  quota** count only started interviews + pending reservations, so declines release both; **browser workflows verified**
+  (Playwright consent step, decline with 0 AI calls, consent then start).
+- **M7 — RESOLVED:** **30-minute pending-interview expiry** (`created_at + 30 min`, UTC); **daily and monthly reservations
+  released** at expiry (logically at once, physically on access); **started interviews unaffected**; **expired sessions
+  cannot be started** (or given consent) — 409 with a clear message; **concurrency and idempotency** evidence: pinned-clock
+  SQLite tests (start-holding-lease wins, expiry-first refuses a stale start, duplicate/stale expiries change the row once)
+  and the PG parallel test (8 parallel starts/reads on a timed-out session → all starts refused, one expiry, no AI call).
+
+### 14.3 Accepted limitations — still open
+
+- **M2 / R25:** the interview engine has **not** been validated against a live AI provider (only the deterministic stub /
+  stubbed engine; no paid calls).
+- **M3:** real-device voice and video testing remains outstanding; Chromium simulated-camera tests are **not** real-device
+  proof (also screen readers, Hindi/Hinglish recognition).
+- **M4:** coding-round security gates (Phase 8 G2–G5, human security acceptance) remain open; all **24 coding problems are
+  unreviewed drafts** (production serves none); student code is never executed.
+- **M6:** local test-setup notes only — informational.
+- **M8:** expired pending interviews that nobody opens may remain `setup` in the database, but they **no longer count**
+  against the daily or monthly quota.
+- **CA-08 pilot gates remain outstanding** and were **not** resolved by CA-09: **R20, R24, R25, R1** and the **deployment and
+  security acceptance checks**.
+
+### 14.4 Roadmap position
+
+CA-08: CLOSED. **CA-09: CLOSED — Owner Accepted with Documented Limitations.** **CA-10: PLANNED — NOT STARTED** (needs
+separate owner approval; no CA-10 work started). CA-01 and CA-02: **DEFERRED**. CA-11: **FUTURE SCOPE**. The complete
+CampusAI project is **not complete**.
