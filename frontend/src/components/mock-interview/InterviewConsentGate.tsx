@@ -130,9 +130,16 @@ export default function InterviewConsentGate({
 				</span>
 			</label>
 			{!current.can_decide ? (
-				<p role="status" className="text-sm text-amber-700 dark:text-amber-300">
-					This interview can no longer be started. Set up a new interview to continue.
-				</p>
+				<div role="status" className="space-y-2 text-sm text-amber-700 dark:text-amber-300">
+					<p>{current.message ?? "This interview can no longer be started. Set up a new interview to continue."}</p>
+					<button
+						type="button"
+						onClick={onNew}
+						className="rounded-lg bg-gradient-to-r from-indigo-500 to-violet-500 px-4 py-2 text-sm font-medium text-white"
+					>
+						Set up a new interview
+					</button>
+				</div>
 			) : null}
 			{error ? (
 				<p role="alert" className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-700 dark:text-red-300">

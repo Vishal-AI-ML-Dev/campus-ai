@@ -205,6 +205,8 @@ export type InterviewConsent = {
 	decided_at: string | null
 	message: string | null
 	can_decide: boolean
+	/** CA-09 M7: when this pending interview expires if not started (UTC ISO); null once started/ended. */
+	expires_at?: string | null
 }
 
 export const mockInterviewApi = {
