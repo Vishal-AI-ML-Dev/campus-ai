@@ -287,13 +287,16 @@ def test_section_attendance_is_tenant_scoped(
     assert own.status_code == 200
     assert [r["student_id"] for r in own.json()] == [iit_stu.id]
 
-    # An NIT teacher reading the very same section id sees nothing -> isolated.
+    # An NIT teacher reading the very same section id is refused: the section
+    # is hidden as 404, exactly as on Postgres where RLS on `sections` already
+    # hides it (this SQLite DB has no RLS; CA-01 get_scoped_section checks the
+    # tenant in the app layer too). Before CA-01 SQLite returned 200 [] here.
     cross = client.get(
         f"/attendance/section/{iit_section.id}",
         headers=token_header("nitat.teach@test.dev"),
     )
-    assert cross.status_code == 200
-    assert cross.json() == []
+    assert cross.status_code == 404
+    assert cross.json()["detail"] == "Section not found"
 
 
 def test_doubts_are_tenant_scoped(
