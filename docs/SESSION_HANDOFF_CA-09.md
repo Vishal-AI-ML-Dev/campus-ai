@@ -1,6 +1,6 @@
 # CA-09 — AI Mock Interview & Assessment Platform — Session Handoff
 
-**STATUS: IN PROGRESS — OPEN, awaiting owner review** (started with owner approval 2026-12-02). Owner-ordered privacy correction **M5** (per-session AI-processing consent, JD-skills acknowledgement, quota only for started interviews) **implemented and verified — resolved** (§13, final evidence §13.7–§13.8). No closure commit; closure needs separate owner approval. The §11 recommendation predates M5 and is superseded by §13.
+**STATUS: IN PROGRESS — OPEN, awaiting owner review** (started with owner approval 2026-12-02). Owner-ordered corrections **M5** (per-session AI-processing consent, JD-skills acknowledgement, daily and institute monthly quota only for started interviews) and **M7** (30-minute pending-interview expiry) implemented and verified — **resolved** (§13; final regression on release candidate `7006e97`, §13.11). No closure commit; closure needs separate owner approval. The §11 recommendation predates these corrections and is superseded by §13.
 
 ## 1. Preflight (2026-12-02)
 
@@ -405,3 +405,39 @@ periodic/cron job mechanism. **Decision: no scheduler — logical expiry in the 
 | Postgres targeted (disposable PG 16, fresh DB at head, `app_user`; free memory 5 521 MB) | `pytest tests_pg_api/test_mock_interview_pg.py tests_pg_api/test_mock_interview_ops_pg.py --confcutdir=tests_pg_api` | **17 passed, 0 failed, 0 skipped** (3 min 2 s), incl. `test_pg_mi_pending_expiry_under_parallel_reads_and_starts` (8 parallel starts/reads on a 31-min-old pending session: all starts 409, one expiry, no AI call; a 29-min-old one starts once and is never expired), `test_pg_institute_monthly_cap_lifecycle_under_parallel_requests` (§13.9), daily-quota and consent races |
 | Frontend | `npx tsc --noEmit`; ESLint on changed files | clean; no problems |
 | Full `tests_pg_api`, fresh full backend suite, Playwright | — | **NOT RUN** — free memory 5 521 MB and then 3 507 MB, below the owner's 6 GB guard |
+
+### 13.11 Final regression round — M5 + monthly quota + M7 (2026-12-02, release candidate `7006e97`)
+
+UI correction first (`7006e97`): the coding finished screen now says "Coding round expired" (with the 30-minute
+explanation) only when `end_reason = pending_expired`, via a pure helper `codingEnd()` in `coding/codingFlow.ts`;
+every other abandoned coding round still says "Coding round cancelled". New `frontend/tests/unit/codingExpiry.test.mjs`
+(4 tests). Frontend unit **323/323**, `tsc` clean, ESLint clean on the changed files.
+
+All three suites ran **on `7006e97` (the latest code)**, strictly one at a time; free memory checked before each
+(owner guard ≥ 6 GB; when below, a watcher waited until ≥ 6 000 MB before starting — no override used this round).
+
+| # | Suite | Free memory before | Exact command (secrets omitted) | Exit | Result |
+|---|---|---|---|---|---|
+| 1 | Full `tests_pg_api` | 7 645 MB | fresh DB via `scripts/ci/pg_suite_setup.sh`; `cd backend && .venv/Scripts/python -m pytest tests_pg_api --confcutdir=tests_pg_api -p no:cacheprovider -q -rfEs --junitxml=…` (`RLS_TEST_DATABASE_URL` = NOBYPASSRLS `app_user`, `EXPECT_SYSID`) | 0 | **279 tests: 277 passed, 0 failed, 0 errors, 2 skipped** (24 min 6 s). Skips: 2 × `test_core_flows.py` queue path — `RQ_TEST_REDIS_URL not set` (no isolated Redis) |
+| 2 | Fresh full backend (SQLite) | 5 888 → container stopped → 5 945 → waited → **6 741 MB** | `cd backend && .venv/Scripts/python -m pytest -p no:cacheprovider -q -rfEs --junitxml=…` | 0 | **1 203 tests: 1 156 passed, 0 failed, 0 errors, 47 skipped** (4 min 4 s). Skips: 40 opt-in Postgres RLS (`RLS_TEST_DATABASE_URL` unset; last full RLS run 40/40, §13.7 — no schema change since), 3 paid live Groq, 2 live storage, 1 live worker + Qdrant, 1 Redis + worker |
+| 3 | Playwright `e2e/mock-interview.spec.ts` (`E2E_VIDEO=1`) | 8 109 MB before the rebuild; with the stack up 5 621 → waited → **6 359 MB** | `next build` (exit 0) at `7006e97`; fresh DB + seed (A=1, B=2, C=3); stub worker, backend, `next start`; `cd frontend && E2E_VIDEO=1 API_URL=http://localhost:8000 FRONTEND_URL=http://localhost:3000 npx playwright test e2e/mock-interview.spec.ts` | 0 | **9 passed, 0 failed, 0 skipped** (84 s). Backend log: no answer text, 0 ERROR lines |
+
+**Regression scope covered (Task 3):**
+
+| Area | Covered by |
+|---|---|
+| Per-session consent | SQLite `test_mock_interview_consent.py` (15); PG `test_pg_mi_consent_race_isolation_and_no_ai_without_it`; Playwright consent-step / decline / consent tests |
+| `/company/jd-skills` acknowledgement | SQLite `test_mock_interview_jd_ack_and_quota.py` §1 (5) + `test_mock_interview_company.py` |
+| Daily quota release | `test_mock_interview_jd_ack_and_quota.py` §2/§3, `test_mock_interview_pending_expiry.py`; PG `test_pg_mi_daily_quota_counts_starts_and_holds_under_parallel_requests` |
+| Institute monthly quota release | `test_mock_interview_jd_ack_and_quota.py` §3; PG `test_pg_institute_monthly_cap_lifecycle_under_parallel_requests` |
+| Consent decline | SQLite consent tests; PG consent race; Playwright decline test (0 AI calls) |
+| Start and duplicate start | SQLite quota/expiry tests (counted once); PG parallel starts in the daily, monthly and expiry tests |
+| 30-minute pending expiry | `test_mock_interview_pending_expiry.py` (9, pinned clock) |
+| Expiry versus start | same file (start-holding-lease wins; expiry-first refuses stale start); PG `test_pg_mi_pending_expiry_under_parallel_reads_and_starts` |
+| Expired cannot start / started never expires | same SQLite file; same PG test |
+| Coding and text flows | SQLite coding suites + consent coding tests; `codingExpiry.test.mjs`; Playwright text, video flows |
+| Tenant and student isolation | SQLite consent / quota / expiry isolation tests; PG `tests_pg_api` (RLS app role); Playwright isolation test |
+
+**M5: RESOLVED** (consent, JD acknowledgement, daily and monthly quota release — all evidence above and §13.4–§13.9).
+**M7: RESOLVED** (implementation §13.10; targeted SQLite + PG tests; full `tests_pg_api`, full backend and Playwright on
+`7006e97`). Not claimed: live AI (M2/R25), real devices (M3), coding security gates and problem review (M4).
