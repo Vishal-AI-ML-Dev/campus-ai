@@ -51,6 +51,7 @@ from app.schemas.mock_interview import CODING_DURATIONS, MockInterviewSessionCre
 from app.schemas.mock_interview_coding import SOURCE_MAX_BYTES
 from app.services import coding_bank
 from app.services import mock_interview as svc
+from app.services import mock_interview_consent as consent
 
 logger = logging.getLogger("campus_ai.mock_interview.coding")
 
@@ -253,6 +254,7 @@ def start(db: Session, user: User, s: MockInterviewSession) -> MockInterviewSess
         raise _http(status.HTTP_409_CONFLICT, MSG_ENDED)
     if s.status == "in_progress":
         return s  # idempotent
+    consent.require(db, s)  # CA-09 M5: one consent step for every interview type
     problems = select_problems(db, user, s)
     if not problems:
         raise _http(status.HTTP_409_CONFLICT, MSG_NO_PROBLEMS)

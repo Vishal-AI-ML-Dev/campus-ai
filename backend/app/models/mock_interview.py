@@ -254,3 +254,57 @@ class MockInterviewReport(Base):
             f"<MockInterviewReport id={self.id} session={self.session_id} "
             f"score={self.overall_score}>"
         )
+
+
+CONSENT_DECISION_VALUES = ("granted", "declined")
+
+
+class MockInterviewConsent(Base):
+    """CA-09 M5: the student's explicit AI-processing decision for ONE session.
+
+    Separate from the CA-08 Career Intelligence consent. One immutable row per
+    session (unique ``session_id``); no AI call is made for a session without a
+    ``granted`` row (enforced in ``services/mock_interview_consent.py`` and again
+    at the worker transport). Minimal by design: who, which institute, which
+    session, the decision, the notice version shown and when - never a copy of
+    the résumé or any other content.
+    """
+
+    __tablename__ = "mock_interview_consents"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["session_id", "tenant_id"],
+            ["mock_interview_sessions.id", "mock_interview_sessions.tenant_id"],
+            ondelete="CASCADE",
+            name="fk_mock_interview_consents_session_tenant",
+        ),
+        ForeignKeyConstraint(
+            ["student_id", "tenant_id"],
+            ["users.id", "users.tenant_id"],
+            ondelete="CASCADE",
+            name="fk_mock_interview_consents_student_tenant",
+        ),
+        UniqueConstraint("session_id", name="uq_mock_interview_consents_session"),
+        CheckConstraint(
+            _in_list("decision", CONSENT_DECISION_VALUES),
+            name="ck_mock_interview_consents_decision",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(
+        ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    session_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
+    student_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
+    decision: Mapped[str] = mapped_column(String(10), nullable=False)
+    notice_version: Mapped[str] = mapped_column(String(40), nullable=False)
+    decided_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+    def __repr__(self) -> str:
+        return (
+            f"<MockInterviewConsent session={self.session_id} decision={self.decision} "
+            f"version={self.notice_version}>"
+        )

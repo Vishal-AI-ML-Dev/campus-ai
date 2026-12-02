@@ -46,6 +46,7 @@ from app.routers.mentor import _build_verified_profile
 from app.schemas.mock_interview import MockInterviewSessionCreate
 from app.services import ai_usage
 from app.services import mock_interview_ai as engine
+from app.services import mock_interview_consent as consent
 from app.services import mock_interview_policy as policy
 
 logger = logging.getLogger("campus_ai.mock_interview")
@@ -255,11 +256,13 @@ def _release(db: Session, s_id: int, tenant_id: int, token: datetime, meta: dict
         db.rollback()
 
 
-def _ai_scope(tenant_id: int, student_id: int, session_id: int):
-    """Who/what the next AI calls are for, for the usage ledger (Phase 7.3)."""
-    return ai_usage.usage_context(
-        tenant_id, student_id, subject_type="mock_interview_session", subject_id=session_id
-    )
+def _ai_scope(proof: "consent.ConsentProof", student_id: int):
+    """Who/what the next AI calls are for, for the usage ledger (Phase 7.3).
+
+    CA-09 M5: opened only with the session's consent proof (``consent.require``);
+    the worker transport refuses session calls outside such a scope.
+    """
+    return consent.session_ai_scope(proof, student_id)
 
 
 def _engine_down(session_id: int, step: str) -> HTTPException:
@@ -488,6 +491,7 @@ def start_session(db: Session, user: User, s: MockInterviewSession) -> MockInter
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="This interview has ended")
     if s.status == "in_progress":
         return s  # idempotent: already started (status + turn 1 commit together)
+    proof = consent.require(db, s)  # CA-09 M5: nothing is built or sent without it
 
     s_id, tenant_id = s.id, s.tenant_id
     config = _config(s)
@@ -500,7 +504,7 @@ def start_session(db: Session, user: User, s: MockInterviewSession) -> MockInter
 
     if not isinstance(plan, dict):
         try:
-            with _ai_scope(tenant_id, user.id, s_id):
+            with _ai_scope(proof, user.id):
                 planned = engine.plan_interview(
                     {"config": config, "profile": profile, "resume_text": resume_text,
                      "job_description": jd, **company_payload}
@@ -512,7 +516,7 @@ def start_session(db: Session, user: User, s: MockInterviewSession) -> MockInter
         meta = {**meta, "plan": plan, "provider": planned.get("provider")}
 
     try:
-        with _ai_scope(tenant_id, user.id, s_id):
+        with _ai_scope(proof, user.id):
             opening = engine.interview_turn(
                 {
                     "config": config,
@@ -617,6 +621,7 @@ def advance(db: Session, user: User, s: MockInterviewSession) -> MockInterviewSe
     turns = _turns(db, s)
     if not turns or turns[-1].answer_text is None:
         return s
+    proof = consent.require(db, s)  # CA-09 M5
 
     s_id, tenant_id = s.id, s.tenant_id
     last_id, last_seq = turns[-1].id, turns[-1].seq
@@ -635,7 +640,7 @@ def advance(db: Session, user: User, s: MockInterviewSession) -> MockInterviewSe
     token, meta = _claim(db, s)
 
     try:
-        with _ai_scope(tenant_id, user.id, s_id):
+        with _ai_scope(proof, user.id):
             result = engine.interview_turn(payload)
     except engine.InterviewEngineUnavailable:
         _release(db, s_id, tenant_id, token, meta)

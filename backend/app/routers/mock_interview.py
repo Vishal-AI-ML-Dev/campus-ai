@@ -47,6 +47,8 @@ from app.schemas.mock_interview import (
     MockInterviewAnswerIn,
     MockInterviewCatalogOut,
     MockInterviewChoice,
+    MockInterviewConsentIn,
+    MockInterviewConsentOut,
     MockInterviewHistoryItemOut,
     MockInterviewOptionsOut,
     MockInterviewReportOut,
@@ -59,6 +61,7 @@ from app.schemas.mock_interview import (
 from app.schemas.ai_operations import UsageMeOut
 from app.services import mock_interview as svc
 from app.services import mock_interview_coding as coding
+from app.services import mock_interview_consent as consent_svc
 from app.services import mock_interview_policy as policy
 from app.services import mock_interview_report as report_svc
 
@@ -381,6 +384,37 @@ def get_mock_interview_session(
 ) -> dict:
     """One of my interviews with its transcript (404 if not mine)."""
     return svc.to_detail(db, svc.get_owned_session(db, session_id, user))
+
+
+@router.get("/sessions/{session_id}/consent", response_model=MockInterviewConsentOut)
+def get_mock_interview_consent(
+    session_id: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(require_mock_interview_student),
+) -> dict:
+    """CA-09 M5: the AI-processing notice for MY session and my recorded choice.
+
+    Lists exactly what this session would send to the AI (404 if not mine).
+    """
+    s = svc.get_owned_session(db, session_id, user)
+    return consent_svc.state(db, s, user)
+
+
+@router.post("/sessions/{session_id}/consent", response_model=MockInterviewConsentOut)
+def record_mock_interview_consent(
+    payload: MockInterviewConsentIn,
+    session_id: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(require_mock_interview_student),
+) -> dict:
+    """CA-09 M5: record my explicit choice for this session (before it starts).
+
+    Immutable and idempotent: the same choice again is a no-op, a different one
+    is 409. Declining cancels the session with no AI processing. Nothing is sent
+    to the AI for a session until it is granted (enforced on every AI step).
+    """
+    s = svc.get_owned_session(db, session_id, user)
+    return consent_svc.record(db, user, s, payload.decision, payload.notice_version)
 
 
 @router.post(

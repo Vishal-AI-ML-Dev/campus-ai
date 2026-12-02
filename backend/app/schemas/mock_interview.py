@@ -421,3 +421,28 @@ class WorkerReport(_WorkerModel):
     def _recs(cls, v: list[str]) -> list[str]:
         out = [(_clean(r) or "")[:300] for r in v]
         return [r for r in out if r]
+
+
+# --- CA-09 M5: per-session AI-processing consent -------------------------------
+class MockInterviewConsentIn(BaseModel):
+    """The student's explicit choice for ONE session (never inferred)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    decision: Literal["granted", "declined"]
+    # The notice version the student was shown; a stale page gets 409.
+    notice_version: str = Field(min_length=1, max_length=40)
+
+
+class MockInterviewConsentOut(BaseModel):
+    session_id: int
+    notice_version: str
+    purpose: str
+    processor: str
+    data_sent: list[str]
+    limits: list[str]
+    decision: Literal["granted", "declined"] | None
+    decided_notice_version: str | None
+    decided_at: datetime | None
+    message: str | None
+    can_decide: bool

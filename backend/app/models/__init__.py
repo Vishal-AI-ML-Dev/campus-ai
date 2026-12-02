@@ -81,6 +81,7 @@ from app.models.mock_interview import (
     MockInterviewSession,
     MockInterviewTurn,
     MockInterviewReport,
+    MockInterviewConsent,
 )
 from app.models.ai_operations import AIFeatureControl, AIPlatformUsageDaily, AIUsageEvent
 from app.models.mock_interview_coding import (
@@ -208,6 +209,7 @@ __all__ = [
     "MockInterviewSession",
     "MockInterviewTurn",
     "MockInterviewReport",
+    "MockInterviewConsent",
     "MockInterviewCodeAttempt",
     "MockInterviewCodeSubmission",
     "MockInterviewCodeReview",
