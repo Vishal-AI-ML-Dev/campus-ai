@@ -388,3 +388,45 @@ def test_pg_mi_daily_quota_counts_starts_and_holds_under_parallel_requests(campu
     started = sql("SELECT count(*) AS n FROM mock_interview_sessions WHERE student_id = :s "
                   "AND started_at > now() - interval '24 hours'", {"s": student.id}, tenant=a.tenant)
     assert started == [{"n": 10}]
+
+
+def test_pg_mi_pending_expiry_under_parallel_reads_and_starts(campus, sql, mi_flag, fake):
+    """CA-09 M7 on real Postgres: a pending interview created >= 30 min ago is expired
+    exactly once by any number of parallel requests, every parallel start is refused,
+    no AI call is made and its reservation is released; one created < 30 min ago
+    starts normally under the same parallel load and is never expired."""
+    from app.services.mock_interview_consent import NOTICE_VERSION
+
+    a = campus.a
+    body = {"decision": "granted", "notice_version": NOTICE_VERSION}
+    sid = _create(a.student).json()["id"]
+    assert a.student.post(f"{BASE}/sessions/{sid}/consent", json=body).status_code == 200
+    sql("UPDATE mock_interview_sessions SET created_at = now() - interval '31 minutes' WHERE id = :i",
+        {"i": sid}, tenant=a.tenant)
+    plans_before = fake.plan_calls
+    actors = [_fresh_actor(campus, a.student, f"x{i}") for i in range(8)]
+    responses = _parallel(8, lambda i: actors[i].post(f"{BASE}/sessions/{sid}/start") if i % 2 == 0
+                          else actors[i].get(f"{BASE}/sessions/{sid}"))
+    for i, r in enumerate(responses):
+        if i % 2 == 0:
+            assert r.status_code == 409 and "not started within 30 minutes" in r.json()["detail"], _d(r)
+        else:
+            assert r.status_code == 200 and r.json()["end_reason"] == "pending_expired", _d(r)
+    row = sql("SELECT status, started_at, plan_json->>'end_reason' AS reason FROM mock_interview_sessions "
+              "WHERE id = :i", {"i": sid}, tenant=a.tenant)
+    assert row == [{"status": "abandoned", "started_at": None, "reason": "pending_expired"}]
+    assert fake.plan_calls == plans_before
+
+    # The student can set up a fresh interview; created < 30 min ago, it starts under parallel load.
+    sid2 = _create(a.student).json()["id"]
+    assert a.student.post(f"{BASE}/sessions/{sid2}/consent", json=body).status_code == 200
+    sql("UPDATE mock_interview_sessions SET created_at = now() - interval '29 minutes' WHERE id = :i",
+        {"i": sid2}, tenant=a.tenant)
+    responses = _parallel(8, lambda i: actors[i].post(f"{BASE}/sessions/{sid2}/start") if i % 2 == 0
+                          else actors[i].get(f"{BASE}/sessions/{sid2}"))
+    assert any(r.status_code == 200 for r in responses[::2])
+    assert all(r.status_code in (200, 409) for r in responses[::2])
+    state = sql("SELECT status, plan_json->>'end_reason' AS reason FROM mock_interview_sessions WHERE id = :i",
+                {"i": sid2}, tenant=a.tenant)
+    assert state == [{"status": "in_progress", "reason": None}]
+    assert fake.plan_calls == plans_before + 1
