@@ -148,11 +148,14 @@ def test_institute_can_turn_video_off(client, make_user, token_header, ops, monk
 
 
 # --- Quotas --------------------------------------------------------------------------
-def test_lower_student_daily_limit(client, make_user, token_header, ops):
+def test_lower_student_daily_limit(client, make_user, token_header, ops, fake):
     user, h = student(make_user, token_header, "daily@x.edu")
     set_controls(user.tenant_id, student_sessions_per_day=2)
     for _ in range(2):
+        # CA-09 M5 (owner decision): only STARTED interviews consume the daily quota.
         sid = create(client, h).json()["id"]
+        mi_consent.grant(client.post, BASE, sid, headers=h)
+        assert client.post(f"{BASE}/sessions/{sid}/start", headers=h).status_code == 200
         finish(client, h, sid)
     r = create(client, h)
     assert r.status_code == 429 and "up to 2" in r.json()["detail"]

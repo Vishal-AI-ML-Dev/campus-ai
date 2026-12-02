@@ -424,7 +424,8 @@ def test_finish_without_answers_is_abandoned(client, make_user, token_header, fl
 def test_daily_session_limit(client, make_user, token_header, flag, fake):
     _, h = _student(make_user, token_header)
     for _ in range(10):
-        sid = _create(client, h).json()["id"]
+        # CA-09 M5 (owner decision): only STARTED interviews consume the daily quota.
+        sid, _ = _started(client, h)
         client.post(f"{BASE}/sessions/{sid}/abandon", headers=h)
     assert _create(client, h).status_code == 429
 

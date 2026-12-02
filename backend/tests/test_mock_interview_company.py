@@ -33,6 +33,7 @@ from app.services import mock_interview_company as company_svc
 from tests.test_mock_interview_report_parity import _install_reporter, _row, _without_session_fields
 from tests.test_mock_interview_sessions import BASE, FakeEngine, _create, _student
 from tests import mi_consent
+from app.services.mock_interview_consent import JD_NOTICE_VERSION as JD_V
 
 C = f"{BASE}/company"
 NAME_SENTINEL = "NAME-SENTINEL-Zyxcorp"
@@ -419,7 +420,7 @@ def test_jd_skill_map_quotes_the_jd_and_matches_verified_skills(client, on, peop
     monkeypatch.setattr(ai_client.httpx, "request", w)
     monkeypatch.setattr(company_svc, "_build_verified_profile",
                         lambda db, uid: {"verified_skills": ["python3", "PostgreSQL"]})
-    r = client.post(f"{C}/jd-skills", json={"job_description": JD}, headers=people["student"])
+    r = client.post(f"{C}/jd-skills", json={"job_description": JD, "ai_notice_version": JD_V}, headers=people["student"])
     assert r.status_code == 200, r.text
     body = r.json()
     assert [s["skill"] for s in body["skills"]] == ["Python", "postgres", "Kubernetes"]  # unquoted one dropped
@@ -439,19 +440,19 @@ def test_jd_skill_sources_and_failures(client, on, people, monkeypatch, session)
     assert client.post(f"{C}/jd-skills", json={}, headers=h).status_code == 422
     assert client.post(f"{C}/jd-skills", json={"job_description": "x", "profile_id": 1}, headers=h).status_code == 422
     monkeypatch.setattr(ai_client.httpx, "request", JDWorker(httpx.ConnectError("down")))
-    assert client.post(f"{C}/jd-skills", json={"job_description": JD}, headers=h).status_code == 503
+    assert client.post(f"{C}/jd-skills", json={"job_description": JD, "ai_notice_version": JD_V}, headers=h).status_code == 503
     w = JDWorker(JD_OK)
     monkeypatch.setattr(ai_client.httpx, "request", w)
     tenant_id = people["student_user"].tenant_id
     open_d = drive(session, tenant_id, description=JD)
     closed = drive(session, tenant_id, is_open=False, description=JD)
-    assert client.post(f"{C}/jd-skills", json={"drive_id": open_d.id}, headers=h).json()["source"] == "drive"
-    assert client.post(f"{C}/jd-skills", json={"drive_id": closed.id}, headers=h).status_code == 404
+    assert client.post(f"{C}/jd-skills", json={"drive_id": open_d.id, "ai_notice_version": JD_V}, headers=h).json()["source"] == "drive"
+    assert client.post(f"{C}/jd-skills", json={"drive_id": closed.id, "ai_notice_version": JD_V}, headers=h).status_code == 404
     draft = create_profile(client, people["admin"], job_description=JD)
-    assert client.post(f"{C}/jd-skills", json={"profile_id": draft["id"]}, headers=h).status_code == 404
+    assert client.post(f"{C}/jd-skills", json={"profile_id": draft["id"], "ai_notice_version": JD_V}, headers=h).status_code == 404
     client.post(f"{C}/profiles/{draft['id']}/publish", headers=people["admin"])
-    assert client.post(f"{C}/jd-skills", json={"profile_id": draft["id"]}, headers=h).json()["source"] == "profile"
-    assert client.post(f"{C}/jd-skills", json={"job_description": JD}, headers=people["admin"]).status_code == 403
+    assert client.post(f"{C}/jd-skills", json={"profile_id": draft["id"], "ai_notice_version": JD_V}, headers=h).json()["source"] == "profile"
+    assert client.post(f"{C}/jd-skills", json={"job_description": JD, "ai_notice_version": JD_V}, headers=people["admin"]).status_code == 403
 
 
 # --- Review fixes (2026-11-23) -------------------------------------------------------------------

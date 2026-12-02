@@ -341,3 +341,50 @@ def test_pg_mi_consent_race_isolation_and_no_ai_without_it(campus, sql, mi_flag,
     # Another institute sees no consent rows at all under RLS.
     assert sql("SELECT count(*) AS n FROM mock_interview_consents", {}, tenant=b.tenant) == [{"n": 0}]
     assert fake.plan_calls == plans_before
+
+
+def test_pg_mi_daily_quota_counts_starts_and_holds_under_parallel_requests(campus, sql, mi_flag, fake):
+    """CA-09 M5 owner decision: only STARTED interviews (+ the one pending
+    reservation) use the daily quota of 10; parallel creates cannot exceed it,
+    and a declined interview does not use it."""
+    from app.services.mock_interview_consent import NOTICE_VERSION
+
+    a = campus.a
+    student = a.student2
+    # Close anything pending and top up to exactly nine interviews started in the last 24 h
+    # (the campus fixture may be shared with earlier tests of this module).
+    sql("UPDATE mock_interview_sessions SET status = 'abandoned' WHERE student_id = :s AND status IN "
+        "('setup', 'in_progress')", {"s": student.id}, tenant=a.tenant)
+    already = sql("SELECT count(*) AS n FROM mock_interview_sessions WHERE student_id = :s AND started_at > "
+                  "now() - interval '24 hours'", {"s": student.id}, tenant=a.tenant)[0]["n"]
+    assert already <= 9
+    for _ in range(9 - already):
+        sql("INSERT INTO mock_interview_sessions (tenant_id, student_id, interview_type, mode, status, difficulty, "
+            "language, duration_minutes, started_at, completed_at, created_at, updated_at) VALUES "
+            "(:t, :s, 'hr', 'text', 'completed', 'medium', 'en', 15, now(), now(), now(), now())",
+            {"t": a.tenant, "s": student.id}, tenant=a.tenant)
+    # A declined interview neither blocks nor counts.
+    sid = _create(student).json()["id"]
+    assert student.post(f"{BASE}/sessions/{sid}/consent",
+                        json={"decision": "declined", "notice_version": NOTICE_VERSION}).status_code == 200
+    # Six parallel creates: exactly one pending interview (9 started + 1 reserved = 10).
+    actors = [_fresh_actor(campus, student, f"q{i}") for i in range(6)]
+    codes = _parallel(6, lambda i: actors[i].post(f"{BASE}/sessions", json={
+        "interview_type": "hr", "target_role": "Software Engineer", "duration_minutes": 15}).status_code)
+    assert codes.count(201) == 1 and set(codes) <= {201, 409, 429}, codes
+    pending = sql("SELECT id FROM mock_interview_sessions WHERE student_id = :s AND status = 'setup'",
+                  {"s": student.id}, tenant=a.tenant)
+    assert len(pending) == 1
+    psid = pending[0]["id"]
+    mi_grant(student, psid)
+    # Parallel starts of the pending one: it starts once (its own reservation is not counted twice).
+    codes = _parallel(4, lambda i: actors[i].post(f"{BASE}/sessions/{psid}/start").status_code)
+    assert 200 in codes and set(codes) <= {200, 409}, codes
+    assert student.post(f"{BASE}/sessions/{psid}/finish").status_code == 200
+    # The quota is now full: further creates, in parallel, are all refused.
+    codes = _parallel(4, lambda i: actors[i].post(f"{BASE}/sessions", json={
+        "interview_type": "hr", "target_role": "Software Engineer", "duration_minutes": 15}).status_code)
+    assert codes == [429] * 4, codes
+    started = sql("SELECT count(*) AS n FROM mock_interview_sessions WHERE student_id = :s "
+                  "AND started_at > now() - interval '24 hours'", {"s": student.id}, tenant=a.tenant)
+    assert started == [{"n": 10}]
