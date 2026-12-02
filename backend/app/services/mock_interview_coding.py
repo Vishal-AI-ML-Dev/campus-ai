@@ -250,6 +250,7 @@ def select_problems(db: Session, user: User, s: MockInterviewSession) -> list[co
 
 
 def start(db: Session, user: User, s: MockInterviewSession) -> MockInterviewSession:
+    svc.refuse_if_pending_expired(s)  # CA-09 M7
     if s.status in svc.TERMINAL_STATUSES:
         raise _http(status.HTTP_409_CONFLICT, MSG_ENDED)
     if s.status == "in_progress":
@@ -274,7 +275,9 @@ def start(db: Session, user: User, s: MockInterviewSession) -> MockInterviewSess
     )
     if started.rowcount != 1:
         db.rollback()
-        return svc._reload(db, s_id)  # started (or ended) concurrently
+        ended = svc._reload(db, s_id)  # started (or ended / M7 expired) concurrently
+        svc.refuse_if_pending_expired(ended)
+        return ended
     for seq, p in enumerate(problems, start=1):
         db.add(
             Attempt(

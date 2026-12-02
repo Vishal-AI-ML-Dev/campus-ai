@@ -32,7 +32,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 
 from fastapi import HTTPException, status
-from sqlalchemy import case, func, or_, select
+from sqlalchemy import and_, case, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
@@ -131,12 +131,29 @@ def effective(db: Session, tenant_id: int) -> Effective:
 
 
 def month_start(now: datetime | None = None) -> datetime:
-    now = now or datetime.now(timezone.utc)
+    now = now or _utcnow()
     return now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
 
 
 def _aware(dt: datetime) -> datetime:
     return dt if dt.tzinfo is not None else dt.replace(tzinfo=timezone.utc)
+
+
+# CA-09 M7 (owner decision 2026-12-02): a pending (``setup``) interview expires 30
+# minutes after it was created if it has not started. Logically expired pending
+# sessions stop reserving quota at once (below), even before they are physically
+# marked expired on the next access (``mock_interview.expire_if_pending_timed_out``).
+PENDING_TTL = timedelta(minutes=30)
+
+
+def _utcnow() -> datetime:
+    """The quota clock (UTC, app server); one function so tests can pin it."""
+    return datetime.now(timezone.utc)
+
+
+def pending_cutoff(now: datetime | None = None) -> datetime:
+    """Pending sessions created at or before this instant have expired (UTC, app clock)."""
+    return (now or _utcnow()) - PENDING_TTL
 
 
 def student_sessions_last_day(db: Session, user: User, *, exclude_session_id: int | None = None) -> int:
@@ -151,18 +168,21 @@ def student_sessions_last_day(db: Session, user: User, *, exclude_session_id: in
     CREATED session counted for 24 h, so a declined one used up quota.
     ``exclude_session_id``: the session being started (its own reservation).
     """
-    since = datetime.now(timezone.utc) - timedelta(hours=24)
+    now = _utcnow()
+    since, cutoff = now - timedelta(hours=24), pending_cutoff(now)
     rows = db.execute(
-        select(MockInterviewSession.id, MockInterviewSession.status, MockInterviewSession.started_at).where(
+        select(MockInterviewSession.id, MockInterviewSession.status, MockInterviewSession.started_at,
+               MockInterviewSession.created_at).where(
             MockInterviewSession.tenant_id == user.tenant_id,
             MockInterviewSession.student_id == user.id,
             or_(MockInterviewSession.status == "setup", MockInterviewSession.started_at.is_not(None)),
         ).order_by(MockInterviewSession.id.desc()).limit(STUDENT_DAILY_CEILING + 2)
     ).all()
     return sum(
-        1 for sid, st, started in rows
+        1 for sid, st, started, created in rows
         if sid != exclude_session_id
-        and (st == "setup" or (started is not None and _aware(started) > since))
+        and ((st == "setup" and created is not None and _aware(created) > cutoff)  # live reservation (M7)
+             or (started is not None and _aware(started) > since))
     )
 
 
@@ -217,7 +237,10 @@ def tenant_sessions_this_month(db: Session, tenant_id: int, *, exclude_session_i
     """
     conditions = [
         MockInterviewSession.tenant_id == tenant_id,
-        or_(MockInterviewSession.status == "setup", MockInterviewSession.started_at >= month_start()),
+        or_(
+            and_(MockInterviewSession.status == "setup", MockInterviewSession.created_at > pending_cutoff()),  # M7
+            MockInterviewSession.started_at >= month_start(),
+        ),
     ]
     if exclude_session_id is not None:
         conditions.append(MockInterviewSession.id != exclude_session_id)

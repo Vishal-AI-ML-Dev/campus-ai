@@ -170,7 +170,10 @@ def data_sent(db: Session, s: MockInterviewSession, user: User) -> list[str]:
 
 
 def state(db: Session, s: MockInterviewSession, user: User) -> dict:
+    from app.services import mock_interview as svc
+
     row = _row(db, s)
+    expired = svc.ended_by_pending_expiry(s)
     return {
         "session_id": s.id,
         "notice_version": NOTICE_VERSION,
@@ -181,13 +184,18 @@ def state(db: Session, s: MockInterviewSession, user: User) -> dict:
         "decision": row.decision if row else None,
         "decided_notice_version": row.notice_version if row else None,
         "decided_at": row.decided_at if row else None,
-        "message": DECLINED_MESSAGE if row is not None and row.decision == "declined" else None,
+        "message": (svc.MSG_PENDING_EXPIRED if expired
+                    else DECLINED_MESSAGE if row is not None and row.decision == "declined" else None),
         "can_decide": row is None and s.status == "setup",
+        "expires_at": svc.pending_expires_at(s) if s.status == "setup" else None,
     }
 
 
 def record(db: Session, user: User, s: MockInterviewSession, decision: str, notice_version: str) -> dict:
     """Store the student's decision for this session (idempotent, immutable)."""
+    from app.services import mock_interview as svc
+
+    svc.refuse_if_pending_expired(s)  # CA-09 M7: an expired interview takes no decision
     existing = _row(db, s)
     if existing is not None:
         if existing.decision != decision:

@@ -433,11 +433,77 @@ def _commit_step(db: Session, s_id: int) -> MockInterviewSession:
 # ---------------------------------------------------------------------------
 
 
+# --- CA-09 M7: pending-interview expiry (30 minutes after creation, never once started) ---
+END_PENDING_EXPIRED = "pending_expired"
+MSG_PENDING_EXPIRED = (
+    "This interview expired because it was not started within 30 minutes of being set up. "
+    "It no longer counts toward your interview limits. Set up a new interview to continue."
+)
+
+
+def pending_expires_at(s: MockInterviewSession) -> datetime:
+    return _aware(s.created_at) + policy.PENDING_TTL
+
+
+def pending_expired(s: MockInterviewSession, now: datetime | None = None) -> bool:
+    """Logically expired: still pending (``setup``) and now >= created_at + 30 min."""
+    return s.status == "setup" and (now or utcnow()) >= pending_expires_at(s)
+
+
+def ended_by_pending_expiry(s: MockInterviewSession) -> bool:
+    return s.status == "abandoned" and _plan_meta(s).get("end_reason") == END_PENDING_EXPIRED
+
+
+def expire_if_pending_timed_out(db: Session, s: MockInterviewSession) -> MockInterviewSession:
+    """Mark a timed-out pending interview expired (lazy, on access; idempotent).
+
+    One conditional UPDATE: only a row that is still ``setup`` and unchanged since
+    it was read (``updated_at``) is moved to ``abandoned`` with end_reason
+    ``pending_expired`` - so declined / cancelled sessions keep their reason, a
+    started session is never touched, and two parallel expiries change the row
+    once. While a start holds the session's lease, the start decides (if it
+    finalizes, the interview is active; if expiry wins later, the start's own
+    compare-and-set fails). Reservations need no separate release: quota counts
+    derive from the rows and ignore logically expired pending sessions anyway.
+    """
+    now = utcnow()
+    if not pending_expired(s, now):
+        return s
+    meta = _plan_meta(s)
+    if _lease_active(meta, now):
+        return s  # a start that began before the expiry is finishing; let it decide
+    meta.pop("lease", None)
+    meta["end_reason"] = END_PENDING_EXPIRED
+    s_id = s.id
+    done = db.execute(
+        update(MockInterviewSession)
+        .where(
+            MockInterviewSession.id == s_id,
+            MockInterviewSession.tenant_id == s.tenant_id,
+            MockInterviewSession.status == "setup",
+            MockInterviewSession.updated_at == s.updated_at,
+        )
+        .values(status="abandoned", plan_json=meta, completed_at=now, updated_at=now)
+    )
+    db.commit()
+    if done.rowcount:
+        logger.info("mock interview %s: pending interview expired (not started within 30 min)", s_id)
+    return _reload(db, s_id)
+
+
+def refuse_if_pending_expired(s: MockInterviewSession) -> None:
+    """409 with a clear message for an expired pending interview (start, consent)."""
+    if ended_by_pending_expiry(s) or (pending_expired(s) and not _lease_active(_plan_meta(s), utcnow())):
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=MSG_PENDING_EXPIRED)
+
+
 def expire_if_overdue(db: Session, s: MockInterviewSession) -> MockInterviewSession:
     """Close an in-progress session that ran out of time and was left alone.
 
     Without this an abandoned tab would block new interviews forever.
+    CA-09 M7: first, a pending (``setup``) session older than 30 minutes expires.
     """
+    s = expire_if_pending_timed_out(db, s)
     if s.interview_type == "coding":
         # Phase 8.1: coding rounds have their own end rules (auto-submit drafts).
         from app.services import mock_interview_coding as coding
@@ -482,6 +548,7 @@ def expire_if_overdue(db: Session, s: MockInterviewSession) -> MockInterviewSess
 
 
 def start_session(db: Session, user: User, s: MockInterviewSession) -> MockInterviewSession:
+    refuse_if_pending_expired(s)  # CA-09 M7
     if s.status in TERMINAL_STATUSES:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="This interview has ended")
     if s.status == "in_progress":
@@ -538,7 +605,9 @@ def start_session(db: Session, user: User, s: MockInterviewSession) -> MockInter
         db, s_id, tenant_id, token, plan_json=meta, status="in_progress", started_at=utcnow()
     ):
         db.rollback()
-        return _reload(db, s_id)  # cancelled meanwhile
+        ended = _reload(db, s_id)  # cancelled (or, M7, expired) meanwhile
+        refuse_if_pending_expired(ended)
+        return ended
     db.add(_new_turn(s_id, tenant_id, question, seq=1))
     return _commit_step(db, s_id)
 

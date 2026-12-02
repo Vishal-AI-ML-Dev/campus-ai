@@ -446,3 +446,5 @@ class MockInterviewConsentOut(BaseModel):
     decided_at: datetime | None
     message: str | None
     can_decide: bool
+    # CA-09 M7: when this pending interview expires if not started (UTC); null once started/ended.
+    expires_at: datetime | None = None
