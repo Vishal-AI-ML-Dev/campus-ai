@@ -163,14 +163,19 @@ def test_lower_student_daily_limit(client, make_user, token_header, ops, fake):
     assert me["available"] is False and me["reason"] == "daily_limit" and me["remaining_today"] == 0
 
 
-def test_institute_monthly_session_cap_counts_every_student(client, make_user, token_header, ops, make_tenant):
+def test_institute_monthly_session_cap_counts_every_student(client, make_user, token_header, ops, make_tenant,
+                                                            fake):
     a, ha = student(make_user, token_header, "a@x.edu")
     _, hb = student(make_user, token_header, "b@x.edu")
     other_tenant = make_tenant("other")
     _, hc = student(make_user, token_header, "c@other.edu", tenant=other_tenant)
     set_controls(a.tenant_id, tenant_sessions_per_month=2)
-    finish(client, ha, create(client, ha).json()["id"])
-    finish(client, hb, create(client, hb).json()["id"])
+    for h in (ha, hb):
+        # CA-09 (owner decision): only STARTED interviews consume the institute's monthly cap.
+        sid = create(client, h).json()["id"]
+        mi_consent.grant(client.post, BASE, sid, headers=h)
+        assert client.post(f"{BASE}/sessions/{sid}/start", headers=h).status_code == 200
+        finish(client, h, sid)
     r = create(client, hb)
     assert r.status_code == 429 and "institute" in r.json()["detail"]
     me = client.get(f"{BASE}/usage/me", headers=ha).json()

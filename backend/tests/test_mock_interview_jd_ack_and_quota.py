@@ -210,3 +210,100 @@ def test_quota_is_per_student_and_per_institute(client, make_user, make_tenant, 
     assert _decline(client, mate, sid).status_code == 404
     assert _decline(client, outsider, sid).status_code == 404
     assert _me(client, h)["used_today"] == 1
+
+
+# === 3. Institute monthly cap: same lifecycle (owner decision 2026-12-02, round 3) ============
+from app.core.db import SessionLocal  # noqa: E402
+from app.services import mock_interview_policy as policy  # noqa: E402
+
+
+def _month_used(tenant_id: int) -> int:
+    with SessionLocal() as db:
+        return policy.tenant_sessions_this_month(db, tenant_id)
+
+
+def _day_used(user) -> int:
+    with SessionLocal() as db:
+        return policy.student_sessions_last_day(db, db.get(models.User, user.id))
+
+
+def test_declined_consent_releases_monthly_and_daily_reservations(client, make_user, token_header, ops, fake):
+    a, ha = _student(make_user, token_header, email="ma@x.edu")
+    _, hb = _student(make_user, token_header, email="mb@x.edu")
+    set_controls(a.tenant_id, tenant_sessions_per_month=2)
+    for _ in range(5):  # far more declines than the institute cap
+        sid = _create(client, ha).json()["id"]
+        assert (_month_used(a.tenant_id), _day_used(a)) == (1, 1)  # reserved while pending
+        assert _decline(client, ha, sid).status_code == 200
+        assert _decline(client, ha, sid).status_code == 200  # idempotent
+        assert (_month_used(a.tenant_id), _day_used(a)) == (0, 0)  # released
+    assert _me(client, ha)["available"] is True
+    # The cap still holds for interviews that really start.
+    for h in (ha, hb):
+        sid = _create(client, h).json()["id"]
+        assert _start(client, h, sid).status_code == 200
+        client.post(f"{BASE}/sessions/{sid}/finish", headers=h)
+    assert _month_used(a.tenant_id) == 2
+    r = _create(client, ha)
+    assert r.status_code == 429 and "institute" in r.json()["detail"]
+    assert fake.plan_calls and len(fake.plan_calls) == 2  # only the two real starts reached the AI
+
+
+def test_consent_without_start_cancel_and_failure_do_not_consume_monthly(client, make_user, token_header, ops,
+                                                                          fake, session):
+    a, h = _student(make_user, token_header, email="mc@x.edu")
+    set_controls(a.tenant_id, tenant_sessions_per_month=5)
+    # Consent accepted, never started, then cancelled (twice) -> released.
+    sid = _create(client, h).json()["id"]
+    mi_consent.grant(client.post, BASE, sid, headers=h)
+    assert _month_used(a.tenant_id) == 1  # still only a reservation
+    client.post(f"{BASE}/sessions/{sid}/abandon", headers=h)
+    client.post(f"{BASE}/sessions/{sid}/abandon", headers=h)
+    assert _month_used(a.tenant_id) == 0
+    # Start fails (AI down) -> reserved only; then a pre-start failure state -> released.
+    sid = _create(client, h).json()["id"]
+    fake.fail_plan = True
+    assert _start(client, h, sid).status_code == 503
+    assert _month_used(a.tenant_id) == 1
+    row = session.get(models.MockInterviewSession, sid)
+    row.status = "failed"
+    session.commit()
+    assert _month_used(a.tenant_id) == 0
+
+
+def test_start_consumes_both_quotas_exactly_once(client, make_user, token_header, ops, fake):
+    a, h = _student(make_user, token_header, email="md@x.edu")
+    set_controls(a.tenant_id, tenant_sessions_per_month=5)
+    sid = _create(client, h).json()["id"]
+    for _ in range(3):  # duplicate start requests
+        assert _start(client, h, sid).status_code == 200
+    assert (_month_used(a.tenant_id), _day_used(a)) == (1, 1)
+    client.post(f"{BASE}/sessions/{sid}/abandon", headers=h)
+    client.post(f"{BASE}/sessions/{sid}/abandon", headers=h)
+    # Ended after starting: stays consumed (it really ran), still exactly once.
+    assert (_month_used(a.tenant_id), _day_used(a)) == (1, 1)
+
+
+def test_start_rechecks_a_lowered_monthly_cap_and_institutes_are_isolated(client, make_user, make_tenant,
+                                                                          token_header, ops, fake):
+    a, ha = _student(make_user, token_header, email="me@x.edu")
+    _, hb = _student(make_user, token_header, email="mf@x.edu")
+    other = make_tenant("m-other", name="M Other")
+    c, hc = _student(make_user, token_header, email="mg@y.edu", tenant=other)
+    set_controls(a.tenant_id, tenant_sessions_per_month=2)
+    set_controls(c.tenant_id, tenant_sessions_per_month=1)
+    sa = _create(client, ha).json()["id"]
+    sb = _create(client, hb).json()["id"]
+    assert _month_used(a.tenant_id) == 2 and _month_used(c.tenant_id) == 0
+    # Another institute is unaffected by A's usage and keeps its own cap.
+    sc = _create(client, hc).json()["id"]
+    assert _start(client, hc, sc).status_code == 200
+    assert _month_used(c.tenant_id) == 1 and _month_used(a.tenant_id) == 2
+    # The institute lowers its cap while two interviews are pending: starts are re-checked.
+    set_controls(a.tenant_id, tenant_sessions_per_month=1)
+    plans = len(fake.plan_calls)
+    assert _start(client, ha, sa).status_code == 429  # 1 other pending already fills the cap of 1
+    assert len(fake.plan_calls) == plans  # refused before any AI call
+    assert _decline(client, hb, sb).status_code == 200  # B declines -> releases
+    assert _start(client, ha, sa).status_code == 200
+    assert _month_used(a.tenant_id) == 1
