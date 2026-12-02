@@ -117,6 +117,12 @@ x-backend-env: &backend_env
   CAREER_CHUNK_OVERLAP: ${CAREER_CHUNK_OVERLAP:-200}
   CAREER_RAG_TOP_K: ${CAREER_RAG_TOP_K:-5}
   CAREER_RAG_MIN_SCORE: ${CAREER_RAG_MIN_SCORE:-0.35}
+  # CA-10 analytics, communication & platform optimization (off; empty list =
+  # no institute). Heavy-request quotas apply only while CA-10 is on.
+  ANALYTICS_COMMUNICATION_ENABLED: ${ANALYTICS_COMMUNICATION_ENABLED:-false}
+  ANALYTICS_COMMUNICATION_TENANT_IDS: ${ANALYTICS_COMMUNICATION_TENANT_IDS:-}
+  HEAVY_REQUEST_USER_LIMIT: ${HEAVY_REQUEST_USER_LIMIT:-20/minute}
+  HEAVY_REQUEST_TENANT_LIMIT: ${HEAVY_REQUEST_TENANT_LIMIT:-120/minute}
   # Git commit of the release (shown by /version; gate G10).
   BUILD_COMMIT: ${BUILD_COMMIT:-}
 
