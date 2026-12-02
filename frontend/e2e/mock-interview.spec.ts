@@ -157,7 +157,9 @@ test.describe("CA-09 mock interview", () => {
 		await expect(page.getByText(/Nothing from it was sent to the AI/)).toBeVisible();
 		expect(await stubCalls(request)).toBe(before);
 		const api = await apiAs(request, env("E2E_STUDENT_A_EMAIL"));
-		const latest = (await (await api.get("/mock-interview/sessions")).json())[0];
+		const latestId = (await (await api.get("/mock-interview/sessions")).json())[0].id;
+		// end_reason is only on the session detail (the list summary never had it).
+		const latest = await (await api.get(`/mock-interview/sessions/${latestId}`)).json();
 		expect([latest.status, latest.end_reason]).toEqual(["abandoned", "consent_declined"]);
 		expect((await api.post(`/mock-interview/sessions/${latest.id}/start`)).status()).toBe(409);
 		expect(await stubCalls(request)).toBe(before);
