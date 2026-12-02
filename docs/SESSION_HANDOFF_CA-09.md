@@ -307,3 +307,53 @@ Backend log of run 2: none of the answer texts present; 0 ERROR lines. Stack and
 **M5: RESOLVED** (2026-12-02). Evidence: SQLite consent + JD/quota tests with mutation checks (§13.4, §13.6); migration
 down/up/up, full `tests_pg_api` 275/0/2, RLS 40/0/0, full backend 1 143/0/47 (§13.7; backend run at `826bbee`, the later
 `a7dc759` changes only the browser spec); Playwright 9/9 (this section). Real-device voice/video is **not** claimed (M3).
+
+### 13.9 Institute monthly quota correction (owner decision 2026-12-02, third round)
+
+Owner decision: a declined interview must not consume the student daily quota (§13.5) **or the institute monthly quota**.
+
+**Trace (before, at `102ce49`).** `mock_interview_policy.tenant_sessions_this_month` counted every session row **created**
+in the calendar month (UTC), any status. It is enforced only when institute operations are on
+(`AI_MOCK_INTERVIEW_OPS_ENABLED`, off) and the institute set `tenant_sessions_per_month`: at **create**
+(`enforce_create`, after the student row lock, under the institute row lock `SELECT … FOR NO KEY UPDATE`) and in
+`/usage/me` (`availability`, "institute_limit"). So the monthly usage was effectively incremented at session INSERT
+and never released — declined, cancelled and failed sessions kept counting. The start did not check it. (Admin usage
+reports show "sessions created" as a reporting metric, not a quota — unchanged.)
+
+**Lifecycle now (`769614e`).** Usage is counted per session ROW, never by a separate counter:
+
+| State | Student daily (rolling 24 h) | Institute monthly (calendar month, UTC) |
+|---|---|---|
+| Created, waiting (`setup`), with or without consent | 1 reservation (at most one: one active interview per student) | 1 reservation |
+| Consent declined / cancelled / failed before start | released (row no longer `setup`, no `started_at`) | released |
+| Started (`status → in_progress`, `started_at` set in one UPDATE) | consumed | consumed |
+| Ended after starting (finished, abandoned, timed out) | stays consumed | stays consumed |
+
+- **Create** refuses (429) when started + pending ≥ limit — student check under the student row lock, monthly check
+  under the institute row lock (unchanged locks).
+- **Start** (text/voice/video `start_session`, coding `start`), after consent and before any AI call:
+  `enforce_start_quota` takes the same locks in the same order (student row, then institute row) and refuses (429)
+  if the other sessions' usage already fills either limit (the session's own reservation is excluded). The reservation
+  becomes consumption in the single UPDATE that sets `status` + `started_at`, so it is atomic, and a session row can
+  only ever be counted once — duplicate starts cannot double-charge; repeated decline/cancel are no-ops.
+- **Concurrency:** usage (started + pending) only grows at create, which is serialized per institute by the institute
+  row lock and per student by the student row lock + one-active rule; a start never increases the total, and its
+  re-check also runs under both locks (protects against a cap lowered meanwhile).
+- **Expiry:** the existing lifecycle has **no automatic expiry of pre-start (`setup`) sessions**; a forgotten pending
+  interview keeps its single reservation until the student cancels, declines or starts it (and blocks a second interview,
+  as before). In-progress interviews that time out were started and stay consumed. Not changed (no new expiry added).
+- Token budget (`tenant_tokens_per_month`) unchanged: a declined interview makes no AI call, so it uses no tokens.
+
+**Evidence so far (2026-12-02).**
+
+| Check | Result |
+|---|---|
+| New SQLite tests (`test_mock_interview_jd_ack_and_quota.py` §3: decline ×5 releases monthly + daily, idempotent; consent without start / cancel ×2 / failed start / failed pre-start state release; duplicate starts consume both exactly once; start re-checks a lowered monthly cap before any AI call; cross-institute isolation) | file **13 passed** (9 earlier + 4 new) |
+| Mutation checks (reverted byte-for-byte) | monthly count reverted to "created" → 3 fail; start-time monthly check removed → 1 fails |
+| Updated existing test | `test_institute_monthly_session_cap_counts_every_student` encoded the old rule (created-then-finished sessions used the cap); it now starts each interview |
+| Affected SQLite suites (`test_mock_interview_*`, governance, circuit, ledger) | **549 tests: 523 passed, 0 failed, 26 skipped** (opt-in Postgres) |
+| New Postgres concurrency test `test_pg_institute_monthly_cap_lifecycle_under_parallel_requests` (6 parallel creates at cap 3 → 3/3; 6 parallel duplicate declines → released; again 3/3; duplicate parallel starts → 3 started, 3 plan calls; then 3 parallel creates → all 429) | **written, NOT RUN** — free memory 3 371 MB, below the owner's 6 GB guard |
+| Full `tests_pg_api`, fresh full backend suite | **NOT RUN** (same memory guard) |
+
+No schema, migration or frontend change in this round, so the RLS suite, migration cycle and Playwright results of
+§13.7–§13.8 are not affected.
