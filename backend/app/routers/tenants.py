@@ -45,6 +45,7 @@ from app.core.security import (
     issue_refresh_token,
     require_roles,
     set_auth_cookies,
+    tenant_access_denied,
 )
 
 router = APIRouter(prefix="/tenants", tags=["tenants"])
@@ -275,7 +276,13 @@ def accept_invite(
             TenantInvite.token_hash == hash_invite_token(payload.token)
         )
     )
-    if invite is None or invite.status != InviteStatus.pending:
+    if (
+        invite is None
+        or invite.status != InviteStatus.pending
+        # CA-01 (flag-gated): an inactive institute takes no new members; the
+        # same answer as a bad token, and the invite is left unchanged.
+        or tenant_access_denied(db, invite.tenant_id)
+    ):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Invalid or already-used invite",

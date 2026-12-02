@@ -299,6 +299,16 @@ class Settings(BaseSettings):
     # either way; they only change through the flag-gated routes.
     PASSWORD_MANAGEMENT_ENABLED: bool = False
 
+    # --- CA-01 Multi-Tenant Security: inactive-institute enforcement --------
+    # On: an institute whose ``tenants.is_active`` is false is locked out -
+    # login, refresh-token rotation, invite acceptance and EVERY authenticated
+    # request fail closed with the same generic 401 / 400 as bad credentials
+    # or an invalid invite (existing access tokens stop working at once).
+    # Off (default): ``tenants.is_active`` is only checked at self-registration,
+    # exactly as before. Deactivating an institute is an operator database
+    # action; no API changes it.
+    TENANT_ACTIVE_ENFORCEMENT_ENABLED: bool = False
+
     # CA-04 Institute Administration & Academic Structure (institute profile,
     # academic years/terms, batches, archival, faculty mappings, enrolment,
     # promotion, graduation, reports and exports under /institute-admin).

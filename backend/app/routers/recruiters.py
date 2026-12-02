@@ -76,6 +76,7 @@ from app.core.security import (
     get_scoped_user,
     hash_password,
     require_roles,
+    tenant_access_denied,
 )
 
 router = APIRouter(prefix="/recruiters", tags=["recruiters"])
@@ -212,7 +213,12 @@ def accept_invite(
     """
     enforce_new_password_policy(payload.password)  # CA-03.4 (flag-gated)
     invite = _lookup_pending_invite(db, payload.token)
-    if invite is None or invite.status != InviteStatus.pending:
+    if (
+        invite is None
+        or invite.status != InviteStatus.pending
+        # CA-01 (flag-gated): an inactive institute takes no new members.
+        or tenant_access_denied(db, invite.tenant_id)
+    ):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Invalid or already-used invite",

@@ -38,6 +38,7 @@ from app.core.security import (
     revoke_refresh_token,
     rotate_refresh_session,
     set_auth_cookies,
+    tenant_access_denied,
     verify_password,
 )
 
@@ -131,6 +132,8 @@ def login(
         user is None
         or not verify_password(form.password, verified_hash)
         or not user.is_active
+        # CA-01 (flag-gated): an inactive institute gets the same generic 401.
+        or tenant_access_denied(db, user.tenant_id)
     ):
         raise invalid
     # CA-03.5: bcrypt ran without the lock; now take the users-row lock (same

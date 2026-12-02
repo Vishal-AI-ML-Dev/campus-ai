@@ -16,10 +16,15 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.db import get_db
-from app.models import Material, Section, Subject, User, UserRole
+from app.models import Material, Subject, User, UserRole
 from pagination import Pagination, paginate, pagination_params
 from app.schemas import MaterialCreate, MaterialOut
-from app.core.security import get_current_tenant_id, get_current_user, require_roles
+from app.core.security import (
+    get_current_tenant_id,
+    get_current_user,
+    get_scoped_section,
+    require_roles,
+)
 from app.services import classroom
 
 router = APIRouter(prefix="/materials", tags=["materials"])
@@ -45,7 +50,7 @@ def create_material(
         sec = classroom.require_section(db, staff, payload.section_id)
         if payload.subject_id is not None:
             classroom.require_subject_in_section(db, staff, sec, payload.subject_id)
-    if db.get(Section, payload.section_id) is None:
+    if get_scoped_section(db, payload.section_id, staff.tenant_id) is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Section not found"
         )

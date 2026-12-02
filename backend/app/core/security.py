@@ -20,7 +20,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.db import get_db, set_current_tenant
-from app.models import RefreshToken, User, UserRole
+from app.models import RefreshToken, Section, Tenant, User, UserRole
 
 # auto_error=False so a MISSING Authorization header is not an instant 401 -
 # get_current_user then falls back to the httpOnly access-token cookie.
@@ -103,6 +103,22 @@ def password_management_enabled(current_user: User | None = None) -> bool:
     return bool(settings.PASSWORD_MANAGEMENT_ENABLED)
 
 
+def tenant_access_denied(db: Session, tenant_id: int | None) -> bool:
+    """CA-01: True when the institute ``tenant_id`` may not be used right now.
+
+    Only while TENANT_ACTIVE_ENFORCEMENT_ENABLED is on (default off = always
+    False, behaviour unchanged). Fails closed: a missing tenant id, an unknown
+    tenant or ``tenants.is_active = false`` is denied. ``tenants`` has no RLS,
+    so this works before the tenant GUC is set (login, refresh, invites).
+    """
+    if not settings.TENANT_ACTIVE_ENFORCEMENT_ENABLED:
+        return False
+    if tenant_id is None:
+        return True
+    tenant = db.get(Tenant, tenant_id)
+    return tenant is None or not tenant.is_active
+
+
 def create_access_token(subject: str, token_version: int = 0) -> str:
     """Create a signed JWT: ``sub`` = user id, ``tv`` = the user's session version."""
     expire = datetime.now(timezone.utc) + timedelta(
@@ -160,6 +176,9 @@ def get_authenticated_user(
     # A password change or admin reset bumps users.token_version, which makes
     # every access token issued before it invalid at once.
     if token_version != (user.token_version or 0):
+        raise credentials_exception
+    # CA-01 (flag-gated): a deactivated institute's tokens stop working at once.
+    if tenant_access_denied(db, user.tenant_id):
         raise credentials_exception
 
     # Phase 4 (Postgres RLS): stamp the caller's institute onto THIS request's
@@ -263,6 +282,25 @@ def get_scoped_user(
     if role is not None and user.role != role:
         return None
     return user
+
+
+def get_scoped_section(db: Session, section_id: int | None, tenant_id: int) -> Section | None:
+    """Fetch a section by id ONLY within the caller's tenant (else None).
+
+    CA-01 (defence in depth): ``sections`` is under FORCE RLS, so on Postgres
+    as the restricted runtime role a plain ``db.get(Section, id)`` already
+    hides another institute's section. This repeats the check in the
+    application layer, like ``get_scoped_user``, so a route stays tenant-safe
+    where RLS is not in effect (the SQLite test DB, a misconfigured role).
+    Returns None for a missing id, an unknown section or another tenant's
+    section, so callers keep their existing 404 "Section not found".
+    """
+    if section_id is None:
+        return None
+    section = db.get(Section, section_id)
+    if section is None or section.tenant_id != tenant_id:
+        return None
+    return section
 
 
 def apply_tenant_guc(
@@ -427,7 +465,7 @@ def rotate_refresh_session(
         db.rollback()
         raise _refresh_error
 
-    if user is None or not user.is_active:
+    if user is None or not user.is_active or tenant_access_denied(db, user.tenant_id):
         db.rollback()
         raise _refresh_error
     token_version = user.token_version or 0

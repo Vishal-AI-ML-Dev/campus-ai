@@ -21,7 +21,6 @@ from app.services import student_experience
 from app.models import (
     Assignment,
     NotificationType,
-    Section,
     Subject,
     Submission,
     SubmissionStatus,
@@ -36,7 +35,12 @@ from app.schemas import (
     SubmissionGrade,
     SubmissionOut,
 )
-from app.core.security import get_current_tenant_id, get_current_user, require_roles
+from app.core.security import (
+    get_current_tenant_id,
+    get_current_user,
+    get_scoped_section,
+    require_roles,
+)
 from app.services import classroom
 
 router = APIRouter(prefix="/assignments", tags=["assignments"])
@@ -64,7 +68,7 @@ def create_assignment(
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                 detail="The due date must be in the future",
             )
-    section = db.get(Section, payload.section_id)
+    section = get_scoped_section(db, payload.section_id, staff.tenant_id)
     if section is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Section not found"

@@ -94,6 +94,8 @@ x-backend-env: &backend_env
   CLIENT_ERROR_REPORTING_ENABLED: ${CLIENT_ERROR_REPORTING_ENABLED:-false}
   # CA-03 account & password management (off until approved).
   PASSWORD_MANAGEMENT_ENABLED: ${PASSWORD_MANAGEMENT_ENABLED:-false}
+  # CA-01 inactive-institute lock-out (off until approved).
+  TENANT_ACTIVE_ENFORCEMENT_ENABLED: ${TENANT_ACTIVE_ENFORCEMENT_ENABLED:-false}
   INSTITUTE_ADMIN_ENABLED: ${INSTITUTE_ADMIN_ENABLED:-false}
   # CA-05 teaching & classroom management (off; empty list = no institute).
   TEACHING_CLASSROOM_ENABLED: ${TEACHING_CLASSROOM_ENABLED:-false}

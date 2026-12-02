@@ -55,6 +55,7 @@ from app.core.security import (
     enforce_new_password_policy,
     generate_temporary_password,
     get_current_user,
+    get_scoped_section,
     get_scoped_user,
     hash_password,
     lock_user_row,
@@ -429,7 +430,7 @@ def update_user_section(
             status_code=status.HTTP_404_NOT_FOUND, detail="User not found"
         )
     if payload.section_id is not None:
-        section = db.get(Section, payload.section_id)
+        section = get_scoped_section(db, payload.section_id, admin.tenant_id)
         if section is None:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND, detail="Section not found"

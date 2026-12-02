@@ -27,7 +27,6 @@ from app.models import (
     LeaveRequest,
     LeaveRequestType,
     LeaveStatus,
-    Section,
     User,
     UserRole,
 )
@@ -43,6 +42,7 @@ from app.schemas import (
 from app.core.security import (
     get_current_tenant_id,
     get_current_user,
+    get_scoped_section,
     require_roles,
 )
 from app.services import classroom
@@ -148,7 +148,7 @@ def mark_attendance(
         classroom.validate_attendance_students(
             db, staff, payload.section_id, set(ids)
         )
-    section = db.get(Section, payload.section_id)
+    section = get_scoped_section(db, payload.section_id, staff.tenant_id)
     if section is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Section not found"
@@ -240,7 +240,7 @@ def match_class_photo(
     """
     if classroom.enabled_for(staff):
         classroom.require_section(db, staff, payload.section_id)  # CA-05.1
-    section = db.get(Section, payload.section_id)
+    section = get_scoped_section(db, payload.section_id, staff.tenant_id)
     if section is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Section not found"
@@ -437,7 +437,7 @@ def section_attendance(
     """
     if classroom.enabled_for(staff):
         classroom.require_section(db, staff, section_id)  # CA-05.1
-    section = db.get(Section, section_id)
+    section = get_scoped_section(db, section_id, tenant_id)
     if section is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Section not found"
