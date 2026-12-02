@@ -192,6 +192,21 @@ export type CreateInterviewInput = {
 
 const base = "/mock-interview/sessions"
 
+/** CA-09 M5: the per-session AI-processing notice and the student's recorded choice. */
+export type InterviewConsent = {
+	session_id: number
+	notice_version: string
+	purpose: string
+	processor: string
+	data_sent: string[]
+	limits: string[]
+	decision: "granted" | "declined" | null
+	decided_notice_version: string | null
+	decided_at: string | null
+	message: string | null
+	can_decide: boolean
+}
+
 export const mockInterviewApi = {
 	create: (input: CreateInterviewInput) =>
 		api.post<InterviewSession>(base, input as unknown as Record<string, unknown>),
@@ -211,6 +226,10 @@ export const mockInterviewApi = {
 	/** Generate (once) or return the existing report. Idempotent. */
 	generateReport: (id: number) => api.post<InterviewReport>(`${base}/${id}/report`),
 	history: () => api.get<HistoryItem[]>("/mock-interview/history"),
+	/** CA-09 M5: explicit per-session consent; the server refuses every AI step without it. */
+	consentPath: (id: number) => `${base}/${id}/consent`,
+	recordConsent: (id: number, decision: "granted" | "declined", noticeVersion: string) =>
+		api.post<InterviewConsent>(`${base}/${id}/consent`, { decision, notice_version: noticeVersion }),
 }
 
 /** A readable message for any failure, including offline / dropped connections. */
