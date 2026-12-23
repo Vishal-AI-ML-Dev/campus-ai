@@ -95,7 +95,8 @@ export default function HomePanel({ hideWhenOff = false }: { hideWhenOff?: boole
 					)}
 				</Card>
 
-				<Card title="Announcements">
+				{/* The Overview (hideWhenOff) already shows the announcements feed below. */}
+				{hideWhenOff ? null : <Card title="Announcements">
 					{d.announcements.length === 0 ? (
 						<p className="text-sm text-slate-500 dark:text-slate-400">No announcements for you.</p>
 					) : (
@@ -112,7 +113,7 @@ export default function HomePanel({ hideWhenOff = false }: { hideWhenOff?: boole
 							))}
 						</ul>
 					)}
-				</Card>
+				</Card>}
 
 				<Card title="Leave & placement">
 					<dl className="grid grid-cols-2 gap-3 text-sm">

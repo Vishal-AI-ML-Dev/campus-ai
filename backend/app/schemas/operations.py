@@ -5,6 +5,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
 from app.models import LeaveRequestType, LeaveStatus
+from app.schemas.links import SafeLink
 
 
 class LeadCreate(BaseModel):
@@ -118,7 +119,7 @@ class LeaveRequestCreate(BaseModel):
     title: str = Field(min_length=1, max_length=200, examples=["Fever - need rest"])
     reason: str | None = Field(default=None, max_length=2000)
     event_name: str | None = Field(default=None, max_length=200)
-    proof_url: str | None = Field(default=None, max_length=500)
+    proof_url: SafeLink | None = Field(default=None, max_length=500)
     start_date: date
     end_date: date
 
@@ -135,7 +136,7 @@ class BulkODCreate(BaseModel):
     title: str = Field(min_length=1, max_length=200, examples=["TechFest 2026"])
     event_name: str | None = Field(default=None, max_length=200)
     reason: str | None = Field(default=None, max_length=2000)
-    proof_url: str | None = Field(default=None, max_length=500)
+    proof_url: SafeLink | None = Field(default=None, max_length=500)
     start_date: date
     end_date: date
 

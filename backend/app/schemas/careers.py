@@ -4,13 +4,14 @@ from datetime import date
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.models import SkillStatus, ECACategory, InternshipType
+from app.schemas.links import SafeLink
 
 
 class SkillCreate(BaseModel):
     """A student claims a skill and (optionally) links proof. Starts pending."""
 
     name: str = Field(min_length=1, max_length=100, examples=["FastAPI"])
-    evidence_url: str | None = Field(
+    evidence_url: SafeLink | None = Field(
         default=None, max_length=500, examples=["https://github.com/me/project"]
     )
     evidence_note: str | None = Field(default=None, max_length=2000)
@@ -47,7 +48,7 @@ class ECACreate(BaseModel):
         default=None, max_length=150, examples=["Sports Committee"]
     )
     description: str | None = Field(default=None, max_length=2000)
-    evidence_url: str | None = Field(
+    evidence_url: SafeLink | None = Field(
         default=None, max_length=500, examples=["https://example.com/certificate.pdf"]
     )
 
@@ -96,7 +97,7 @@ class InternshipCreate(BaseModel):
     start_date: date | None = Field(default=None, examples=["2025-05-01"])
     end_date: date | None = Field(default=None, examples=["2025-07-31"])
     is_ongoing: bool = Field(default=False)
-    certificate_url: str | None = Field(
+    certificate_url: SafeLink | None = Field(
         default=None,
         max_length=500,
         examples=["https://example.com/certificate.pdf"],
@@ -147,10 +148,10 @@ class ProjectCreate(BaseModel):
     tech_stack: str | None = Field(
         default=None, max_length=300, examples=["FastAPI, PostgreSQL, Docker"]
     )
-    repo_url: str | None = Field(
+    repo_url: SafeLink | None = Field(
         default=None, max_length=500, examples=["https://github.com/me/campus-api"]
     )
-    demo_url: str | None = Field(default=None, max_length=500)
+    demo_url: SafeLink | None = Field(default=None, max_length=500)
     is_group: bool = False
     # Teammates besides you. Ignored when is_group is false. You (the creator)
     # are always added automatically as a member.

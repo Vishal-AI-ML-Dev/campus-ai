@@ -54,7 +54,7 @@ export default function RoleLanding({ slug }: { slug: string }) {
 						href="/contact"
 						className="rounded-lg border border-slate-300 dark:border-white/15 px-6 py-3 text-sm font-medium text-slate-700 dark:text-slate-200 transition hover:bg-slate-100 dark:hover:bg-white/10"
 					>
-						Request a demo
+						Contact us
 					</Link>
 				</div>
 			</section>
