@@ -107,6 +107,10 @@ x-backend-env: &backend_env
   # CA-06 student experience & lifecycle (off; empty list = no institute).
   STUDENT_EXPERIENCE_ENABLED: ${STUDENT_EXPERIENCE_ENABLED:-false}
   STUDENT_EXPERIENCE_TENANT_IDS: ${STUDENT_EXPERIENCE_TENANT_IDS:-}
+  # Milestone 2: reviewed institute onboarding; one-day substitute lectures.
+  INSTITUTE_REVIEW_ENABLED: ${INSTITUTE_REVIEW_ENABLED:-false}
+  SMART_TIMETABLE_ENABLED: ${SMART_TIMETABLE_ENABLED:-false}
+  SMART_TIMETABLE_TENANT_IDS: ${SMART_TIMETABLE_TENANT_IDS:-}
   # CA-07 placement & recruitment management (off; empty list = no institute;
   # also needs PLACEMENT_MANAGEMENT_* on for the institute).
   PLACEMENT_RECRUITMENT_ENABLED: ${PLACEMENT_RECRUITMENT_ENABLED:-false}

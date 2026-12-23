@@ -18,6 +18,7 @@ import secrets
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from app.core.config import settings
 from app.core.rate_limit import limiter
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -99,6 +100,11 @@ def signup_tenant(
     and every later user joins through roster import, invite links, or
     tenant-scoped student signup.
     """
+    if settings.INSTITUTE_REVIEW_ENABLED:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="New institutes are reviewed first. Please send an application.",
+        )
     enforce_new_password_policy(payload.admin_password)  # CA-03.4 (flag-gated)
     slug = payload.institution_slug.lower().strip()
     admin_email = payload.admin_email.lower().strip()

@@ -138,6 +138,10 @@ class AttendanceRecord(Base):
     marked_by_id: Mapped[int | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )
+    # Set when an accepted substitute marked it: links to who taught in place of whom.
+    lecture_adjustment_id: Mapped[int | None] = mapped_column(
+        ForeignKey("lecture_adjustments.id", ondelete="SET NULL"), nullable=True, index=True
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )

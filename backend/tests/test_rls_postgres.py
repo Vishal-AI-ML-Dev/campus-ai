@@ -116,6 +116,10 @@ RLS_TABLES = [
     # CA-10 oversight grants (migration d4f6a8c0e2b3).
     "oversight_department_grants",
     "oversight_principal_grants",
+    # Milestone 2 Smart Timetable (migration a7c9e1f3b5d8).
+    "lecture_adjustments",
+    "lecture_adjustment_offers",
+    "lecture_adjustment_events",
 ]
 
 

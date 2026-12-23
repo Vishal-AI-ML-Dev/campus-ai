@@ -45,7 +45,7 @@ from app.core.security import (
     get_scoped_section,
     require_roles,
 )
-from app.services import classroom
+from app.services import classroom, lecture_adjustment
 
 router = APIRouter(prefix="/attendance", tags=["attendance"])
 
@@ -178,6 +178,10 @@ def mark_attendance(
             detail="One or more student_id values are invalid",
         )
 
+    # Smart Timetable: a substitute's marks are linked to the accepted adjustment.
+    adjustment = lecture_adjustment.adjustment_for_attendance(
+        db, staff, payload.section_id, payload.date
+    )
     results: list[AttendanceRecord] = []
     for item in payload.records:
         existing = db.scalar(
@@ -197,6 +201,9 @@ def mark_attendance(
             else:
                 existing.status = item.status
                 existing.marked_by_id = staff.id
+            if adjustment is not None:
+                existing.marked_by_id = staff.id
+                existing.lecture_adjustment_id = adjustment.id
             results.append(existing)
         else:
             record = AttendanceRecord(
@@ -206,6 +213,7 @@ def mark_attendance(
                 date=payload.date,
                 status=item.status,
                 marked_by_id=staff.id,
+                lecture_adjustment_id=adjustment.id if adjustment else None,
             )
             db.add(record)
             results.append(record)

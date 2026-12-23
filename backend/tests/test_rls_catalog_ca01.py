@@ -80,6 +80,13 @@ REVIEWED_EXTRA_POLICIES = {
     # Platform-wide AI governance counter (no tenant): only visible while the
     # governance code sets app.ai_platform_counter = 'on'.
     ("ai_platform_usage_daily", "ai_platform_counter"),
+    # Milestone 2: institute applications belong to CampusAI, not to a tenant.
+    # Visible only while the onboarding service sets app.platform_onboarding.
+    ("institute_applications", "platform_onboarding"),
+    ("institute_application_events", "platform_onboarding"),
+    # Who may review them: the app role can only read; the owner role writes.
+    ("platform_operators", "platform_operators_read"),
+    ("platform_operators", "platform_operators_owner"),
 }
 
 _TABLES_SQL = text(

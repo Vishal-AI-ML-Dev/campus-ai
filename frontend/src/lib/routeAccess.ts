@@ -30,6 +30,8 @@ const CLASS_MEMBERS = ["student", "teacher", "admin"] as const
 export const ROUTE_ACCESS: Record<string, Allowed> = {
 	"/dashboard": "all",
 	"/dashboard/account/password": "all",
+	// CampusAI operators only; the server answers 404 to everyone else.
+	"/dashboard/platform": ADMIN,
 
 	// The student's own records (the backend refuses other roles' writes).
 	"/dashboard/academics": STUDENT,

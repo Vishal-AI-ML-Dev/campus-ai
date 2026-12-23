@@ -354,6 +354,16 @@ class Settings(BaseSettings):
     STUDENT_EXPERIENCE_ENABLED: bool = False
     STUDENT_EXPERIENCE_TENANT_IDS: str = ""
 
+    # Milestone 2 (owner decision A): new institutes apply and are reviewed by a
+    # CampusAI operator; public /tenants/signup is closed. Create an operator
+    # (scripts/platform_operator.py) before switching this on.
+    INSTITUTE_REVIEW_ENABLED: bool = False
+
+    # Milestone 2: Smart Timetable (one-day substitute lectures). Needs the
+    # switch AND the institute's id in the list (empty or invalid = nobody).
+    SMART_TIMETABLE_ENABLED: bool = False
+    SMART_TIMETABLE_TENANT_IDS: str = ""
+
     # CA-07 Placement & Recruitment Management (/recruitment: company
     # verification, recruiter records, company-linked drives, interview rounds
     # and schedules, round results, TPO offers with enforced expiry, final

@@ -6,6 +6,7 @@
 import { useCurrentUser } from "@/lib/auth"
 import TimetableManagerPanel from "@/components/timetable/TimetableManagerPanel"
 import TimetableStudentPanel from "@/components/timetable/TimetableStudentPanel"
+import LectureAdjustments from "@/components/timetable/LectureAdjustments"
 
 const ICON = "\u{1F4C5}"
 
@@ -22,6 +23,7 @@ export default function TimetablePage() {
           ? "Manage the weekly class schedule for a section."
           : "Your weekly class schedule."}
       </p>
+      {me && me.role !== "recruiter" ? <LectureAdjustments role={me.role} /> : null}
       {!me ? (
         <p className="text-sm text-gray-500 dark:text-slate-400">Loading...</p>
       ) : isManager ? (

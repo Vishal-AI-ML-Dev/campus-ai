@@ -24,6 +24,13 @@ service: LangChain/LangGraph, Groq|Gemini, Qdrant), `frontend/` (Next.js 16 — 
 Attendance: a teacher may mark/read/correct every section of their OWN institute (`require_attendance_section`);
 assignments, results and rosters stay limited to assigned sections. Migrations run BEFORE the code is deployed.
 
+**Reviewed onboarding** (`INSTITUTE_REVIEW_ENABLED`, off; runtime, no build flag): closes public signup; institutes apply and
+a CampusAI operator decides on `/dashboard/platform`. Operators exist only through `scripts/platform_operator.py` (owner role);
+the app role can never write `platform_operators`. Create an operator BEFORE switching the flag on.
+**Smart Timetable** (`SMART_TIMETABLE_ENABLED` + `SMART_TIMETABLE_TENANT_IDS`, build `NEXT_PUBLIC_SMART_TIMETABLE_ENABLED`; all off):
+one-date substitutes in `lecture_adjustments`. Never edit `timetable_entries` or faculty assignments from this feature; no
+Admin/TPO approval step; no ranking policy without an owner decision (everyone eligible and free is asked, first to accept wins).
+
 ## Testing
 - Backend: `cd backend && .venv/Scripts/python -m pytest` (SQLite, offline, ~1 h for the full suite). All runs share `%TEMP%\campus_ai_test.db`, so **never run two at once**.
 - Postgres suites (`tests_pg_api/`, `test_rls_postgres.py`) are opt-in and need a local throwaway Postgres.

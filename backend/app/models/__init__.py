@@ -153,6 +153,14 @@ from app.models.career_intelligence import (
 # CA-10 read-only academic oversight grants (HOD / principal).
 from app.models.oversight import OversightDepartmentGrant, OversightPrincipalGrant
 
+# Milestone 2: reviewed institute onboarding and one-day lecture adjustments
+from app.models.platform import InstituteApplication, InstituteApplicationEvent, PlatformOperator
+from app.models.lecture_adjustment import (
+    LectureAdjustment,
+    LectureAdjustmentEvent,
+    LectureAdjustmentOffer,
+)
+
 __all__ = [
     "Base",
     "UserRole",
