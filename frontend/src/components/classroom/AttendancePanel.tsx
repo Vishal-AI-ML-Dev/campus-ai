@@ -11,12 +11,12 @@ import { EmptyState, ErrorState, LoadingState } from "@/components/ui/states"
 import { Badge, Card, Field, Notice, Table, inputClass, primaryBtn, secondaryBtn, useAction } from "@/components/institute-admin/ui"
 import { API, localDateISO, reasonProblem } from "./classroomCore"
 import type { AttendanceCorrection, AttendanceSheet, AttendanceStatus } from "./classroomApi"
-import { Pager, SectionSelect, fmtDateTime, useClasses, usePaged } from "./shared"
+import { Pager, SectionSelect, fmtDateTime, useAttendanceSections, usePaged } from "./shared"
 
 const STATUSES: AttendanceStatus[] = ["present", "absent", "late"]
 
 export default function AttendancePanel() {
-	const classes = useClasses()
+	const classes = useAttendanceSections()
 	const [sectionId, setSectionId] = useState<number | null>(null)
 	const [day, setDay] = useState(localDateISO())
 	// Bumped after any save/correction so the section history reloads.
@@ -27,7 +27,7 @@ export default function AttendancePanel() {
 
 	if (classes.error) return <ErrorState message={classes.error} onRetry={classes.reload} />
 	if (!classes.data) return <LoadingState />
-	if (classes.data.length === 0) return <EmptyState title="No classes assigned" description="You can mark attendance once you are assigned to a section." />
+	if (classes.data.length === 0) return <EmptyState title="No sections yet" description="You can mark attendance once your institute has added its sections." />
 	return (
 		<div className="space-y-4">
 			<Card>

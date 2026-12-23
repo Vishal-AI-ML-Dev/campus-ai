@@ -304,10 +304,20 @@ class Settings(BaseSettings):
     # login, refresh-token rotation, invite acceptance and EVERY authenticated
     # request fail closed with the same generic 401 / 400 as bad credentials
     # or an invalid invite (existing access tokens stop working at once).
-    # Off (default): ``tenants.is_active`` is only checked at self-registration,
-    # exactly as before. Deactivating an institute is an operator database
-    # action; no API changes it.
-    TENANT_ACTIVE_ENFORCEMENT_ENABLED: bool = False
+    # Milestone 2 (owner decision B): sessions that already exist get 30 minutes
+    # (tenants.deactivated_at), then stop; new sign-ins are refused at once.
+    # ON by default since that decision - it changes nothing for active
+    # institutes. Off = ``tenants.is_active`` is only checked at registration.
+    TENANT_ACTIVE_ENFORCEMENT_ENABLED: bool = True
+
+    # Milestone 2 (owner decision D): AI Mentor, Resume, ATS and AI proof
+    # scoring need the person's recorded AI consent, in every institute. ON by
+    # default (a privacy gate must not depend on another feature's flag).
+    AI_CONSENT_REQUIRED: bool = True
+
+    # How long to wait for a database connection before failing (Postgres). An
+    # unresponsive server otherwise hangs requests and the readiness probe.
+    DB_CONNECT_TIMEOUT_SECONDS: int = 10
 
     # CA-04 Institute Administration & Academic Structure (institute profile,
     # academic years/terms, batches, archival, faculty mappings, enrolment,

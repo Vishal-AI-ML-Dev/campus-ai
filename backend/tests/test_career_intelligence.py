@@ -32,7 +32,7 @@ from tests.test_career_units import make_docx, make_pdf, make_pptx
 
 C = "/v1/career"
 SK = models.SkillStatus
-NOTICE = "2026-12-01"
+NOTICE = "2026-12-23"
 
 
 # --------------------------------------------------------------------------
@@ -214,9 +214,13 @@ def test_flag_off_everything_404_and_legacy_unchanged(client, world, worker, mon
     assert client.get(f"{C}/access", headers=world.h["s1"]).status_code == 404
     monkeypatch.setattr(settings, "AI_CAREER_INTELLIGENCE_TENANT_IDS", "abc, ,-1")
     assert client.get(f"{C}/access", headers=world.h["s1"]).status_code == 404
-    # Legacy mentor works without any CA-08 consent while CA-08 is off for the institute.
+    # The legacy mentor needs AI consent even while CA-08 is off for the institute
+    # (Milestone 2, owner decision D) - unless that gate is switched off.
     monkeypatch.setattr(settings, "AI_CAREER_INTELLIGENCE_ENABLED", False)
     monkeypatch.setattr("app.routers.mentor.ask_mentor", lambda *a, **k: {"answer": "ok", "provider": "fake"})
+    r = client.post("/v1/mentor/chat", json={"question": "hello"}, headers=world.h["s1"])
+    assert r.status_code == 403
+    monkeypatch.setattr(settings, "AI_CONSENT_REQUIRED", False)
     r = client.post("/v1/mentor/chat", json={"question": "hello"}, headers=world.h["s1"])
     assert r.status_code == 200
 

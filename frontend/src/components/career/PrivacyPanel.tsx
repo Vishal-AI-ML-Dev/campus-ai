@@ -12,7 +12,11 @@ import { API, NOTICE_VERSION, fmtDateTime } from "./careerCore"
 import type { ConsentState } from "./careerApi"
 import { ToneBadge } from "./shared"
 
-export function ConsentForm({ state, onSaved }: { state: ConsentState; onSaved: (s: ConsentState) => void }) {
+export function ConsentForm({ state, onSaved, endpoint = `${API}/consent` }: {
+	state: ConsentState
+	onSaved: (s: ConsentState) => void
+	endpoint?: string
+}) {
 	const [ai, setAi] = useState(state.ai_processing)
 	const [profile, setProfile] = useState(state.profile_context)
 	const act = useAction()
@@ -48,7 +52,7 @@ export function ConsentForm({ state, onSaved }: { state: ConsentState; onSaved: 
 				</label>
 				<label className={`flex items-start gap-2 ${ai ? "" : "opacity-50"}`}>
 					<input type="checkbox" className="mt-1" disabled={!ai} checked={profile} onChange={(e) => setProfile(e.target.checked)} />
-					<span>Also share my CampusAI profile context (skills, projects, internships, activities with their verification status) so answers can be personalised.</span>
+					<span>Also share my CampusAI profile context (skills, projects, internships, activities with their verification status, attendance percentage and CGPA) so answers can be personalised.</span>
 				</label>
 			</fieldset>
 			<button
@@ -57,7 +61,7 @@ export function ConsentForm({ state, onSaved }: { state: ConsentState; onSaved: 
 				disabled={act.busy !== null}
 				onClick={() =>
 					act.run("save", async () => {
-						const s = await api.put<ConsentState>(`${API}/consent`, { ai_processing: ai, profile_context: profile, notice_version: NOTICE_VERSION })
+						const s = await api.put<ConsentState>(endpoint, { ai_processing: ai, profile_context: profile, notice_version: NOTICE_VERSION })
 						onSaved(s)
 					}, "Your choices were saved.")
 				}

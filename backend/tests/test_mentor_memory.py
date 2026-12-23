@@ -10,7 +10,15 @@ The AI-worker HTTP call (ai_client.ask_mentor, imported into mentor) is
 monkeypatched so the suite stays offline and deterministic.
 """
 
+import pytest
+
 import app.routers.mentor as mentor
+
+
+@pytest.fixture
+def make_user(make_user, allow_ai):
+    """These tests are about what happens after the user gave AI consent."""
+    return lambda *a, **k: allow_ai(make_user(*a, **k))
 
 
 def _fake_ask_mentor(monkeypatch):

@@ -208,12 +208,16 @@ def ensure_collection() -> str:
         size = getattr(getattr(info.config.params, "vectors", None), "size", None)
         if size is not None and size != embedder.dim:
             raise RuntimeError("career collection dimension does not match the embedding model")
+    indexed = True
     for field in ("tenant_id", "document_id"):
         try:
             client.create_payload_index(collection_name=name, field_name=field, field_schema=PayloadSchemaType.INTEGER)
-        except Exception:  # noqa: BLE001 - index already exists / local mode without indexes
-            pass
-    _ensured.add(name)
+        except Exception as exc:  # noqa: BLE001 - search still filters by tenant without the index
+            # Creating an existing index succeeds, so this is a real failure.
+            indexed = False
+            logger.warning("career index on %s failed (%s); will retry", field, type(exc).__name__)
+    if indexed:
+        _ensured.add(name)
     return name
 
 

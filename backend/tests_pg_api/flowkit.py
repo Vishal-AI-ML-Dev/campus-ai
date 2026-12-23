@@ -56,3 +56,13 @@ def mi_grant(actor, session_id: int) -> None:
     r = actor.post(f"/v1/mock-interview/sessions/{session_id}/consent",
                    json={"decision": "granted", "notice_version": NOTICE_VERSION})
     assert r.status_code == 200, _d(r)
+
+
+def allow_ai(actor, profile=True, allowed=True):
+    """Give ``actor``'s AI consent through the API (mentor, resume, ATS, proof scoring)."""
+    from app.services.career_intelligence import NOTICE_VERSION
+
+    r = actor.put("/v1/ai-consent", json={
+        "ai_processing": allowed, "profile_context": profile and allowed, "notice_version": NOTICE_VERSION})
+    assert r.status_code == 200, _d(r)
+    return actor

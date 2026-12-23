@@ -94,8 +94,11 @@ x-backend-env: &backend_env
   CLIENT_ERROR_REPORTING_ENABLED: ${CLIENT_ERROR_REPORTING_ENABLED:-false}
   # CA-03 account & password management (off until approved).
   PASSWORD_MANAGEMENT_ENABLED: ${PASSWORD_MANAGEMENT_ENABLED:-false}
-  # CA-01 inactive-institute lock-out (off until approved).
-  TENANT_ACTIVE_ENFORCEMENT_ENABLED: ${TENANT_ACTIVE_ENFORCEMENT_ENABLED:-false}
+  # Inactive-institute lock-out, 30 min grace for existing sessions, and the AI
+  # consent gate (Milestone 2 owner decisions B and D): on.
+  TENANT_ACTIVE_ENFORCEMENT_ENABLED: ${TENANT_ACTIVE_ENFORCEMENT_ENABLED:-true}
+  AI_CONSENT_REQUIRED: ${AI_CONSENT_REQUIRED:-true}
+  DB_CONNECT_TIMEOUT_SECONDS: ${DB_CONNECT_TIMEOUT_SECONDS:-10}
   INSTITUTE_ADMIN_ENABLED: ${INSTITUTE_ADMIN_ENABLED:-false}
   # CA-05 teaching & classroom management (off; empty list = no institute).
   TEACHING_CLASSROOM_ENABLED: ${TEACHING_CLASSROOM_ENABLED:-false}

@@ -1,6 +1,6 @@
 """Identity, tenancy & auth ORM models."""
 
-from datetime import datetime
+from datetime import datetime, timezone
 from sqlalchemy import (
     Boolean,
     DateTime,
@@ -9,8 +9,10 @@ from sqlalchemy import (
     Integer,
     String,
     UniqueConstraint,
+    event,
     false,
     func,
+    inspect,
     text,
 )
 from sqlalchemy.orm import Mapped, mapped_column
@@ -36,12 +38,27 @@ class Tenant(Base):
         String(63), unique=True, index=True, nullable=False
     )
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    # When the institute was deactivated (NULL while active). Existing sessions
+    # end 30 minutes after this. Stamped by the listener below and, on Postgres,
+    # by a trigger, so a plain SQL UPDATE of is_active is covered too.
+    deactivated_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
 
     def __repr__(self) -> str:
         return f"<Tenant id={self.id} slug={self.slug!r}>"
+
+
+@event.listens_for(Tenant, "before_update")
+def _stamp_tenant_deactivation(_mapper, _connection, tenant: Tenant) -> None:
+    """Keep ``deactivated_at`` in step with ``is_active`` for ORM writes."""
+    change = inspect(tenant).attrs.is_active.history
+    if not change.has_changes():
+        return
+    tenant.deactivated_at = None if tenant.is_active else datetime.now(timezone.utc)
 
 
 class User(Base):
@@ -206,6 +223,11 @@ class RefreshToken(Base):
     # Optional context for session listing / debugging.
     user_agent: Mapped[str | None] = mapped_column(String(255), nullable=True)
     revoked_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    # Set on every row of the family by logout: access tokens of that login
+    # (``sid`` claim) are refused from then on.
+    logged_out_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
     expires_at: Mapped[datetime] = mapped_column(

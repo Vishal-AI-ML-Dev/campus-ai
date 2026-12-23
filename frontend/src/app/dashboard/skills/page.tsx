@@ -16,6 +16,7 @@
 "use client"
 
 import { useId, useState } from "react"
+import AiConsentCard from "@/components/ai-consent/AiConsentCard"
 import { api } from "@/lib/api"
 import { describeApiError, isRetryableStatus, logApiError } from "@/lib/apiErrors"
 import { useApiResource } from "@/lib/useApiResource"
@@ -109,6 +110,7 @@ export default function SkillsPage() {
 				Claim a skill with proof. A mentor verifies it — only verified skills
 				count toward your resume and placement eligibility.
 			</p>
+			<div className="mt-4"><AiConsentCard feature="AI scoring of your skill proofs" /></div>
 
 			{error && (
 				<p role="alert" className="mt-4 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-700 dark:text-red-300">

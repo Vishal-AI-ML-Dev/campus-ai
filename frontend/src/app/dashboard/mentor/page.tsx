@@ -32,6 +32,7 @@ import { api, ApiError } from "@/lib/api"
 import { describeApiError, type DescribedApiError } from "@/lib/apiErrors"
 import { ConfirmButton } from "@/components/institute-admin/ui"
 import { LoadFailure } from "@/components/ui/states"
+import AiConsentCard from "@/components/ai-consent/AiConsentCard"
 
 type Turn = {
 	role: "user" | "assistant"
@@ -203,6 +204,8 @@ export default function MentorPage() {
 	}
 
 	return (
+		<>
+		<AiConsentCard feature="The AI mentor" />
 		<div className="flex h-[calc(100vh-8rem)] gap-4">
 			{/* Sidebar: saved conversations */}
 			<aside className="hidden w-64 shrink-0 flex-col rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 p-3 lg:flex">
@@ -361,5 +364,6 @@ export default function MentorPage() {
 				</form>
 			</div>
 		</div>
+		</>
 	)
 }

@@ -14,6 +14,8 @@ Authorization model (CA-05.1, enforcing the CA-04.11 faculty mappings)
   A (section, subject) pair additionally needs a subject mapping that is
   either for that section or subject-wide (section NULL). A subject-wide
   mapping alone grants no section.
+* Attendance is the exception (Milestone 2, owner decision C): a teacher may
+  mark, read and correct attendance for EVERY section of their own institute.
 * Anything outside that scope - including another institute's ids - is a 404
   with the same body as a missing row, so ids cannot be probed.
 """
@@ -195,6 +197,26 @@ def require_section(db: Session, user: User, section_id: int, scope: Scope | Non
     return section
 
 
+def require_attendance_section(db: Session, user: User, section_id: int) -> Section:
+    """Attendance only (Milestone 2, owner decision C): any section of the
+    caller's OWN institute, assigned or not. Another institute's id is a 404.
+
+    Every other classroom action keeps the CA-05.1 assigned-section scope.
+    """
+    section = db.get(Section, section_id)
+    if (
+        section is None
+        or section.tenant_id != user.tenant_id
+        or user.role not in (UserRole.teacher, UserRole.admin)
+    ):
+        raise not_found("Section")
+    return section
+
+
+def can_manage_attendance(user: User, rec: AttendanceRecord) -> bool:
+    return rec.tenant_id == user.tenant_id and user.role in (UserRole.teacher, UserRole.admin)
+
+
 def require_subject_in_section(
     db: Session, user: User, section: Section, subject_id: int, scope: Scope | None = None
 ) -> Subject:
@@ -307,7 +329,7 @@ def record_attendance_change(
 
 def correct_attendance(db: Session, actor: User, record_id: int, new_status: AttendanceStatus, reason: str):
     rec = db.scalar(select(AttendanceRecord).where(AttendanceRecord.id == record_id).with_for_update())
-    if rec is None or rec.tenant_id != actor.tenant_id or not can_manage_section(db, actor, rec.section_id):
+    if rec is None or not can_manage_attendance(actor, rec):
         raise not_found("Attendance record")
     if rec.status == new_status:
         raise conflict(f"The record is already {new_status.value}")

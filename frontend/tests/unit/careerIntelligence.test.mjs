@@ -48,7 +48,7 @@ describe("flag and navigation", () => {
 		assert.equal(CAREER_PATH, "/dashboard/career")
 		assert.equal(KNOWLEDGE_PATH, "/dashboard/career-knowledge")
 		assert.equal(API, "/career")
-		assert.equal(NOTICE_VERSION, "2026-12-01")
+		assert.equal(NOTICE_VERSION, "2026-12-23")
 		assert.equal(new Set(TABS.map((t) => t.id)).size, TABS.length)
 		assert.ok(isTabId("mentor") && isTabId("privacy") && !isTabId("knowledge") && !isTabId(null))
 	})

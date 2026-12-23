@@ -130,10 +130,10 @@ def mark_attendance(
     """
     ca05 = classroom.enabled_for(staff)
     if ca05:
-        # CA-05.1/.3: only an assigned teacher (or admin) of THIS institute's
-        # section; every student must belong to the section; no duplicates or
+        # CA-05.3: a teacher or admin, for any section of THIS institute
+        # (owner decision C); every student must belong to the section; no duplicates or
         # far-future dates.
-        classroom.require_section(db, staff, payload.section_id)
+        classroom.require_attendance_section(db, staff, payload.section_id)
         ids = [item.student_id for item in payload.records]
         if len(ids) != len(set(ids)):
             raise HTTPException(
@@ -239,7 +239,7 @@ def match_class_photo(
     POST /attendance/mark - keeping a human in the loop (moat-consistent).
     """
     if classroom.enabled_for(staff):
-        classroom.require_section(db, staff, payload.section_id)  # CA-05.1
+        classroom.require_attendance_section(db, staff, payload.section_id)
     section = get_scoped_section(db, payload.section_id, staff.tenant_id)
     if section is None:
         raise HTTPException(
@@ -436,7 +436,7 @@ def section_attendance(
     absences are excused by an approved leave/OD.
     """
     if classroom.enabled_for(staff):
-        classroom.require_section(db, staff, section_id)  # CA-05.1
+        classroom.require_attendance_section(db, staff, section_id)
     section = get_scoped_section(db, section_id, tenant_id)
     if section is None:
         raise HTTPException(

@@ -12,7 +12,7 @@
 export const CAREER_PATH = "/dashboard/career"
 export const KNOWLEDGE_PATH = "/dashboard/career-knowledge"
 export const API = "/career"
-export const NOTICE_VERSION = "2026-12-01"
+export const NOTICE_VERSION = "2026-12-23"
 export const PAGE_SIZE = 20
 
 /** True only when the build flag is exactly "true". */

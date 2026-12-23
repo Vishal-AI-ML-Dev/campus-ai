@@ -15,7 +15,7 @@ import bcrypt
 from fastapi import Depends, HTTPException, Request, Response, status
 from fastapi.security import OAuth2PasswordBearer
 from jose import JWTError, jwt
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
@@ -103,34 +103,86 @@ def password_management_enabled(current_user: User | None = None) -> bool:
     return bool(settings.PASSWORD_MANAGEMENT_ENABLED)
 
 
-def tenant_access_denied(db: Session, tenant_id: int | None) -> bool:
+# Owner decision (Milestone 2): sessions that already exist when an institute is
+# deactivated keep working for this long, then stop. New sign-ins get no grace.
+TENANT_DEACTIVATION_GRACE = timedelta(minutes=30)
+
+
+def tenant_access_denied(
+    db: Session,
+    tenant_id: int | None,
+    *,
+    existing_session: bool = False,
+    now: datetime | None = None,
+) -> bool:
     """CA-01: True when the institute ``tenant_id`` may not be used right now.
 
-    Only while TENANT_ACTIVE_ENFORCEMENT_ENABLED is on (default off = always
-    False, behaviour unchanged). Fails closed: a missing tenant id, an unknown
-    tenant or ``tenants.is_active = false`` is denied. ``tenants`` has no RLS,
-    so this works before the tenant GUC is set (login, refresh, invites).
+    Only while TENANT_ACTIVE_ENFORCEMENT_ENABLED is on (off = always False).
+    Fails closed: a missing tenant id, an unknown tenant or
+    ``tenants.is_active = false`` is denied. ``tenants`` has no RLS, so this
+    works before the tenant GUC is set (login, refresh, invites).
+
+    ``existing_session`` (access tokens and refresh rotation only): an inactive
+    institute is still served until ``deactivated_at`` + 30 minutes. At exactly
+    30 minutes access ends. No recorded time = no grace (denied).
     """
     if not settings.TENANT_ACTIVE_ENFORCEMENT_ENABLED:
         return False
     if tenant_id is None:
         return True
     tenant = db.get(Tenant, tenant_id)
-    return tenant is None or not tenant.is_active
+    if tenant is None:
+        return True
+    if tenant.is_active:
+        return False
+    if not existing_session or tenant.deactivated_at is None:
+        return True
+    now = now or datetime.now(timezone.utc)
+    return now >= _aware(tenant.deactivated_at) + TENANT_DEACTIVATION_GRACE
 
 
-def create_access_token(subject: str, token_version: int = 0) -> str:
-    """Create a signed JWT: ``sub`` = user id, ``tv`` = the user's session version."""
+def new_session_id() -> str:
+    """Id of one login session: the refresh-token family and the ``sid`` claim."""
+    return secrets.token_hex(16)
+
+
+def session_logged_out(db: Session, session_id: str) -> bool:
+    """True once the login session was ended by logout (``logged_out_at``).
+
+    Deliberately not "the family has no active token": a harmless refresh race
+    between two browser tabs also revokes the family, and must not sign the
+    winning tab out.
+    """
+    return (
+        db.scalar(
+            select(RefreshToken.id)
+            .where(
+                RefreshToken.family_id == session_id,
+                RefreshToken.logged_out_at.is_not(None),
+            )
+            .limit(1)
+        )
+        is not None
+    )
+
+
+def create_access_token(
+    subject: str, token_version: int = 0, session_id: str | None = None
+) -> str:
+    """Create a signed JWT: ``sub`` = user id, ``tv`` = the user's session version,
+    ``sid`` = the login session it belongs to (when there is one)."""
     expire = datetime.now(timezone.utc) + timedelta(
         minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES
     )
     payload = {"sub": subject, "exp": expire, "tv": int(token_version or 0)}
+    if session_id:
+        payload["sid"] = session_id
     return jwt.encode(payload, settings.SECRET_KEY, algorithm=settings.ALGORITHM)
 
 
-def access_token_for(user: User) -> str:
+def access_token_for(user: User, session_id: str | None = None) -> str:
     """Mint an access token for ``user`` carrying its current session version."""
-    return create_access_token(str(user.id), user.token_version or 0)
+    return create_access_token(str(user.id), user.token_version or 0, session_id)
 
 
 def get_authenticated_user(
@@ -167,6 +219,7 @@ def get_authenticated_user(
         # ``tv`` claim and count as version 0 (every user's starting version).
         token_version = int(payload.get("tv", 0))
         user_id = int(subject)
+        session_id = payload.get("sid")
     except (JWTError, TypeError, ValueError):
         raise credentials_exception
 
@@ -177,8 +230,12 @@ def get_authenticated_user(
     # every access token issued before it invalid at once.
     if token_version != (user.token_version or 0):
         raise credentials_exception
-    # CA-01 (flag-gated): a deactivated institute's tokens stop working at once.
-    if tenant_access_denied(db, user.tenant_id):
+    # Logout ends the whole login session, including a copied access token.
+    # Tokens without ``sid`` (minted before this existed) live until expiry.
+    if session_id and session_logged_out(db, str(session_id)):
+        raise credentials_exception
+    # CA-01: a deactivated institute's existing sessions end 30 minutes later.
+    if tenant_access_denied(db, user.tenant_id, existing_session=True):
         raise credentials_exception
 
     # Phase 4 (Postgres RLS): stamp the caller's institute onto THIS request's
@@ -465,7 +522,11 @@ def rotate_refresh_session(
         db.rollback()
         raise _refresh_error
 
-    if user is None or not user.is_active or tenant_access_denied(db, user.tenant_id):
+    if (
+        user is None
+        or not user.is_active
+        or tenant_access_denied(db, user.tenant_id, existing_session=True)
+    ):
         db.rollback()
         raise _refresh_error
     token_version = user.token_version or 0
@@ -496,6 +557,15 @@ def rotate_refresh_token(
     return user, new_raw
 
 
+def session_id_of(db: Session, raw_token: str) -> str | None:
+    """The login session (token family) a raw refresh token belongs to."""
+    return db.scalar(
+        select(RefreshToken.family_id).where(
+            RefreshToken.token_hash == _hash_refresh_token(raw_token)
+        )
+    )
+
+
 def revoke_all_refresh_tokens(db: Session, user_id: int) -> int:
     """Revoke every still-active refresh token of a user (all sessions).
 
@@ -515,7 +585,8 @@ def revoke_all_refresh_tokens(db: Session, user_id: int) -> int:
 
 
 def revoke_refresh_token(db: Session, raw_token: str | None) -> None:
-    """Best-effort logout: revoke the presented token's whole family."""
+    """Best-effort logout: revoke the presented token's whole family and mark it
+    logged out, so the access tokens of that login stop working too."""
     if not raw_token:
         return
     row = db.scalar(
@@ -524,6 +595,14 @@ def revoke_refresh_token(db: Session, raw_token: str | None) -> None:
         )
     )
     if row is not None:
+        db.execute(
+            update(RefreshToken)
+            .where(
+                RefreshToken.family_id == row.family_id,
+                RefreshToken.logged_out_at.is_(None),
+            )
+            .values(logged_out_at=datetime.now(timezone.utc))
+        )
         _revoke_family(db, row.family_id)
 
 

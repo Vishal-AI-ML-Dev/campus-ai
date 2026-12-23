@@ -457,6 +457,15 @@ def _tenant_job_session(job: str, row_id: int, tenant_id: int | None):
     return db
 
 
+def _proof_scoring_allowed(db, student_id: int, tenant_id: int) -> bool:
+    """AI consent of the claim's owner, checked when the job runs (so consent
+    withdrawn while it was queued counts). No consent = no score; staff can
+    still verify the claim."""
+    from app.services.career_intelligence import may_score_proof  # avoids an import cycle
+
+    return may_score_proof(db, student_id, tenant_id)
+
+
 def score_skill(skill_id: int, tenant_id: int | None = None) -> None:
     """Background task: score one skill claim and persist its `ai_score`.
 
@@ -470,6 +479,8 @@ def score_skill(skill_id: int, tenant_id: int | None = None) -> None:
         skill = db.get(Skill, skill_id)
         if skill is None or skill.tenant_id != tenant_id:
             logger.warning("score_skill %s skipped: not found in tenant", skill_id)
+            return
+        if not _proof_scoring_allowed(db, skill.student_id, tenant_id):
             return
         score = _request_score(
             "skill", skill.name, skill.evidence_url, skill.evidence_note,
@@ -517,6 +528,8 @@ def score_project_members(project_id: int, tenant_id: int | None = None) -> None
             )
         )
         for member in members:
+            if not _proof_scoring_allowed(db, member.student_id, tenant_id):
+                continue
             title = f"{project.title} - {member.contribution or 'contribution'}"
             score = _request_score(
                 "project", title, project.repo_url, member.contribution,

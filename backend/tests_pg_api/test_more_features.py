@@ -15,7 +15,7 @@ import secrets
 
 import pytest
 
-from flowkit import EMAIL_DOMAIN, MARK, _d
+from flowkit import EMAIL_DOMAIN, MARK, _d, allow_ai
 
 
 # --------------------------------------------------------------------------
@@ -80,6 +80,16 @@ def _project(owner, mates=(), title="Synthetic Project"):
 
 def test_p_group_project_and_teacher_member_verification(campus, mock_ai, count_rows):
     a, b = campus.a, campus.b
+    allow_ai(a.student)
+    # One member's AI consent never covers a team-mate.
+    allow_ai(a.student2, allowed=False)
+    solo = _project(a.student, mates=[a.student2.id])
+    assert solo.status_code == 201, _d(solo)
+    assert mock_ai.count("/score/proof") == 1
+    assert count_rows(a.tenant, "project_members", "project_id = :p AND student_id = :s AND ai_score IS NULL",
+                      {"p": solo.json()["id"], "s": a.student2.id}) == 1
+    mock_ai.clear()
+    allow_ai(a.student2)
     r = _project(a.student, mates=[a.student2.id])
     assert r.status_code == 201, _d(r)
     proj = r.json()

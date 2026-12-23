@@ -27,6 +27,7 @@ import { useCallback, useEffect, useState } from "react"
 import { api, ApiError } from "@/lib/api"
 import { describeApiError, type DescribedApiError } from "@/lib/apiErrors"
 import { LoadFailure } from "@/components/ui/states"
+import AiConsentCard from "@/components/ai-consent/AiConsentCard"
 import { useCurrentUser } from "@/lib/auth"
 import { getDownloadUrl, uploadFile } from "@/lib/uploadsApi"
 
@@ -410,6 +411,7 @@ export default function ResumePage() {
 					keep a version history, then check it against any job description.
 				</p>
 			</div>
+			<AiConsentCard feature="The AI resume builder" needsProfile />
 
 			{/* --- Resume builder --- */}
 			<section className="rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 p-6">

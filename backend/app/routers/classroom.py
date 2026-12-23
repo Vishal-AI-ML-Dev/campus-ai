@@ -420,6 +420,12 @@ def my_classes(db: Session = Depends(get_db), user: User = Depends(staff_only)) 
     return _classes(db, user, svc.scope_for(db, user), cap=1000)
 
 
+@router.get("/attendance/sections", response_model=list[ClassOut])
+def attendance_sections(db: Session = Depends(get_db), user: User = Depends(staff_only)) -> list[ClassOut]:
+    """Every section of the caller's institute: where attendance may be marked."""
+    return _classes(db, user, svc.Scope(tenant_id=user.tenant_id, all_sections=True), cap=1000)
+
+
 @router.get("/sections/{section_id}/roster", response_model=list[RosterStudentOut])
 def roster(
     section_id: int,
@@ -443,7 +449,7 @@ def attendance_sheet(
     user: User = Depends(staff_only),
 ) -> AttendanceSheetOut:
     """The full roster for a date with any existing marks (one row per student)."""
-    svc.require_section(db, user, section_id)
+    svc.require_attendance_section(db, user, section_id)
     students = list(db.scalars(svc.section_students(db, user.tenant_id, section_id).limit(_SHEET_CAP)))
     records = {
         r.student_id: r
@@ -516,7 +522,7 @@ def correct_attendance(
 @router.get("/attendance/{record_id}/history", response_model=list[AttendanceCorrectionOut])
 def attendance_history(record_id: int, db: Session = Depends(get_db), user: User = Depends(staff_only)):
     rec = db.get(AttendanceRecord, record_id)
-    if rec is None or rec.tenant_id != user.tenant_id or not svc.can_manage_section(db, user, rec.section_id):
+    if rec is None or not svc.can_manage_attendance(user, rec):
         raise not_found("Attendance record")
     rows = list(
         db.scalars(
@@ -537,7 +543,7 @@ def section_corrections(
     user: User = Depends(staff_only),
     page: Pagination = Depends(pagination_params),
 ):
-    svc.require_section(db, user, section_id)
+    svc.require_attendance_section(db, user, section_id)
     stmt = (
         select(AttendanceCorrection)
         .join(AttendanceRecord, AttendanceRecord.id == AttendanceCorrection.attendance_record_id)

@@ -182,6 +182,21 @@ def upload_object(path: str, data: bytes, content_type: str) -> None:
         raise StorageError("upload_failed") from exc
 
 
+def bucket_settings() -> dict:
+    """Read-only: the bucket's privacy and limits, as configured in Supabase."""
+    if not storage_enabled():
+        raise StorageError("storage_not_configured")
+    try:
+        resp = httpx.get(
+            f"{_base_url()}/storage/v1/bucket/{_bucket()}", headers=_headers(), timeout=_TIMEOUT
+        )
+        resp.raise_for_status()
+        data = resp.json()
+    except httpx.HTTPError as exc:
+        raise StorageError(f"bucket_read_failed ({type(exc).__name__})") from exc
+    return {k: data.get(k) for k in ("public", "file_size_limit", "allowed_mime_types")}
+
+
 def delete_object(path: str) -> bool:
     """Best-effort removal of an object this API just stored (orphan cleanup)."""
     if not storage_enabled():

@@ -31,7 +31,7 @@ from sqlalchemy.exc import DBAPIError
 from flowkit import _d
 
 CA = "/v1/career"
-NOTICE = "2026-12-01"
+NOTICE = "2026-12-23"
 TABLES = ("career_ai_consents", "career_knowledge_documents", "career_knowledge_chunks", "career_message_annotations",
           "career_resume_drafts", "career_ats_analyses", "career_proof_assessments", "career_roadmaps")
 

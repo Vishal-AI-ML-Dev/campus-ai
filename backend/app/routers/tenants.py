@@ -43,6 +43,7 @@ from app.core.security import (
     get_current_user,
     hash_password,
     issue_refresh_token,
+    new_session_id,
     require_roles,
     set_auth_cookies,
     tenant_access_denied,
@@ -127,10 +128,14 @@ def signup_tenant(
     db.add(admin)
     db.commit()
     db.refresh(admin)
-    access_token = access_token_for(admin)
+    session_id = new_session_id()
+    access_token = access_token_for(admin, session_id)
     # Auto-login: set httpOnly access + rotating refresh cookies (like /auth/login).
     refresh_token = issue_refresh_token(
-        db, admin, user_agent=request.headers.get("user-agent")
+        db,
+        admin,
+        family_id=session_id,
+        user_agent=request.headers.get("user-agent"),
     )
     set_auth_cookies(response, access_token, refresh_token)
     return Token(access_token=access_token)
@@ -319,10 +324,14 @@ def accept_invite(
     invite.accepted_at = now
     db.commit()
     db.refresh(user)
-    access_token = access_token_for(user)
+    session_id = new_session_id()
+    access_token = access_token_for(user, session_id)
     # Auto-login: set httpOnly access + rotating refresh cookies (like /auth/login).
     refresh_token = issue_refresh_token(
-        db, user, user_agent=request.headers.get("user-agent")
+        db,
+        user,
+        family_id=session_id,
+        user_agent=request.headers.get("user-agent"),
     )
     set_auth_cookies(response, access_token, refresh_token)
     return Token(access_token=access_token)

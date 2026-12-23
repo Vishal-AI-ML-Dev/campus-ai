@@ -22,6 +22,12 @@ from app.services import mock_interview_ai
 from tests import mi_consent
 
 
+@pytest.fixture
+def make_user(make_user, allow_ai):
+    """These tests are about what happens after the user gave AI consent."""
+    return lambda *a, **k: allow_ai(make_user(*a, **k))
+
+
 @pytest.fixture(autouse=True)
 def _reset_governance():
     ai_governance._reset()

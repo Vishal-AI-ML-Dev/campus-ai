@@ -16,6 +16,11 @@ export function useClasses() {
 	return useApiResource<ClassInfo[]>(`${API}/classes`)
 }
 
+/** Attendance only: every section of the teacher's own institute (owner decision C). */
+export function useAttendanceSections() {
+	return useApiResource<ClassInfo[]>(`${API}/attendance/sections`)
+}
+
 export type Paged<T> = {
 	rows: T[]
 	total: number

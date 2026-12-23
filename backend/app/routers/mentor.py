@@ -352,8 +352,8 @@ def mentor_chat(
     governance on, a repeated ``Idempotency-Key`` returns the first answer
     instead of a second (paid) AI call.
     """
-    # CA-08 (only while it is on for the institute): AI consent required (M8).
-    legacy_consent_guard(db, current_user)
+    # Recorded AI consent required; the profile is sent only if they allowed it.
+    share_profile = legacy_consent_guard(db, current_user)
     feature = ai_governance.FEATURE_MENTOR
     ai_governance.precheck(feature, tenant_id=current_user.tenant_id, user_id=current_user.id)
     _refuse_if_circuit_open("mentor_chat")
@@ -363,7 +363,7 @@ def mentor_chat(
     if replay is not None:
         return replay
     try:
-        profile = _build_verified_profile(db, current_user.id)
+        profile = _build_verified_profile(db, current_user.id) if share_profile else {}
         convo = _resolve_conversation(db, payload, current_user)
         history = _load_history(db, convo.id)
         _add_message(db, convo, "user", payload.question)
@@ -399,14 +399,14 @@ def mentor_chat_stream(
     afterwards proxies the AI worker and persists the assistant turn at the end
     via its own fresh session.
     """
-    # CA-08 (only while it is on for the institute): AI consent required (M8).
-    legacy_consent_guard(db, current_user)
+    # Recorded AI consent required; the profile is sent only if they allowed it.
+    share_profile = legacy_consent_guard(db, current_user)
     # Phase 10.3: refuse with a real 429/503 BEFORE the stream starts.
     ai_governance.precheck(
         ai_governance.FEATURE_MENTOR, tenant_id=current_user.tenant_id, user_id=current_user.id
     )
     _refuse_if_circuit_open("mentor_stream")
-    profile = _build_verified_profile(db, current_user.id)
+    profile = _build_verified_profile(db, current_user.id) if share_profile else {}
     convo = _resolve_conversation(db, payload, current_user)
     history = _load_history(db, convo.id)
     _add_message(db, convo, "user", payload.question)

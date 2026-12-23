@@ -47,7 +47,7 @@ def test_every_backend_setting_is_in_the_compose_template():
 
 
 def test_policy_lists_every_deployed_backend_setting():
-    listed = set(policy.BACKEND_KEYS) | set(policy.BACKEND_FLAGS) | set(policy.NEVER_TRUE)
+    listed = set(policy.BACKEND_KEYS) | set(policy.BACKEND_FLAGS) | set(policy.NEVER_TRUE) | set(policy.ALWAYS_TRUE)
     missing = [n for n in Settings.model_fields
                if n not in _NOT_DEPLOYED and n not in listed and n != "DATABASE_URL"]
     assert missing == []
@@ -78,6 +78,7 @@ def _good_cfg() -> dict:
     hardening = {"read_only": True, "cap_drop": ["ALL"], "security_opt": ["no-new-privileges:true"]}
     backend_env = {k: "" for k in policy.BACKEND_KEYS}
     backend_env.update({f: "false" for f in policy.BACKEND_FLAGS + policy.NEVER_TRUE})
+    backend_env.update({f: "true" for f in policy.ALWAYS_TRUE})
     backend_env.update({"ENVIRONMENT": "production", "AI_GOVERNANCE_ENABLED": "true",
                         "AI_PLATFORM_DAILY_REQUEST_MAX": "500", "AI_PLATFORM_DAILY_TOKEN_MAX": "400000"})
     aiw_env = {k: "" for k in policy.AI_WORKER_KEYS}

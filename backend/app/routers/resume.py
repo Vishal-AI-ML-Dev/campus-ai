@@ -131,7 +131,7 @@ def _build_resume_profile(
     """Collect ONLY the student's verified data for the resume builder.
 
     Mirrors the mentor's profile gathering (same moat), plus identity fields
-    (name, email) and the requested target role for tailoring.
+    (name only: the e-mail is added locally) and the requested target role for tailoring.
     """
     # Verified skills (names only).
     skills = list(
@@ -215,7 +215,6 @@ def _build_resume_profile(
 
     return {
         "full_name": student.full_name,
-        "email": student.email,
         "target_role": target_role,
         "cgpa": cgpa,
         "attendance_percentage": attendance_percentage,
@@ -297,6 +296,15 @@ def _own_version_or_404(
     return version
 
 
+def _with_email(markdown: str, email: str) -> str:
+    """Add the student's e-mail under the name. Done here, after the AI call: the
+    address is never sent to the AI provider."""
+    head, sep, rest = markdown.partition("\n")
+    if head.startswith("# "):
+        return f"{head}\n\n{email}\n{sep}{rest.lstrip(chr(10))}" if sep else f"{head}\n\n{email}\n"
+    return f"{email}\n\n{markdown}"
+
+
 # --- Routes ----------------------------------------------------------------
 @router.post("/generate", response_model=ResumeGenerateResponse)
 def generate(
@@ -311,8 +319,8 @@ def generate(
     governance on) returns the first result without a second AI call or a
     second saved version.
     """
-    # CA-08 (only while it is on for the institute): AI consent required (M8).
-    legacy_consent_guard(db, current_user)
+    # Recorded AI consent required before anything is sent.
+    legacy_consent_guard(db, current_user, needs_profile=True)
     feature = ai_governance.FEATURE_RESUME
     ai_governance.precheck(feature, tenant_id=current_user.tenant_id, user_id=current_user.id)
     replay = ai_governance.idempotency_begin(
@@ -349,7 +357,7 @@ def _generate(
             detail="Resume builder is unavailable right now (is the AI worker running?).",
         )
 
-    markdown = result["markdown"]
+    markdown = _with_email(result["markdown"], current_user.email)
     provider = result.get("provider", "unknown")
 
     version_id: int | None = None
@@ -380,7 +388,7 @@ def ats_score(
     db: Session = Depends(get_db),
 ) -> AtsScoreResponse:
     """Score a resume against a job description (matched/missing keywords + tips)."""
-    # CA-08 (only while it is on for the institute): AI consent required (M8).
+    # Recorded AI consent required before anything is sent.
     legacy_consent_guard(db, current_user)
     feature = ai_governance.FEATURE_ATS
     ai_governance.precheck(feature, tenant_id=current_user.tenant_id, user_id=current_user.id)

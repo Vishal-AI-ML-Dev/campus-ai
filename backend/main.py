@@ -113,6 +113,7 @@ from app.routers.student_experience import router as student_experience_router
 from app.routers.placement_recruitment import router as placement_recruitment_router
 from app.routers.career_intelligence import router as career_intelligence_router
 from app.routers.oversight import router as oversight_router
+from app.routers.ai_consent import router as ai_consent_router
 from app.routers.internship import router as internship_router
 from app.routers.leads import router as leads_router
 from app.routers.leaveod import router as leaveod_router
@@ -378,6 +379,8 @@ FEATURE_ROUTERS = [
     # CA-10: analytics, communication & platform optimization
     # (ANALYTICS_COMMUNICATION_ENABLED + ANALYTICS_COMMUNICATION_TENANT_IDS; 404 when off).
     oversight_router,
+    # Milestone 2: recorded AI consent for mentor, resume, ATS and proof scoring.
+    ai_consent_router,
 ]
 
 for _feature_router in FEATURE_ROUTERS:

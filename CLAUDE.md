@@ -17,6 +17,13 @@ service: LangChain/LangGraph, Groq|Gemini, Qdrant), `frontend/` (Next.js 16 — 
 - The AI worker is stateless; the backend owns persistence and calls the worker through `ai_client._worker_request`.
 - Frontend: pages in `src/app/dashboard/<feature>/page.tsx`, panels and API helpers in `src/components/<feature>/`; use `useApiResource` and `components/ui/states.tsx`.
 
+## Milestone 2 (owner decisions, 2026-12-23)
+**Exceptions to "new flags default OFF" (safety gates, ON by default):** `TENANT_ACTIVE_ENFORCEMENT_ENABLED`
+(deactivated institute: no new sign-ins; existing sessions end 30 min after `tenants.deactivated_at`) and
+`AI_CONSENT_REQUIRED` (mentor, resume, ATS, proof scoring need recorded consent; API `/ai-consent`).
+Attendance: a teacher may mark/read/correct every section of their OWN institute (`require_attendance_section`);
+assignments, results and rosters stay limited to assigned sections. Migrations run BEFORE the code is deployed.
+
 ## Testing
 - Backend: `cd backend && .venv/Scripts/python -m pytest` (SQLite, offline, ~1 h for the full suite). All runs share `%TEMP%\campus_ai_test.db`, so **never run two at once**.
 - Postgres suites (`tests_pg_api/`, `test_rls_postgres.py`) are opt-in and need a local throwaway Postgres.

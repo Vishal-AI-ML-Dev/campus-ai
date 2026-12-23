@@ -582,9 +582,12 @@ authorization.
 2. Validate the Compose/env policy: `deploy/check_compose_prod.py` reads the
    resolved Compose config as JSON on stdin. Use a **synthetic** env file
    (`deploy/make_synthetic_env.py`) and see `deploy/README.md`.
-3. Deploy with every feature flag **off** (no behaviour change).
-4. Run the additive migrations with the owner role (`migrate` profile), then
-   verify `app_user` grants and RLS.
+3. Take a verified backup, then run the additive migrations with the owner role
+   (`migrate` profile) and verify `app_user` grants and RLS. **This comes before
+   the new code:** the running version ignores the added columns, but the new
+   version cannot serve sign-in without them.
+4. Deploy with every feature flag **off**. `/health/ready` answers 503 with
+   `migrations: behind` if step 3 was missed; do not route traffic until it is 200.
 5. Run `scripts/ops/staging_verify.py` against staging.
 6. Enable features per pilot institute only after the relevant gates pass.
    Roll back by turning flags off; data is kept.

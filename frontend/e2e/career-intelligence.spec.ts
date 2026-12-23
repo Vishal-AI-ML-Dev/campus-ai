@@ -101,7 +101,7 @@ test("1-5: consent, grounded answer with citation, honest unanswerable answer", 
 	test.skip(WORKER_DOWN, "outage-only run")
 	const errors = watchErrors(page);
 	const s = await apiAs(request, env("E2E_STUDENT_A_EMAIL"));
-	await s.put("/career/consent", { ai_processing: false, profile_context: false, notice_version: "2026-12-01" });
+	await s.put("/career/consent", { ai_processing: false, profile_context: false, notice_version: "2026-12-23" });
 	await login(page, env("E2E_STUDENT_A_EMAIL"));
 	await page.goto("/dashboard");
 	await page.getByRole("link", { name: /Career Intelligence/ }).first().click();

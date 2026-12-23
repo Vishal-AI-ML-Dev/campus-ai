@@ -191,15 +191,8 @@ def test_assigned_teacher_sees_only_own_classes(client, world, on):
 
 def test_teacher_cannot_reach_other_teachers_section_anywhere(client, world, on):
     w = world
-    today = str(date.today())
-    mark_b = {"section_id": w.sec_b.id, "date": today, "records": [{"student_id": w.s3.id, "status": "present"}]}
-    assert client.post("/v1/attendance/mark", json=mark_b, headers=w.h["ta"]).status_code == 404
-    assert client.post("/v1/attendance/mark", json=mark_b, headers=w.h["tu"]).status_code == 404
-    assert client.post("/v1/attendance/mark", json=mark_b, headers=w.h["tb"]).status_code == 200
-    assert client.get(f"/v1/attendance/section/{w.sec_b.id}", headers=w.h["ta"]).status_code == 404
     assert client.get(f"/v1/people/students?section_id={w.sec_b.id}", headers=w.h["ta"]).status_code == 404
     assert client.get(f"{C}/sections/{w.sec_b.id}/roster", headers=w.h["ta"]).status_code == 404
-    assert client.get(f"{C}/sections/{w.sec_b.id}/attendance-sheet?date={today}", headers=w.h["ta"]).status_code == 404
     # Legacy assignment create into B's section / subject.
     legacy = {"section_id": w.sec_b.id, "subject_id": w.dbms.id, "title": "x", "due_date": _future(), "max_marks": 10}
     assert client.post("/v1/assignments", json=legacy, headers=w.h["ta"]).status_code == 404
@@ -208,6 +201,35 @@ def test_teacher_cannot_reach_other_teachers_section_anywhere(client, world, on)
     assert client.get(f"/v1/people/students?section_id={w.sec_b.id}", headers=w.h["tpo"]).status_code == 200
     # Admin keeps institute-wide access.
     assert client.get(f"/v1/attendance/section/{w.sec_b.id}", headers=w.h["admin"]).status_code == 200
+
+
+def test_teacher_marks_attendance_for_every_section_of_own_institute_only(client, world, on, session):
+    """Milestone 2, owner decision C: attendance is not tied to assigned sections."""
+    w = world
+    today = str(date.today())
+    mark_b = {"section_id": w.sec_b.id, "date": today, "records": [{"student_id": w.s3.id, "status": "present"}]}
+    # tb is assigned to section B; ta to another section; tu to none at all.
+    for who in ("tb", "ta", "tu"):
+        assert client.post("/v1/attendance/mark", json=mark_b, headers=w.h[who]).status_code == 200, who
+        assert client.get(f"/v1/attendance/section/{w.sec_b.id}", headers=w.h[who]).status_code == 200, who
+        assert client.get(f"{C}/sections/{w.sec_b.id}/attendance-sheet?date={today}", headers=w.h[who]).status_code == 200
+        ids = {s["section_id"] for s in client.get(f"{C}/attendance/sections", headers=w.h[who]).json()}
+        assert ids == {w.sec_a.id, w.sec_b.id}
+    # The section's own students only, still.
+    wrong = {**mark_b, "records": [{"student_id": w.s1.id, "status": "present"}]}
+    assert client.post("/v1/attendance/mark", json=wrong, headers=w.h["ta"]).status_code == 400
+    # Another institute's teacher: 404 everywhere, and nothing is written.
+    before = session.query(models.AttendanceRecord).count()
+    assert client.post("/v1/attendance/mark", json=mark_b, headers=w.h["tbx"]).status_code == 404
+    assert client.get(f"/v1/attendance/section/{w.sec_b.id}", headers=w.h["tbx"]).status_code == 404
+    assert client.get(f"{C}/sections/{w.sec_b.id}/attendance-sheet?date={today}", headers=w.h["tbx"]).status_code == 404
+    assert client.get(f"{C}/sections/{w.sec_b.id}/attendance/corrections", headers=w.h["tbx"]).status_code == 404
+    other = {s["section_id"] for s in client.get(f"{C}/attendance/sections", headers=w.h["tbx"]).json()}
+    assert w.sec_x.id in other and not other & {w.sec_a.id, w.sec_b.id}
+    session.expire_all()
+    assert session.query(models.AttendanceRecord).count() == before
+    # Students cannot use any of it.
+    assert client.get(f"{C}/attendance/sections", headers=w.h["s1"]).status_code == 403
 
 
 def test_cross_institute_ids_rejected(client, world, on):
@@ -297,8 +319,8 @@ def test_attendance_mark_correct_and_history(client, world, on, session):
     assert r.json()["status"] == "present" and r.json()["correction"]["old_status"] == "absent"
     assert client.post(f"{C}/attendance/{rec_id}/correct", json={"status": "present", "reason": "again"}, headers=w.h["ta"]).status_code == 409
     assert client.post(f"{C}/attendance/{rec_id}/correct", json={"status": "absent", "reason": "x"}, headers=w.h["ta"]).status_code == 422
-    # Unauthorized / cross-institute correction.
-    assert client.post(f"{C}/attendance/{rec_id}/correct", json={"status": "late", "reason": "nope!"}, headers=w.h["tb"]).status_code == 404
+    # Cross-institute correction and history.
+    assert client.get(f"{C}/attendance/{rec_id}/history", headers=w.h["tbx"]).status_code == 404
     assert client.post(f"{C}/attendance/{rec_id}/correct", json={"status": "late", "reason": "nope!"}, headers=w.h["tbx"]).status_code == 404
     # Re-marking through the sheet keeps the old value too.
     recs2 = [{"student_id": w.s2.id, "status": "late"}]
@@ -306,7 +328,8 @@ def test_attendance_mark_correct_and_history(client, world, on, session):
     hist = client.get(f"{C}/attendance/{rec_id}/history", headers=w.h["ta"]).json()
     assert [(h["old_status"], h["new_status"]) for h in hist] == [("absent", "present"), ("present", "late")]
     assert hist[0]["reason"] == "Was in the lab" and hist[0]["corrected_by_name"] == "Teacher A"
-    assert client.get(f"{C}/attendance/{rec_id}/history", headers=w.h["tb"]).status_code == 404
+    # Any teacher of this institute may read and correct attendance (decision C).
+    assert client.get(f"{C}/attendance/{rec_id}/history", headers=w.h["tb"]).status_code == 200
     assert len(client.get(f"{C}/sections/{w.sec_a.id}/attendance/corrections", headers=w.h["admin"]).json()) == 2
     assert len(_audit(session, "attendance.correct")) == 2
     # Students' own view reflects the corrected value.

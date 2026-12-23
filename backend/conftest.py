@@ -151,6 +151,18 @@ def session():
 
 
 @pytest.fixture
+def allow_ai(session):
+    """Record a user's AI consent (mentor, resume, ATS, proof scoring need it)."""
+    from app.services import career_intelligence as ci
+
+    def _allow(user, *, profile=True):
+        ci.set_consent(session, user, True, profile, ci.NOTICE_VERSION)
+        return user
+
+    return _allow
+
+
+@pytest.fixture
 def make_user(session):
     """Factory that inserts a user with any role (staff can't be self-registered).
 

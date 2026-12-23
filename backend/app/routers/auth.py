@@ -32,11 +32,13 @@ from app.core.security import (
     hash_password,
     issue_refresh_token,
     lock_user_row,
+    new_session_id,
     password_management_enabled,
     password_policy_error,
     revoke_all_refresh_tokens,
     revoke_refresh_token,
     rotate_refresh_session,
+    session_id_of,
     set_auth_cookies,
     tenant_access_denied,
     verify_password,
@@ -146,12 +148,15 @@ def login(
     if user is None or user.hashed_password != verified_hash or not user.is_active:
         db.rollback()
         raise invalid
-    access_token = create_access_token(str(user.id), user.token_version or 0)
+    session_id = new_session_id()
+    access_token = create_access_token(
+        str(user.id), user.token_version or 0, session_id
+    )
     # Issue a rotating refresh token and set BOTH tokens as httpOnly cookies.
     # The access token is still returned in the body too, so existing Bearer
     # clients (and the test-suite) keep working unchanged.
     refresh_token = issue_refresh_token(
-        db, user, user_agent=request.headers.get("user-agent")
+        db, user, family_id=session_id, user_agent=request.headers.get("user-agent")
     )
     set_auth_cookies(response, access_token, refresh_token)
     return Token(access_token=access_token)
@@ -181,7 +186,9 @@ def refresh(
     # CA-03.5: the session version read under the user-row lock, never a later
     # re-read (a reset committing right after this rotation must not hand the
     # new access token its newer version).
-    access_token = create_access_token(str(user.id), token_version)
+    access_token = create_access_token(
+        str(user.id), token_version, session_id_of(db, new_refresh)
+    )
     set_auth_cookies(response, access_token, new_refresh)
     return Token(access_token=access_token)
 
@@ -309,9 +316,10 @@ def change_password(
     # Fresh session for the caller only (new family). issue_refresh_token
     # commits, so the change, the revocations, the audit row and this session
     # land atomically and the lock is released only then.
+    session_id = new_session_id()
     refresh_token = issue_refresh_token(
-        db, user, user_agent=request.headers.get("user-agent")
+        db, user, family_id=session_id, user_agent=request.headers.get("user-agent")
     )
-    access_token = create_access_token(str(user.id), new_version)
+    access_token = create_access_token(str(user.id), new_version, session_id)
     set_auth_cookies(response, access_token, refresh_token)
     return Token(access_token=access_token)

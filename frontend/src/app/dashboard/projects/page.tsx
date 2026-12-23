@@ -19,6 +19,7 @@
 "use client"
 
 import { useEffect, useId, useState } from "react"
+import AiConsentCard from "@/components/ai-consent/AiConsentCard"
 import { api, ApiError } from "@/lib/api"
 import { describeApiError, type DescribedApiError } from "@/lib/apiErrors"
 import { LoadFailure } from "@/components/ui/states"
@@ -186,6 +187,7 @@ export default function ProjectsPage() {
 				Add a project with proof links. A mentor verifies each contribution —
 				only verified work counts toward your resume and eligibility.
 			</p>
+			<div className="mt-4"><AiConsentCard feature="AI scoring of your project contributions" /></div>
 
 			{error && (
 				<p role="alert" className="mt-4 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-700 dark:text-red-300">
