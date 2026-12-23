@@ -200,3 +200,11 @@ def test_pg_app_role_cannot_create_or_remove_an_operator(campus, sql, monkeypatc
         sql("INSERT INTO platform_operators (user_id) VALUES (:u)", {"u": campus.a.admin.id})
     assert sql("SELECT count(*) AS n FROM platform_operators")[0]["n"] == 0
     assert campus.a.admin.get(APPS).status_code == 404
+
+
+def test_pg_database_checker_finds_nothing_wrong_as_the_app_role(aux_engine):
+    from scripts.check_database import inspect
+
+    with aux_engine.connect() as conn:
+        facts, problems = inspect(conn)
+    assert problems == [] and "runtime role superuser: no" in facts
