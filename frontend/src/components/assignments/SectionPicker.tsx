@@ -2,7 +2,9 @@
 
 import { useEffect, useState } from "react"
 
-import { api, ApiError } from "@/lib/api"
+import { api } from "@/lib/api"
+import { describeApiError, type DescribedApiError } from "@/lib/apiErrors"
+import { LoadFailure } from "@/components/ui/states"
 
 import type { Department, Section } from "./assignmentsApi"
 
@@ -17,16 +19,17 @@ export default function SectionPicker({ onSectionChange }: Props) {
 	const [sections, setSections] = useState<Section[]>([])
 	const [deptId, setDeptId] = useState<number | null>(null)
 	const [sectionId, setSectionId] = useState<number | null>(null)
-	const [error, setError] = useState<string | null>(null)
+	const [failure, setFailure] = useState<DescribedApiError | null>(null)
+	const [attempt, setAttempt] = useState(0)
 
 	useEffect(() => {
 		api
 			.get("/admin/departments")
 			.then((d) => setDepartments(d as Department[]))
 			.catch((e) =>
-				setError(e instanceof ApiError ? e.message : "Failed to load departments"),
+				setFailure(describeApiError(e, "We couldn't load the departments.")),
 			)
-	}, [])
+	}, [attempt])
 
 	useEffect(() => {
 		if (deptId === null) {
@@ -37,13 +40,21 @@ export default function SectionPicker({ onSectionChange }: Props) {
 			.get(`/admin/departments/${deptId}/sections`)
 			.then((d) => setSections(d as Section[]))
 			.catch((e) =>
-				setError(e instanceof ApiError ? e.message : "Failed to load sections"),
+				setFailure(describeApiError(e, "We couldn't load the sections.")),
 			)
-	}, [deptId])
+	}, [deptId, attempt])
 
 	return (
 		<div className="space-y-2">
-			{error ? <p className="text-sm text-red-600 dark:text-red-400">{error}</p> : null}
+			{failure ? (
+				<LoadFailure
+					failure={failure}
+					onRetry={() => {
+						setFailure(null)
+						setAttempt((n) => n + 1)
+					}}
+				/>
+			) : null}
 			<div className="flex flex-wrap gap-3">
 				<label className="flex flex-col text-xs text-slate-500 dark:text-slate-400">
 					Department

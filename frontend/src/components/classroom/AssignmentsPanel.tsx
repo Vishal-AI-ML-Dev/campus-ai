@@ -253,7 +253,7 @@ function AssignmentForm({ classes, existing, onDone }: { classes: ClassInfo[]; e
 
 	return (
 		<div className="mt-4 rounded-xl border border-slate-200 p-4 dark:border-white/10">
-			<h4 className="font-medium">{existing ? `Edit "${existing.title}"` : "New assignment"}</h4>
+			<h3 className="font-medium">{existing ? `Edit "${existing.title}"` : "New assignment"}</h3>
 			<div className="mt-2 grid gap-3 sm:grid-cols-2">
 				{existing ? null : (
 					<>
@@ -340,7 +340,7 @@ function Submissions({ assignmentId, onBack }: { assignmentId: number; onBack: (
 							<tr key={r.student_id}>
 								<td className="px-3 py-2">
 									{r.full_name}
-									{!r.in_section ? <span className="ml-1 text-xs text-slate-500">(moved)</span> : null}
+									{!r.in_section ? <span className="ml-1 text-xs text-slate-500 dark:text-slate-400">(moved)</span> : null}
 								</td>
 								<td className="px-3 py-2">
 									<Badge tone={stateTone(r.state)}>{submissionStateLabel(r.state)}</Badge>
@@ -514,7 +514,7 @@ function SubmissionCard({ submissionId, onChanged }: { submissionId: number; onC
 			) : null}
 			{d.attachments.length > current.length ? (
 				<div className="mt-3 flex flex-wrap gap-2 text-xs">
-					<span className="text-slate-500">Earlier files:</span>
+					<span className="text-slate-500 dark:text-slate-400">Earlier files:</span>
 					{d.attachments
 						.filter((x) => x.revision_no !== d.revision_no)
 						.map((x) => (

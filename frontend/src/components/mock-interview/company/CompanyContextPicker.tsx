@@ -97,7 +97,7 @@ export default function CompanyContextPicker({
 	return (
 		<fieldset className="space-y-3 rounded-xl border border-slate-200 p-3 dark:border-white/10">
 			<legend className="px-1 text-sm font-medium">
-				Company or role focus <span className="text-xs font-normal text-slate-400">(optional)</span>
+				Company or role focus <span className="text-xs font-normal text-slate-500 dark:text-slate-400">(optional)</span>
 			</legend>
 			<label htmlFor="mi-company-focus" className="sr-only">
 				Company or role focus
@@ -176,7 +176,7 @@ export default function CompanyContextPicker({
 							checked={jdAck}
 							disabled={busy}
 							onChange={(e) => setJdAck(e.target.checked)}
-							className="mt-0.5 h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+							className="mt-0.5 h-4 w-4 rounded border-slate-300 text-indigo-600 dark:text-indigo-300 focus:ring-indigo-500"
 						/>
 						<span>I understand and want the job-description text sent to the AI for skill mapping.</span>
 					</label>
@@ -196,7 +196,7 @@ export default function CompanyContextPicker({
 								{skills.skills.map((s) => (
 									<li key={s.skill} className="text-xs">
 										<span className="font-medium">{s.skill}</span>{" "}
-										<span className={s.matched ? "text-emerald-700 dark:text-emerald-300" : "text-slate-500"}>
+										<span className={s.matched ? "text-emerald-700 dark:text-emerald-300" : "text-slate-500 dark:text-slate-400"}>
 											({s.matched ? "in your verified skills" : "to practise"})
 										</span>
 										<span className="block text-slate-500 dark:text-slate-400">&ldquo;{s.evidence}&rdquo;</span>

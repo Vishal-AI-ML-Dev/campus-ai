@@ -122,7 +122,7 @@ export default function StudentsPanel() {
 									<div className="mb-2 flex gap-2 text-xs">
 										<button type="button" className={secondaryBtn} onClick={() => setSelected(new Set(allIds))}>Select all shown ({allIds.length})</button>
 										<button type="button" className={secondaryBtn} onClick={() => setSelected(new Set())}>Clear</button>
-										<span className="self-center text-slate-500">{selected.size} selected</span>
+										<span className="self-center text-slate-500 dark:text-slate-400">{selected.size} selected</span>
 									</div>
 									<Table head={["", "Student", "Account", "Section", "Enrolment", ""]}>
 										{students.data.map((s) => (
@@ -132,7 +132,7 @@ export default function StudentsPanel() {
 												</td>
 												<td className={td}>
 													{s.full_name}
-													<span className="block text-xs text-slate-500">{s.email}</span>
+													<span className="block text-xs text-slate-500 dark:text-slate-400">{s.email}</span>
 												</td>
 												<td className={td}>{accountStatusLabel(s)}</td>
 												<td className={td}>{s.section_name ?? "—"}</td>
@@ -379,35 +379,35 @@ function ActionForm({
 			</div>
 			{action.error ? <Notice kind="error">{action.error}</Notice> : null}
 			{action.success ? <Notice kind="success">{action.success}</Notice> : null}
-			{preview && !previewValid ? <p className="mt-3 text-xs text-amber-600">The inputs changed since the preview; preview again.</p> : null}
+			{preview && !previewValid ? <p className="mt-3 text-xs text-amber-700 dark:text-amber-300">The inputs changed since the preview; preview again.</p> : null}
 			{preview && previewValid ? (
 				<div className="mt-4 grid gap-4 sm:grid-cols-2">
 					<div>
-						<h4 className="text-sm font-semibold text-emerald-700 dark:text-emerald-300">Eligible ({preview.eligible.length})</h4>
+						<h3 className="text-sm font-semibold text-emerald-700 dark:text-emerald-300">Eligible ({preview.eligible.length})</h3>
 						<ul className="mt-1 max-h-48 overflow-auto text-sm">
 							{preview.eligible.map((s) => (
 								<li key={s.student_id}>
 									{s.full_name ?? `#${s.student_id}`}
-									{s.to_year_of_study ? <span className="text-xs text-slate-500"> {"→"} year {s.to_year_of_study}</span> : null}
+									{s.to_year_of_study ? <span className="text-xs text-slate-500 dark:text-slate-400"> {"→"} year {s.to_year_of_study}</span> : null}
 								</li>
 							))}
 						</ul>
 					</div>
 					<div>
-						<h4 className="text-sm font-semibold text-red-700 dark:text-red-300">Not eligible ({preview.ineligible.length})</h4>
+						<h3 className="text-sm font-semibold text-red-700 dark:text-red-300">Not eligible ({preview.ineligible.length})</h3>
 						{preview.ineligible.length ? (
 							<ul className="mt-1 max-h-48 overflow-auto text-sm">
 								{preview.ineligible.map((s) => (
 									<li key={s.student_id}>
-										{s.full_name ?? `#${s.student_id}`}: <span className="text-slate-500">{s.reason}</span>
+										{s.full_name ?? `#${s.student_id}`}: <span className="text-slate-500 dark:text-slate-400">{s.reason}</span>
 									</li>
 								))}
 							</ul>
 						) : (
-							<p className="mt-1 text-sm text-slate-500">None.</p>
+							<p className="mt-1 text-sm text-slate-500 dark:text-slate-400">None.</p>
 						)}
 						{preview.ineligible.length ? (
-							<p className="mt-2 text-xs text-slate-500">Nothing is applied while any selected student is ineligible. Deselect them or fix their records.</p>
+							<p className="mt-2 text-xs text-slate-500 dark:text-slate-400">Nothing is applied while any selected student is ineligible. Deselect them or fix their records.</p>
 						) : null}
 					</div>
 				</div>

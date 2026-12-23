@@ -3,6 +3,8 @@
 import { useState, type FormEvent } from "react"
 
 import { api, ApiError } from "@/lib/api"
+import { describeApiError, type DescribedApiError } from "@/lib/apiErrors"
+import { LoadFailure } from "@/components/ui/states"
 
 import SectionPicker from "./SectionPicker"
 import { formatDateTime } from "./assignmentsApi"
@@ -13,6 +15,8 @@ export default function AssignmentTeacherPanel() {
 	const [section, setSection] = useState<Section | null>(null)
 	const [assignments, setAssignments] = useState<AssignmentOut[]>([])
 	const [loadingList, setLoadingList] = useState(false)
+	const [listError, setListError] = useState<DescribedApiError | null>(null)
+	const [subsError, setSubsError] = useState<DescribedApiError | null>(null)
 	const [error, setError] = useState<string | null>(null)
 
 	// New-assignment form fields.
@@ -33,12 +37,12 @@ export default function AssignmentTeacherPanel() {
 
 	async function loadAssignments(sectionId: number) {
 		setLoadingList(true)
-		setError(null)
+		setListError(null)
 		try {
 			const data = await api.get(`/assignments?section_id=${sectionId}`)
 			setAssignments(data as AssignmentOut[])
 		} catch (e) {
-			setError(e instanceof ApiError ? e.message : "Failed to load assignments")
+			setListError(describeApiError(e, "We couldn't load the assignments."))
 		} finally {
 			setLoadingList(false)
 		}
@@ -84,7 +88,7 @@ export default function AssignmentTeacherPanel() {
 
 	async function reloadSubmissions(assignmentId: number) {
 		setLoadingSubs(true)
-		setError(null)
+		setSubsError(null)
 		try {
 			const data = await api.get(`/assignments/${assignmentId}/submissions`)
 			const subs = data as SubmissionOut[]
@@ -98,7 +102,7 @@ export default function AssignmentTeacherPanel() {
 			})
 			setGradeInputs(inputs)
 		} catch (e) {
-			setError(e instanceof ApiError ? e.message : "Failed to load submissions")
+			setSubsError(describeApiError(e, "We couldn't load the submissions."))
 		} finally {
 			setLoadingSubs(false)
 		}
@@ -133,16 +137,16 @@ export default function AssignmentTeacherPanel() {
 	}
 
 	const gradedBadge =
-		"rounded-full bg-emerald-500/15 px-2 py-0.5 text-xs text-emerald-600 dark:text-emerald-300"
+		"rounded-full bg-emerald-500/15 px-2 py-0.5 text-xs text-emerald-800 dark:text-emerald-300"
 	const pendingBadge =
-		"rounded-full bg-amber-500/15 px-2 py-0.5 text-xs text-amber-400"
+		"rounded-full bg-amber-500/15 px-2 py-0.5 text-xs text-amber-800 dark:text-amber-400"
 
 	return (
 		<div className="space-y-6">
 			<SectionPicker onSectionChange={handleSection} />
 
 			{error ? (
-				<p className="rounded-md bg-red-500/10 px-3 py-2 text-sm text-red-600 dark:text-red-400">
+				<p role="alert" className="rounded-md bg-red-500/10 px-3 py-2 text-sm text-red-700 dark:text-red-400">
 					{error}
 				</p>
 			) : null}
@@ -153,12 +157,13 @@ export default function AssignmentTeacherPanel() {
 						onSubmit={handleCreate}
 						className="space-y-3 rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 p-4"
 					>
-						<h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+						<h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
 							➕ New assignment for {section.name}
-						</h3>
+						</h2>
 						<input
 							value={title}
 							onChange={(e) => setTitle(e.target.value)}
+							aria-label="Title"
 							placeholder="Title (e.g. DBMS Lab 1)"
 							required
 							className="w-full rounded-md border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 px-3 py-2 text-sm text-slate-900 dark:text-slate-100"
@@ -166,6 +171,7 @@ export default function AssignmentTeacherPanel() {
 						<textarea
 							value={description}
 							onChange={(e) => setDescription(e.target.value)}
+							aria-label="Description / instructions (optional)"
 							placeholder="Description / instructions (optional)"
 							rows={3}
 							className="w-full rounded-md border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 px-3 py-2 text-sm text-slate-900 dark:text-slate-100"
@@ -203,8 +209,10 @@ export default function AssignmentTeacherPanel() {
 					</form>
 
 					<div className="space-y-3">
-						<h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">📋 Assignments</h3>
-						{loadingList ? (
+						<h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">📋 Assignments</h2>
+						{listError ? (
+							<LoadFailure failure={listError} onRetry={() => loadAssignments(section.id)} />
+						) : loadingList ? (
 							<p className="text-sm text-slate-500 dark:text-slate-400">Loading…</p>
 						) : assignments.length === 0 ? (
 							<p className="text-sm text-slate-500 dark:text-slate-400">
@@ -238,7 +246,9 @@ export default function AssignmentTeacherPanel() {
 
 									{openId === a.id ? (
 										<div className="mt-4 space-y-3 border-t border-slate-200 dark:border-white/10 pt-4">
-											{loadingSubs ? (
+											{subsError ? (
+												<LoadFailure failure={subsError} onRetry={() => reloadSubmissions(a.id)} />
+											) : loadingSubs ? (
 												<p className="text-sm text-slate-500 dark:text-slate-400">
 													Loading submissions…
 												</p>
@@ -249,7 +259,7 @@ export default function AssignmentTeacherPanel() {
 													const input =
 														gradeInputs[s.id] ?? { marks: "", feedback: "" }
 													return (
-														<div key={s.id} className="rounded-md bg-black/20 p-3">
+														<div key={s.id} className="rounded-md bg-slate-50 p-3 dark:bg-black/20">
 															<div className="flex items-center justify-between">
 																<p className="text-sm text-slate-900 dark:text-slate-100">
 																	Student #{s.student_id}
@@ -272,7 +282,7 @@ export default function AssignmentTeacherPanel() {
 																	href={s.link}
 																	target="_blank"
 																	rel="noreferrer"
-																	className="mt-1 inline-block text-xs text-indigo-400 underline"
+																	className="mt-1 inline-block text-xs text-indigo-700 dark:text-indigo-400 underline"
 																>
 																	🔗 Open link
 																</a>
@@ -302,13 +312,14 @@ export default function AssignmentTeacherPanel() {
 																			[s.id]: { ...input, feedback: e.target.value },
 																		}))
 																	}
+																	aria-label="Feedback (optional)"
 																	placeholder="Feedback (optional)"
 																	className="mt-1 flex-1 rounded-md border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 px-2 py-1 text-sm text-slate-900 dark:text-slate-100"
 																/>
 																<button
 																	onClick={() => handleGrade(s.id)}
 																	disabled={gradingId === s.id}
-																	className="rounded-md bg-emerald-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
+																	className="rounded-md bg-emerald-700 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-800 disabled:opacity-50"
 																>
 																	{gradingId === s.id ? "Saving…" : "Save grade"}
 																</button>

@@ -26,7 +26,7 @@ function Answer({ m }: { m: ConversationMessage }) {
 			<div className="flex flex-wrap items-center gap-2">
 				<AiLabel />
 				<GroundingBadge grounding={m.grounding} />
-				{m.used_profile_context ? <span className="text-xs text-slate-500">used your profile context</span> : null}
+				{m.used_profile_context ? <span className="text-xs text-slate-500 dark:text-slate-400">used your profile context</span> : null}
 			</div>
 			<p className="whitespace-pre-wrap text-sm leading-relaxed">
 				{splitCitations(m.content, refs).map((part, i) =>
@@ -115,14 +115,14 @@ export default function MentorPanel({ consent, onNeedConsent }: { consent: Conse
 			<Card title="Conversations" actions={<button type="button" className={secondaryBtn} onClick={() => setActive(null)}>New</button>}>
 				{list.error ? <ErrorState message={list.error} requestId={list.requestId} onRetry={list.reload} /> : null}
 				{!list.data && !list.error ? <LoadingState /> : null}
-				{list.data && list.data.length === 0 ? <p className="text-sm text-slate-500">No conversations yet.</p> : null}
+				{list.data && list.data.length === 0 ? <p className="text-sm text-slate-500 dark:text-slate-400">No conversations yet.</p> : null}
 				<ul className="space-y-1">
 					{(list.data ?? []).map((c) => (
 						<li key={c.id}>
 							<button type="button" onClick={() => setActive(c.id)}
 								className={`w-full rounded-lg px-2 py-1.5 text-left text-sm ${active === c.id ? "bg-indigo-50 font-medium text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-200" : "hover:bg-slate-100 dark:hover:bg-white/5"}`}>
 								<span className="line-clamp-2">{c.title}</span>
-								<span className="block text-xs text-slate-400">{fmtDateTime(c.updated_at)}</span>
+								<span className="block text-xs text-slate-500 dark:text-slate-400">{fmtDateTime(c.updated_at)}</span>
 							</button>
 						</li>
 					))}
@@ -160,7 +160,7 @@ export default function MentorPanel({ consent, onNeedConsent }: { consent: Conse
 							),
 						)
 					)}
-					{busy ? <p className="text-sm text-slate-500" role="status">The mentor is thinking…</p> : null}
+					{busy ? <p className="text-sm text-slate-500 dark:text-slate-400" role="status">The mentor is thinking…</p> : null}
 					<div ref={bottom} />
 				</div>
 				<form className="mt-4 flex flex-col gap-2 sm:flex-row" onSubmit={(e) => { e.preventDefault(); void ask(question) }}>

@@ -35,16 +35,22 @@ export default function PlacementRecruitmentPage() {
 	const { user, loading } = useCurrentUser()
 	const state = useRecruitmentAccess(user?.role)
 	if (state.state === "off") {
-		return <EmptyState title="Placements & Recruitment is not enabled" description="This build does not include the placement and recruitment module." />
+		return <EmptyState pageTitle title="Placements & Recruitment is not enabled" description="This build does not include the placement and recruitment module." />
 	}
 	if (loading || !user || state.state === "loading") return <LoadingState />
 	if (state.state === "disabled") {
-		return <EmptyState title="Placements & Recruitment is switched off for your institute" description="Your institute has not enabled it yet. The existing placement pages keep working." />
+		return <EmptyState pageTitle title="Placements & Recruitment is switched off for your institute" description="Your institute has not enabled it yet. The existing placement pages keep working." />
 	}
-	if (state.state === "error") return <ErrorState message={state.message} requestId={state.requestId} />
+	if (state.state === "error")
+		return (
+			<div className="space-y-4">
+				<h1 className="text-2xl font-bold">Placements &amp; Recruitment</h1>
+				<ErrorState message={state.message} requestId={state.requestId} />
+			</div>
+		)
 	const allowed = tabsFor(state.access)
 	if (allowed.length === 0) {
-		return <EmptyState title="No placement access" description="Your account has no placement role here. Ask the placement office for department access (HOD) or an admin for principal oversight access." />
+		return <EmptyState pageTitle title="No placement access" description="Your account has no placement role here. Ask the placement office for department access (HOD) or an admin for principal oversight access." />
 	}
 	return (
 		<Suspense fallback={<LoadingState />}>
@@ -61,7 +67,7 @@ function Hub({ access, allowed }: { access: Access; allowed: TabId[] }) {
 	const tabs = ALL_TABS.filter((t) => allowed.includes(t.id))
 	return (
 		<div className="mx-auto max-w-6xl">
-			<h2 className="text-2xl font-bold">Placements &amp; Recruitment</h2>
+			<h1 className="text-2xl font-bold">Placements &amp; Recruitment</h1>
 			<p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
 				{access.is_student
 					? "Your interviews, offers and placement in one place."

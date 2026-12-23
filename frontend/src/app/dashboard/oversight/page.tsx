@@ -21,16 +21,22 @@ export default function OversightPage() {
 	const { user, loading } = useCurrentUser()
 	const state = useOversightAccess(user?.role)
 	if (state.state === "off") {
-		return <EmptyState title="Oversight & Reports is not enabled" description="This build does not include the oversight and reports module." />
+		return <EmptyState pageTitle title="Oversight & Reports is not enabled" description="This build does not include the oversight and reports module." />
 	}
 	if (loading || !user || state.state === "loading") return <LoadingState />
 	if (state.state === "disabled") {
-		return <EmptyState title="Oversight & Reports is switched off for your institute" description="Your institute has not enabled it yet. The existing dashboards keep working." />
+		return <EmptyState pageTitle title="Oversight & Reports is switched off for your institute" description="Your institute has not enabled it yet. The existing dashboards keep working." />
 	}
-	if (state.state === "error") return <ErrorState message={state.message} requestId={state.requestId} />
+	if (state.state === "error")
+		return (
+			<div className="space-y-4">
+				<h1 className="text-2xl font-bold">Oversight &amp; Reports</h1>
+				<ErrorState message={state.message} requestId={state.requestId} />
+			</div>
+		)
 	const allowed = tabsFor(state.access)
 	if (allowed.length === 0) {
-		return <EmptyState title="No oversight access" description="Ask an administrator for read-only HOD (department) or principal access." />
+		return <EmptyState pageTitle title="No oversight access" description="Ask an administrator for read-only HOD (department) or principal access." />
 	}
 	return (
 		<Suspense fallback={<LoadingState />}>
@@ -56,7 +62,7 @@ function Hub({ access, allowed }: { access: Access; allowed: TabId[] }) {
 	}
 	return (
 		<div className="mx-auto max-w-6xl">
-			<h2 className="text-2xl font-bold">Oversight &amp; Reports</h2>
+			<h1 className="text-2xl font-bold">Oversight &amp; Reports</h1>
 			<p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
 				{roleLabel(access.role)}
 				{access.institute_wide ? " · whole institute" : ` · ${access.departments.map((d) => d.name).join(", ")}`}

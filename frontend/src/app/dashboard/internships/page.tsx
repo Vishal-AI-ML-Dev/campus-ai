@@ -17,6 +17,9 @@
 
 import { useEffect, useId, useState } from "react"
 import { api, ApiError } from "@/lib/api"
+import { describeApiError, type DescribedApiError } from "@/lib/apiErrors"
+import { LoadFailure } from "@/components/ui/states"
+import { ConfirmButton } from "@/components/institute-admin/ui"
 
 type InternshipStatus = "pending" | "verified" | "flagged"
 
@@ -78,8 +81,8 @@ const EMPTY_FORM: InternForm = {
 }
 
 const STATUS_STYLES: Record<InternshipStatus, string> = {
-	pending: "bg-amber-500/15 text-amber-600 dark:text-amber-300",
-	verified: "bg-emerald-500/15 text-emerald-600 dark:text-emerald-300",
+	pending: "bg-amber-500/15 text-amber-800 dark:text-amber-300",
+	verified: "bg-emerald-500/15 text-emerald-800 dark:text-emerald-300",
 	flagged: "bg-red-500/15 text-red-700 dark:text-red-300",
 }
 
@@ -88,18 +91,18 @@ export default function InternshipsPage() {
 	const [items, setItems] = useState<Internship[]>([])
 	const [loading, setLoading] = useState(true)
 	const [submitting, setSubmitting] = useState(false)
+	const [loadError, setLoadError] = useState<DescribedApiError | null>(null)
 	const [error, setError] = useState<string | null>(null)
+	const [deletingId, setDeletingId] = useState<number | null>(null)
 	const [form, setForm] = useState<InternForm>(EMPTY_FORM)
 
 	async function load() {
 		setLoading(true)
-		setError(null)
+		setLoadError(null)
 		try {
 			setItems(await api.get<Internship[]>("/internships/me"))
 		} catch (err) {
-			setError(
-				err instanceof ApiError ? err.message : "Could not load internships.",
-			)
+			setLoadError(describeApiError(err, "We couldn't load your internships."))
 		} finally {
 			setLoading(false)
 		}
@@ -150,6 +153,7 @@ export default function InternshipsPage() {
 	}
 
 	async function remove(item: Internship) {
+		setDeletingId(item.id)
 		setError(null)
 		try {
 			await api.delete(`/internships/${item.id}`)
@@ -160,6 +164,8 @@ export default function InternshipsPage() {
 					? err.message
 					: "Could not delete the internship.",
 			)
+		} finally {
+			setDeletingId(null)
 		}
 	}
 
@@ -168,7 +174,7 @@ export default function InternshipsPage() {
 
 	return (
 		<div>
-			<h2 className="text-2xl font-bold">My Internships & OJT</h2>
+			<h1 className="text-2xl font-bold">My Internships & OJT</h1>
 			<p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
 				Log internships, on-the-job training and apprenticeships with proof. A
 				teacher or TPO verifies it — only verified work experience shows on your
@@ -176,7 +182,7 @@ export default function InternshipsPage() {
 			</p>
 
 			{error && (
-				<p className="mt-4 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-700 dark:text-red-300">
+				<p role="alert" className="mt-4 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-700 dark:text-red-300">
 					{error}
 				</p>
 			)}
@@ -326,7 +332,9 @@ export default function InternshipsPage() {
 
 			{/* List */}
 			<div className="mt-8">
-				{loading ? (
+				{loadError ? (
+					<LoadFailure failure={loadError} onRetry={load} />
+				) : loading ? (
 					<p className="text-slate-500 dark:text-slate-400">Loading your internships...</p>
 				) : items.length === 0 ? (
 					<p className="text-slate-500 dark:text-slate-400">
@@ -353,12 +361,15 @@ export default function InternshipsPage() {
 											{item.status}
 										</span>
 									</div>
-									<button
-										onClick={() => remove(item)}
-										className="rounded-lg border border-slate-300 dark:border-white/15 px-3 py-1 text-xs transition hover:bg-slate-100 dark:hover:bg-white/10"
-									>
-										Delete
-									</button>
+									<ConfirmButton
+										label="Delete"
+										ariaLabel={`Delete ${item.role_title} at ${item.organization}`}
+										prompt={`Delete "${item.role_title} at ${item.organization}"? This cannot be undone.`}
+										confirmLabel="Yes, delete"
+										busy={deletingId === item.id}
+										busyLabel="Deleting..."
+										onConfirm={() => remove(item)}
+									/>
 								</div>
 
 								<p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
@@ -392,7 +403,7 @@ export default function InternshipsPage() {
 									</a>
 								)}
 								{item.review_note && (
-									<p className="mt-2 text-xs text-amber-600/80">
+									<p className="mt-2 text-xs text-amber-700 dark:text-amber-300">
 										Reviewer note: {item.review_note}
 									</p>
 								)}

@@ -71,7 +71,7 @@ export default function MarketingShell({ children }: { children: ReactNode }) {
 					</div>
 
 					<div>
-						<h4 className="text-sm font-semibold text-slate-700 dark:text-slate-200">Product</h4>
+						<h2 className="text-sm font-semibold text-slate-700 dark:text-slate-200">Product</h2>
 						<ul className="mt-3 space-y-2 text-sm text-slate-500 dark:text-slate-400">
 							<li>
 								<Link href="/#features" className="hover:text-slate-900 dark:hover:text-white">
@@ -92,7 +92,7 @@ export default function MarketingShell({ children }: { children: ReactNode }) {
 					</div>
 
 					<div>
-						<h4 className="text-sm font-semibold text-slate-700 dark:text-slate-200">Solutions</h4>
+						<h2 className="text-sm font-semibold text-slate-700 dark:text-slate-200">Solutions</h2>
 						<ul className="mt-3 space-y-2 text-sm text-slate-500 dark:text-slate-400">
 							{ROLES.map((role) => (
 								<li key={role.slug}>
@@ -105,7 +105,7 @@ export default function MarketingShell({ children }: { children: ReactNode }) {
 					</div>
 
 					<div>
-						<h4 className="text-sm font-semibold text-slate-700 dark:text-slate-200">Get started</h4>
+						<h2 className="text-sm font-semibold text-slate-700 dark:text-slate-200">Get started</h2>
 						<ul className="mt-3 space-y-2 text-sm text-slate-500 dark:text-slate-400">
 							<li>
 								<Link href="/login" className="hover:text-slate-900 dark:hover:text-white">

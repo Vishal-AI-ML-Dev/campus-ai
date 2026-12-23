@@ -39,11 +39,11 @@ export default function ProductTour() {
 	return (
 		<section id="demo" className="mx-auto max-w-6xl scroll-mt-20 px-6 py-16">
 			<div className="text-center">
-				<p className="text-sm font-semibold uppercase tracking-wide text-indigo-500">
+				<p className="text-sm font-semibold uppercase tracking-wide text-indigo-600 dark:text-indigo-300">
 					See it live
 				</p>
 				<h2 className="mt-2 text-3xl font-bold">Watch the product tour</h2>
-				<p className="mx-auto mt-3 max-w-2xl text-slate-500">
+				<p className="mx-auto mt-3 max-w-2xl text-slate-500 dark:text-slate-400">
 					An auto-playing walkthrough of every role. No login needed — all data
 					shown is sample data, not a real account.
 				</p>
@@ -77,7 +77,7 @@ export default function ProductTour() {
 						<span className="h-3 w-3 rounded-full bg-rose-400" />
 						<span className="h-3 w-3 rounded-full bg-amber-400" />
 						<span className="h-3 w-3 rounded-full bg-emerald-400" />
-						<span className="ml-3 flex items-center gap-1.5 text-xs text-slate-500">
+						<span className="ml-3 flex items-center gap-1.5 text-xs text-slate-600">
 							<span className="inline-block h-2 w-2 animate-pulse rounded-full bg-emerald-400" />
 							Campus AI · demo · sample data
 						</span>
@@ -97,7 +97,7 @@ export default function ProductTour() {
 					/>
 				</div>
 			</div>
-			<p className="mt-4 text-center text-xs text-slate-500">
+			<p className="mt-4 text-center text-xs text-slate-500 dark:text-slate-400">
 				Live, auto-playing preview — sample data, not a real account.
 			</p>
 
@@ -111,7 +111,7 @@ export default function ProductTour() {
 						<button
 							type="button"
 							onClick={() => setFullscreen(false)}
-							className="rounded-full border border-white/30 px-4 py-1.5 text-sm text-white transition hover:bg-slate-100"
+							className="rounded-full border border-white/30 px-4 py-1.5 text-sm text-white transition hover:bg-white/10"
 						>
 							Close ✕
 						</button>

@@ -219,5 +219,5 @@ test("M-N: other students and roles are refused", async ({ page, request }) => {
 	// A teacher opening the hub URL gets the students-only notice, not data.
 	await login(page, TA);
 	await page.goto("/dashboard/student");
-	await expect(page.getByText("Students only")).toBeVisible();
+	await expect(page.getByRole("heading", { name: "This page isn't available for your role" })).toBeVisible();
 });

@@ -142,7 +142,7 @@ export default function HomePage() {
 								<span className="text-2xl">{role.emoji}</span>
 								<h3 className="text-xl font-semibold">{role.title}</h3>
 							</div>
-							<p className="mt-2 text-sm text-indigo-500">{role.pitch}</p>
+							<p className="mt-2 text-sm text-indigo-600 dark:text-indigo-300">{role.pitch}</p>
 							<ul className="mt-4 space-y-2 text-sm text-slate-600 dark:text-slate-300">
 								{role.points.map((point) => (
 									<li key={point} className="flex gap-2">
@@ -153,7 +153,7 @@ export default function HomePage() {
 							</ul>
 							<Link
 								href={`/for-${role.slug}`}
-								className="mt-5 inline-block text-sm text-indigo-500 hover:text-indigo-400"
+								className="mt-5 inline-block text-sm text-indigo-600 dark:text-indigo-300 hover:underline"
 							>
 								Learn more →
 							</Link>

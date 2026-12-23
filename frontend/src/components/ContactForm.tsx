@@ -9,7 +9,7 @@
 
 "use client"
 
-import { useState } from "react"
+import { useId, useState } from "react"
 import { api, ApiError } from "@/lib/api"
 
 type LeadForm = {
@@ -37,6 +37,7 @@ const ROLE_OPTIONS = [
 ]
 
 export default function ContactForm() {
+	const fid = useId() // label/control ids (UI audit H3)
 	const [form, setForm] = useState<LeadForm>(EMPTY)
 	const [submitting, setSubmitting] = useState(false)
 	const [submitted, setSubmitted] = useState(false)
@@ -98,14 +99,15 @@ export default function ContactForm() {
 			className="rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 p-6"
 		>
 			{error && (
-				<p className="mb-4 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-700 dark:text-red-300">
+				<p role="alert" className="mb-4 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-700 dark:text-red-300">
 					{error}
 				</p>
 			)}
 			<div className="grid gap-4 sm:grid-cols-2">
 				<div>
-					<label className="text-sm text-slate-600 dark:text-slate-300">Name *</label>
+					<label htmlFor={`${fid}-name`} className="text-sm text-slate-600 dark:text-slate-300">Name *</label>
 					<input
+						id={`${fid}-name`}
 						required
 						value={form.name}
 						onChange={(e) => setField("name", e.target.value)}
@@ -114,8 +116,9 @@ export default function ContactForm() {
 					/>
 				</div>
 				<div>
-					<label className="text-sm text-slate-600 dark:text-slate-300">Email *</label>
+					<label htmlFor={`${fid}-email`} className="text-sm text-slate-600 dark:text-slate-300">Email *</label>
 					<input
+						id={`${fid}-email`}
 						required
 						type="email"
 						value={form.email}
@@ -125,8 +128,9 @@ export default function ContactForm() {
 					/>
 				</div>
 				<div>
-					<label className="text-sm text-slate-600 dark:text-slate-300">Institute</label>
+					<label htmlFor={`${fid}-institute`} className="text-sm text-slate-600 dark:text-slate-300">Institute</label>
 					<input
+						id={`${fid}-institute`}
 						value={form.institute}
 						onChange={(e) => setField("institute", e.target.value)}
 						className={inputClass}
@@ -134,8 +138,9 @@ export default function ContactForm() {
 					/>
 				</div>
 				<div>
-					<label className="text-sm text-slate-600 dark:text-slate-300">I am a</label>
+					<label htmlFor={`${fid}-i-am-a`} className="text-sm text-slate-600 dark:text-slate-300">I am a</label>
 					<select
+						id={`${fid}-i-am-a`}
 						value={form.role}
 						onChange={(e) => setField("role", e.target.value)}
 						className={inputClass}
@@ -148,8 +153,9 @@ export default function ContactForm() {
 					</select>
 				</div>
 				<div className="sm:col-span-2">
-					<label className="text-sm text-slate-600 dark:text-slate-300">Message *</label>
+					<label htmlFor={`${fid}-message`} className="text-sm text-slate-600 dark:text-slate-300">Message *</label>
 					<textarea
+						id={`${fid}-message`}
 						required
 						value={form.message}
 						onChange={(e) => setField("message", e.target.value)}

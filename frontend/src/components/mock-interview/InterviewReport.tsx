@@ -94,14 +94,14 @@ function QuestionDetail({ q }: { q: ReportQuestion }) {
 					{q.question}
 				</p>
 				<div>
-					<p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Your answer</p>
+					<p className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Your answer</p>
 					<p className="mt-1 whitespace-pre-wrap break-words text-slate-700 dark:text-slate-200">
-						{q.answer_text ?? <em className="text-slate-400">Not answered</em>}
+						{q.answer_text ?? <em className="text-slate-500 dark:text-slate-400">Not answered</em>}
 					</p>
 				</div>
 				{q.feedback ? (
 					<div>
-						<p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Feedback</p>
+						<p className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Feedback</p>
 						<p className="mt-1 text-slate-700 dark:text-slate-200">{q.feedback}</p>
 					</div>
 				) : null}
@@ -114,7 +114,7 @@ function QuestionDetail({ q }: { q: ReportQuestion }) {
 					<table className="w-full text-left text-xs">
 						<caption className="sr-only">Scores for question {q.seq}</caption>
 						<thead>
-							<tr className="text-slate-500">
+							<tr className="text-slate-500 dark:text-slate-400">
 								<th scope="col" className="py-1 pr-2 font-medium">Category</th>
 								<th scope="col" className="py-1 pr-2 font-medium">Score</th>
 								<th scope="col" className="py-1 font-medium">Evidence from your answer</th>
@@ -146,7 +146,7 @@ export function InterviewReportView({ report }: { report: InterviewReport }) {
 				<div className="text-center sm:w-36">
 					<p className="text-4xl font-bold tabular-nums text-indigo-600 dark:text-indigo-400">
 						{score}
-						<span className="text-base font-medium text-slate-500">/100</span>
+						<span className="text-base font-medium text-slate-500 dark:text-slate-400">/100</span>
 					</p>
 					<p className="text-sm font-medium">{band(report.overall_score)}</p>
 				</div>

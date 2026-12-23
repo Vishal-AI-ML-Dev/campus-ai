@@ -57,11 +57,11 @@ export function OverviewPanel() {
 			</div>
 			<Card title="Next steps">
 				<ul className="list-disc space-y-1 pl-5 text-sm">
-					<li><Link className="text-indigo-600 hover:underline dark:text-indigo-300" href={`${RECRUITMENT_PATH}?tab=companies`}>Verify companies</Link> before publishing their drives.</li>
-					<li><Link className="text-indigo-600 hover:underline dark:text-indigo-300" href={`${RECRUITMENT_PATH}?tab=drives`}>Manage drives</Link>: shortlist applicants, plan rounds, schedule interviews and publish results.</li>
-					<li><Link className="text-indigo-600 hover:underline dark:text-indigo-300" href={`${RECRUITMENT_PATH}?tab=offers`}>Issue offers</Link> to selected students; acceptances become placement records automatically.</li>
+					<li><Link className="text-indigo-600 underline dark:text-indigo-300" href={`${RECRUITMENT_PATH}?tab=companies`}>Verify companies</Link> before publishing their drives.</li>
+					<li><Link className="text-indigo-600 underline dark:text-indigo-300" href={`${RECRUITMENT_PATH}?tab=drives`}>Manage drives</Link>: shortlist applicants, plan rounds, schedule interviews and publish results.</li>
+					<li><Link className="text-indigo-600 underline dark:text-indigo-300" href={`${RECRUITMENT_PATH}?tab=offers`}>Issue offers</Link> to selected students; acceptances become placement records automatically.</li>
 				</ul>
-				<p className="mt-3 text-xs text-slate-500">Figures are computed by the server from live records. See Reports for definitions.</p>
+				<p className="mt-3 text-xs text-slate-500 dark:text-slate-400">Figures are computed by the server from live records. See Reports for definitions.</p>
 			</Card>
 		</div>
 	)
@@ -77,7 +77,7 @@ export function ReportsPanel({ access }: { access: Access }) {
 	return (
 		<div className="space-y-4">
 			<Card title="Placement reports">
-				<p className="mb-3 text-xs text-slate-500">{scopeText(access, r ?? null)}</p>
+				<p className="mb-3 text-xs text-slate-500 dark:text-slate-400">{scopeText(access, r ?? null)}</p>
 				<div className="mb-3 grid gap-2 sm:grid-cols-3">
 					{access.can_manage && options.data ? (
 						<select className={inputClass} value={dept} onChange={(e) => setDept(e.target.value)} aria-label="Department">
@@ -178,18 +178,18 @@ export function AccessPanel({ access }: { access: Access }) {
 	return (
 		<div className="space-y-4">
 			<Card title="Department placement access (HOD)">
-				<p className="mb-3 text-xs text-slate-500">
+				<p className="mb-3 text-xs text-slate-500 dark:text-slate-400">
 					A teacher becomes a head of department here only through an explicit grant (the teacher role alone gives nothing). Grants give read-only access to the placement reports and records of a department — no individual packages and no changes. The placement office (TPO) or an admin grants and revokes them.
 				</p>
 				{action.error ? <Notice kind="error">{action.error}</Notice> : null}
 				{action.success ? <Notice kind="success">{action.success}</Notice> : null}
 				{viewers.error ? <ErrorState message={viewers.error} onRetry={viewers.reload} /> : (viewers.data ?? []).length === 0 ? (
-					<p className="text-sm text-slate-500">No department access granted.</p>
+					<p className="text-sm text-slate-500 dark:text-slate-400">No department access granted.</p>
 				) : (
 					<Table head={["Teacher", "Department", "Since", ""]}>
 						{(viewers.data ?? []).map((v) => (
 							<tr key={v.id}>
-								<td className={td}>{v.user_name}<div className="text-xs text-slate-500">{v.user_email}</div></td>
+								<td className={td}>{v.user_name}<div className="text-xs text-slate-500 dark:text-slate-400">{v.user_email}</div></td>
 								<td className={td}>{v.department_name}</td>
 								<td className={td}>{fmtDateTime(v.created_at)}</td>
 								<td className={td}>{access.can_manage ? <ConfirmButton label="Revoke" prompt="Revoke this access?" onConfirm={() => void action.run("rv" + v.id, async () => { await api.delete(`${API}/department-access/${v.id}`); viewers.reload() }, "Access revoked.")} /> : null}</td>
@@ -226,16 +226,16 @@ export function AccessPanel({ access }: { access: Access }) {
 				) : null}
 			</Card>
 			<Card title="Principal oversight (read-only)">
-				<p className="mb-3 text-xs text-slate-500">
+				<p className="mb-3 text-xs text-slate-500 dark:text-slate-400">
 					A principal gets read-only, institute-wide placement summaries and records — no admin powers, no changes and no individual packages. Give it to the principal&apos;s teacher account; it never changes an admin account. Only an admin grants or revokes it.
 				</p>
 				{principals.error ? <ErrorState message={principals.error} onRetry={principals.reload} /> : (principals.data ?? []).length === 0 ? (
-					<p className="text-sm text-slate-500">No principal oversight access granted.</p>
+					<p className="text-sm text-slate-500 dark:text-slate-400">No principal oversight access granted.</p>
 				) : (
 					<Table head={["Teacher account", "Since", ""]}>
 						{(principals.data ?? []).map((v) => (
 							<tr key={v.id}>
-								<td className={td}>{v.user_name}<div className="text-xs text-slate-500">{v.user_email}</div></td>
+								<td className={td}>{v.user_name}<div className="text-xs text-slate-500 dark:text-slate-400">{v.user_email}</div></td>
 								<td className={td}>{fmtDateTime(v.created_at)}</td>
 								<td className={td}>{access.is_admin ? <ConfirmButton label="Revoke" prompt="Revoke principal oversight?" onConfirm={() => void action.run("rp" + v.id, async () => { await api.delete(`${API}/principal-access/${v.id}`); principals.reload() }, "Principal oversight revoked.")} /> : null}</td>
 							</tr>
@@ -262,10 +262,10 @@ export function AccessPanel({ access }: { access: Access }) {
 						</Field>
 						<button type="submit" className={primaryBtn} disabled={!principal}>Grant oversight</button>
 					</form>
-				) : !access.is_admin ? <p className="mt-2 text-xs text-slate-500">Only an admin can grant or revoke principal oversight.</p> : null}
+				) : !access.is_admin ? <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">Only an admin can grant or revoke principal oversight.</p> : null}
 			</Card>
 			<Card title="Offer deadline time zone">
-				<p className="mb-3 text-xs text-slate-500">
+				<p className="mb-3 text-xs text-slate-500 dark:text-slate-400">
 					Offer deadlines are calendar dates: an offer can be answered until the end of its date in this time zone, and placement dates use it too. Default: Asia/Kolkata.
 				</p>
 				{settings.error ? <ErrorState message={settings.error} onRetry={settings.reload} /> : settings.data ? (
@@ -286,10 +286,10 @@ export function AccessPanel({ access }: { access: Access }) {
 						<Field label="IANA time zone" hint="For example Asia/Kolkata or Asia/Dubai"><input className={inputClass} value={zone} maxLength={64} onChange={(e) => setZone(e.target.value)} /></Field>
 						<button type="submit" className={primaryBtn} disabled={!zone.trim()}>Save</button>
 					</form>
-				) : <p className="mt-2 text-xs text-slate-500">Only an admin can change it.</p>}
+				) : <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">Only an admin can change it.</p>}
 			</Card>
 			<Card title="Placement notification log">
-				<p className="mb-3 text-xs text-slate-500">
+				<p className="mb-3 text-xs text-slate-500 dark:text-slate-400">
 					Every placement notification is delivered once, in the app (no e-mail or SMS provider is configured). This log is the delivery record.
 				</p>
 				<select className={`${inputClass} mb-3 max-w-xs`} value={eventType} onChange={(e) => setEventType(e.target.value)} aria-label="Event type">

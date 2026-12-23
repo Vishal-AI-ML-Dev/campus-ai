@@ -88,7 +88,7 @@ export default function AcademicsPage() {
 
 	return (
 		<div>
-			<h2 className="text-2xl font-bold">My Academics</h2>
+			<h1 className="text-2xl font-bold">My Academics</h1>
 			<p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
 				Your CGPA, per-semester SGPA, and subject results.
 			</p>
@@ -151,7 +151,7 @@ export default function AcademicsPage() {
 
 						{/* Subject-wise results */}
 						<div className="mt-8">
-							<h3 className="text-lg font-semibold">Subject results</h3>
+							<h2 className="text-lg font-semibold">Subject results</h2>
 							<div className="mt-3 space-y-2">
 								{results.map((result) => {
 									const subject = subjectById[result.subject_id]

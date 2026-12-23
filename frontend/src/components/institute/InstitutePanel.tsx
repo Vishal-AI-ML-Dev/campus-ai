@@ -23,7 +23,7 @@ function Stat({
     <div className="rounded-xl border border-gray-200 dark:border-white/10 bg-white dark:bg-slate-900 p-4">
       <div className="text-2xl font-bold text-gray-900 dark:text-slate-100">{value}</div>
       <div className="mt-1 text-sm font-medium text-gray-700 dark:text-slate-300">{label}</div>
-      {hint && <div className="mt-0.5 text-xs text-gray-400 dark:text-slate-500">{hint}</div>}
+      {hint && <div className="mt-0.5 text-xs text-gray-500 dark:text-slate-400">{hint}</div>}
     </div>
   );
 }
@@ -61,9 +61,9 @@ function MoatStat({
 }) {
   return (
     <div className="rounded-xl border border-gray-200 dark:border-white/10 bg-white dark:bg-slate-900 p-4">
-      <div className="text-2xl font-bold text-green-700">{verified}</div>
+      <div className="text-2xl font-bold text-green-700 dark:text-green-300">{verified}</div>
       <div className="mt-1 text-sm font-medium text-gray-700 dark:text-slate-300">{label}</div>
-      <div className="mt-0.5 text-xs text-amber-600 dark:text-amber-300">{pending} pending</div>
+      <div className="mt-0.5 text-xs text-amber-700 dark:text-amber-300">{pending} pending</div>
     </div>
   );
 }
@@ -185,7 +185,7 @@ export default function InstitutePanel() {
         <Stat label="Leave queue" value={engagement.leave_pending} />
       </Section>
 
-      <p className="mt-2 text-xs text-gray-400 dark:text-slate-500">
+      <p className="mt-2 text-xs text-gray-500 dark:text-slate-400">
         Snapshot generated {new Date(data.generated_at).toLocaleString()}.
       </p>
     </div>

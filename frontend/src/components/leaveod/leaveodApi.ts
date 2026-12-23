@@ -4,14 +4,6 @@ import { api } from "@/lib/api";
 
 export type Role = "student" | "teacher" | "tpo" | "admin";
 
-export type MeUser = {
-  id: number;
-  email: string;
-  full_name: string;
-  role: Role;
-  section_id: number | null;
-};
-
 export type Department = { id: number; name: string; code: string };
 export type Section = {
   id: number;
@@ -103,10 +95,6 @@ export function prettyCategory(c: string): string {
     .split("_")
     .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
     .join(" ");
-}
-
-export function getMe(): Promise<MeUser> {
-  return api.get("/auth/me") as Promise<MeUser>;
 }
 
 export function listDepartments(): Promise<Department[]> {

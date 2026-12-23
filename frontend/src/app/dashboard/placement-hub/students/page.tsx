@@ -131,7 +131,7 @@ function EditorBody({ detail, onSaved }: { detail: StudentDetail; onSaved: () =>
 	return (
 		<div className="space-y-4">
 			<div>
-				<h4 className="font-semibold">{detail.full_name}</h4>
+				<h2 className="font-semibold">{detail.full_name}</h2>
 				<p className="text-xs text-slate-500 dark:text-slate-400">
 					{detail.email} {"·"} {detail.department_name ?? "No department"} {"·"} {detail.section_name ?? "No section"}
 				</p>
@@ -171,7 +171,7 @@ function EditorBody({ detail, onSaved }: { detail: StudentDetail; onSaved: () =>
 			</form>
 			{detail.applications.length ? (
 				<div>
-					<h5 className="text-sm font-semibold">Applications</h5>
+					<h3 className="text-sm font-semibold">Applications</h3>
 					<ul className="mt-1 space-y-1 text-sm">
 						{detail.applications.map((a) => (
 							<li key={a.application_id} className="flex flex-wrap items-center gap-2">
@@ -201,7 +201,7 @@ function Directory() {
 
 	return (
 		<div>
-			<h2 className="text-2xl font-bold">Students</h2>
+			<h1 className="text-2xl font-bold">Students</h1>
 			<p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
 				Academic details used for placement eligibility. Only the placement office can change them.
 			</p>

@@ -17,7 +17,7 @@ function Stat({ label, value, hint }: { label: string; value: string | number; h
 		<div className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-white/10 dark:bg-slate-900">
 			<div className="text-2xl font-bold">{value}</div>
 			<div className="mt-1 text-xs text-slate-500 dark:text-slate-400">{label}</div>
-			{hint ? <div className="mt-1 text-xs text-slate-400 dark:text-slate-500">{hint}</div> : null}
+			{hint ? <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">{hint}</div> : null}
 		</div>
 	)
 }
@@ -79,7 +79,7 @@ export function DepartmentTable({ rows, linkable }: { rows: DepartmentRow[]; lin
 						) : (
 							d.name
 						)}{" "}
-						<span className="text-xs text-slate-400">{d.code}</span> {d.archived ? <Badge>archived</Badge> : null}
+						<span className="text-xs text-slate-500 dark:text-slate-400">{d.code}</span> {d.archived ? <Badge>archived</Badge> : null}
 					</td>
 					<td className={td}>{d.sections}</td>
 					<td className={td}>{d.students}</td>
@@ -91,7 +91,7 @@ export function DepartmentTable({ rows, linkable }: { rows: DepartmentRow[]; lin
 						<Badge tone={d.risk_high ? "red" : d.risk_medium ? "amber" : "green"}>{d.at_risk}</Badge>
 					</td>
 					<td className={td}>
-						{d.placed_students} <span className="text-xs text-slate-400">({pct(d.placement_rate)})</span>
+						{d.placed_students} <span className="text-xs text-slate-500 dark:text-slate-400">({pct(d.placement_rate)})</span>
 					</td>
 				</tr>
 			))}
@@ -116,7 +116,7 @@ export function InstitutePanel() {
 			<Card title="Departments">
 				<DepartmentTable rows={d.departments} linkable />
 				{d.no_section.students > 0 ? (
-					<p className="mt-3 text-sm text-slate-500">{d.no_section.students} active student(s) have no section yet and are not attributed to a department.</p>
+					<p className="mt-3 text-sm text-slate-500 dark:text-slate-400">{d.no_section.students} active student(s) have no section yet and are not attributed to a department.</p>
 				) : null}
 			</Card>
 			<Card title="Pending work">
@@ -138,7 +138,7 @@ export function DepartmentsPanel({ access, selected }: { access: Access; selecte
 			<Card title="Department analytics">
 				<DepartmentTable rows={list.data} linkable />
 			</Card>
-			{id !== null ? <DepartmentDetail id={id} /> : <p className="text-sm text-slate-500">Choose a department to see its sections and students at risk.</p>}
+			{id !== null ? <DepartmentDetail id={id} /> : <p className="text-sm text-slate-500 dark:text-slate-400">Choose a department to see its sections and students at risk.</p>}
 		</div>
 	)
 }
@@ -150,13 +150,13 @@ function DepartmentDetail({ id }: { id: number }) {
 	const d = r.data
 	return (
 		<div className="space-y-6">
-			<h3 className="text-lg font-semibold">
-				{d.department.name} <span className="text-sm text-slate-400">{d.department.code}</span>
-			</h3>
+			<h2 className="text-lg font-semibold">
+				{d.department.name} <span className="text-sm text-slate-500 dark:text-slate-400">{d.department.code}</span>
+			</h2>
 			<SummaryStats s={d.academics} />
 			<Card title="Sections">
 				{d.sections.length === 0 ? (
-					<p className="text-sm text-slate-500">No sections.</p>
+					<p className="text-sm text-slate-500 dark:text-slate-400">No sections.</p>
 				) : (
 					<Table head={["Section", "Year", "Students", "Attendance", "Below 75 %", "CGPA", "Submissions", "High", "Medium"]}>
 						{d.sections.map((s) => (
@@ -177,14 +177,14 @@ function DepartmentDetail({ id }: { id: number }) {
 			</Card>
 			<Card title="Students most at risk">
 				{d.top_at_risk.length === 0 ? (
-					<p className="text-sm text-slate-500">No student in this department is at medium or high risk.</p>
+					<p className="text-sm text-slate-500 dark:text-slate-400">No student in this department is at medium or high risk.</p>
 				) : (
 					<ul className="space-y-2">
 						{d.top_at_risk.map((s) => (
 							<li key={s.student_id} className="rounded-xl border border-slate-200 p-3 dark:border-white/10">
 								<div className="flex flex-wrap items-center gap-2">
 									<span className="font-medium">{s.student_name}</span>
-									<span className="text-xs text-slate-400">{s.section_name ?? "No section"}</span>
+									<span className="text-xs text-slate-500 dark:text-slate-400">{s.section_name ?? "No section"}</span>
 									<Badge tone={bandTone(s.band)}>
 										{s.band} · {s.risk_score}
 									</Badge>

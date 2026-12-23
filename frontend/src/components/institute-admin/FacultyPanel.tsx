@@ -147,7 +147,7 @@ export default function FacultyPanel() {
 					</select>
 				}
 			>
-				<h4 className="mb-2 text-sm font-semibold">Subjects</h4>
+				<h3 className="mb-2 text-sm font-semibold">Subjects</h3>
 				{subjAssign.error ? (
 					<ErrorState message={subjAssign.error} onRetry={subjAssign.reload} />
 				) : !subjAssign.data ? (
@@ -171,7 +171,7 @@ export default function FacultyPanel() {
 						))}
 					</Table>
 				)}
-				<h4 className="mb-2 mt-6 text-sm font-semibold">Sections</h4>
+				<h3 className="mb-2 mt-6 text-sm font-semibold">Sections</h3>
 				{secAssign.error ? (
 					<ErrorState message={secAssign.error} onRetry={secAssign.reload} />
 				) : !secAssign.data ? (

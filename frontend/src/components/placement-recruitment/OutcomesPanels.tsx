@@ -44,7 +44,7 @@ export function OffersPanel() {
 					</span>
 				}
 			>
-				<p className="mb-3 text-xs text-slate-500">
+				<p className="mb-3 text-xs text-slate-500 dark:text-slate-400">
 					An offer can be answered until the end of its response date in the institute&apos;s time zone (shown on each offer). There is no background scheduler: expiry is applied whenever offers are viewed or answered, and by “Run expiry check”. Acceptance after the deadline is always refused.
 					A student holds one accepted offer; to let them accept a better one, approve it as an upgrade (their earlier offer is released only when they accept). Accepted offers can only be revoked here, with a reason; the placement record is then cancelled and kept.
 				</p>
@@ -62,7 +62,7 @@ export function OffersPanel() {
 						{paged.rows.map((o) => (
 							<tr key={o.id}>
 								<td className={td}>{o.student_name}</td>
-								<td className={td}>{o.company_name}<div className="text-xs text-slate-500">{o.role_title}</div></td>
+								<td className={td}>{o.company_name}<div className="text-xs text-slate-500 dark:text-slate-400">{o.role_title}</div></td>
 								<td className={td}>{lpa(o.package_lpa)}</td>
 								<td className={td}>
 									<StatusBadge tone={offerTone(o.status)} value={o.status} />
@@ -174,7 +174,7 @@ export function PlacementsPanel({ access }: { access: Access }) {
 				) : null
 			}
 		>
-			<p className="mb-3 text-xs text-slate-500">
+			<p className="mb-3 text-xs text-slate-500 dark:text-slate-400">
 				One record per accepted offer; a student normally has one active record (an approved upgrade or a revocation cancels the earlier one, which is kept). Reports count each student once.
 				{access.can_manage ? "" : access.is_principal ? " Read-only; individual packages are not shown." : " Read-only, for the departments you were given access to; individual packages are not shown."}
 			</p>
@@ -204,7 +204,7 @@ export function PlacementsPanel({ access }: { access: Access }) {
 							<td className={td}>{r.student_name}</td>
 							<td className={td}>{r.department_name ?? "—"}</td>
 							<td className={td}>{r.graduation_year ?? "—"}</td>
-							<td className={td}>{r.company_name}<div className="text-xs text-slate-500">{r.role_title}</div></td>
+							<td className={td}>{r.company_name}<div className="text-xs text-slate-500 dark:text-slate-400">{r.role_title}</div></td>
 							{access.can_see_packages ? <td className={td}>{lpa(r.package_lpa)}</td> : null}
 							<td className={td}><StatusBadge tone={r.status === "confirmed" ? "green" : "red"} value={r.status} /></td>
 							<td className={td}>{fmtDate(r.placed_on)}</td>
@@ -247,8 +247,8 @@ function CorrectRecord({ record, onDone, onCancel }: { record: PlacementRecord; 
 				})
 			}}
 		>
-			<h6 className="text-sm font-semibold">Correct record — {record.student_name}</h6>
-			<p className="text-xs text-slate-500">The old and new values and the reason are kept in the record&apos;s history. Reports use the corrected values. If someone else corrected it meanwhile, reload and try again.</p>
+			<h5 className="text-sm font-semibold">Correct record — {record.student_name}</h5>
+			<p className="text-xs text-slate-500 dark:text-slate-400">The old and new values and the reason are kept in the record&apos;s history. Reports use the corrected values. If someone else corrected it meanwhile, reload and try again.</p>
 			<div className="grid gap-2 sm:grid-cols-3">
 				<Field label="Job title"><input className={inputClass} value={role} maxLength={200} onChange={(e) => setRole(e.target.value)} /></Field>
 				<Field label="CTC (LPA)"><input type="number" min={0} step="0.01" className={inputClass} value={pkg} onChange={(e) => setPkg(e.target.value)} /></Field>

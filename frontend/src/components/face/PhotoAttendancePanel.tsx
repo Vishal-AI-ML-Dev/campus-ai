@@ -114,13 +114,13 @@ export default function PhotoAttendancePanel() {
 							className="rounded-md border border-gray-300 dark:border-white/15 px-3 py-2 text-sm"
 						/>
 					</label>
-					<label className="flex flex-col gap-1 text-sm">
+					<label className="flex max-w-full flex-col gap-1 text-sm">
 						<span className="font-medium text-gray-700 dark:text-slate-300">Class photo</span>
 						<input
 							type="file"
 							accept="image/*"
 							onChange={(e) => setFile(e.target.files?.[0])}
-							className="text-sm"
+							className="max-w-full text-sm"
 						/>
 					</label>
 					<button
@@ -140,7 +140,7 @@ export default function PhotoAttendancePanel() {
 				</p>
 			)}
 			{error && (
-				<p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">
+				<p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">
 					{error}
 				</p>
 			)}
@@ -163,7 +163,7 @@ export default function PhotoAttendancePanel() {
 					</div>
 
 					{result.matched_outside_section.length > 0 && (
-						<p className="rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-700">
+						<p className="rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-800">
 							Heads up: {result.matched_outside_section.length} enrolled
 							student(s) from another section were detected in this photo and
 							were ignored here.
@@ -190,12 +190,13 @@ export default function PhotoAttendancePanel() {
 								</div>
 
 								{s.matched && (
-									<span className="rounded-full bg-green-100 px-2 py-0.5 text-xs font-medium text-green-700">
+									<span className="rounded-full bg-green-100 px-2 py-0.5 text-xs font-medium text-green-800">
 										AI: present
 									</span>
 								)}
 
 								<select
+									aria-label={`Attendance for ${s.full_name}`}
 									value={statuses[s.student_id] ?? "absent"}
 									onChange={(e) =>
 										setStatuses((prev) => ({
@@ -217,14 +218,14 @@ export default function PhotoAttendancePanel() {
 					</ul>
 
 					<div className="flex items-center justify-end gap-3 border-t border-gray-100 dark:border-white/10 pt-3">
-						<p className="text-xs text-gray-400 dark:text-slate-500">
+						<p className="text-xs text-gray-500 dark:text-slate-400">
 							Review the suggestions, then confirm to write attendance.
 						</p>
 						<button
 							type="button"
 							disabled={saving}
 							onClick={confirmAndMark}
-							className="rounded-md bg-green-600 px-4 py-2 text-sm font-medium text-white hover:bg-green-700 disabled:opacity-50"
+							className="rounded-md bg-green-700 px-4 py-2 text-sm font-medium text-white hover:bg-green-700 disabled:opacity-50"
 						>
 							{saving ? "Saving..." : "Confirm & mark attendance"}
 						</button>

@@ -22,7 +22,7 @@ export default function StudentUsageTable({ days }: { days: number }) {
 				<EmptyState title="No student activity in this period." />
 			) : (
 				<>
-					<div className="mt-3 overflow-x-auto">
+					<div role="region" aria-label="Table, scrolls sideways" tabIndex={0} className="mt-3 overflow-x-auto">
 						<table className="w-full text-left text-sm">
 							<thead className="text-xs text-slate-500 dark:text-slate-400">
 								<tr>

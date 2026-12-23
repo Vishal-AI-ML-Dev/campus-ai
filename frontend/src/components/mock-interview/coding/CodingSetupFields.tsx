@@ -130,7 +130,7 @@ export default function CodingSetupFields({
 			/>
 			<div>
 				<label htmlFor="coding-problem" className={labelClass}>
-					Practise one specific problem <span className="text-xs font-normal text-slate-400">(optional)</span>
+					Practise one specific problem <span className="text-xs font-normal text-slate-500 dark:text-slate-400">(optional)</span>
 				</label>
 				<select
 					id="coding-problem"

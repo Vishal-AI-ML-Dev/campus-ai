@@ -128,7 +128,7 @@ function AnswerBox({
 				className="w-full resize-y rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-400/30 disabled:opacity-60 dark:border-white/10 dark:bg-slate-900"
 			/>
 			<div className="flex items-center justify-between gap-2">
-				<p id="mi-answer-help" className="text-xs text-slate-400">
+				<p id="mi-answer-help" className="text-xs text-slate-500 dark:text-slate-400">
 					<span className="hidden sm:inline">Ctrl+Enter to submit · </span>
 					{text.length.toLocaleString()} / {maxChars.toLocaleString()}
 				</p>
@@ -311,7 +311,7 @@ export default function InterviewRoom({
 					<div key={t.seq} className="space-y-3">
 						<div className="flex justify-start">
 							<div className="max-w-[90%] rounded-2xl bg-slate-100 px-4 py-2 text-sm text-slate-800 sm:max-w-[80%] dark:bg-slate-800 dark:text-slate-100">
-								<p className="mb-1 text-[11px] uppercase tracking-wide text-slate-400">
+								<p className="mb-1 text-[11px] uppercase tracking-wide text-slate-500 dark:text-slate-400">
 									Interviewer{t.topic ? ` · ${t.topic}` : ""}
 									{t.is_follow_up ? " · follow-up" : ""}
 								</p>
@@ -371,7 +371,7 @@ export default function InterviewRoom({
 						type="button"
 						onClick={fetchNext}
 						disabled={busy !== null}
-						className="inline-flex items-center gap-2 rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50"
+						className="inline-flex items-center gap-2 rounded-lg bg-amber-700 px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50"
 					>
 						{busy === "next" ? <Spinner className="h-3 w-3" /> : null}
 						Get next question

@@ -23,21 +23,23 @@
 
 import { useCallback, useEffect, useId, useState } from "react"
 import { api, ApiError } from "@/lib/api"
+import { describeApiError, type DescribedApiError } from "@/lib/apiErrors"
+import { LoadFailure } from "@/components/ui/states"
 import { useCurrentUser } from "@/lib/auth"
 
 type AttendanceStatus = "present" | "absent" | "late"
 
 const STATUS_STYLES: Record<AttendanceStatus, string> = {
-	present: "bg-emerald-500/15 text-emerald-600 dark:text-emerald-300",
-	late: "bg-amber-500/15 text-amber-600 dark:text-amber-300",
+	present: "bg-emerald-500/15 text-emerald-800 dark:text-emerald-300",
+	late: "bg-amber-500/15 text-amber-800 dark:text-amber-300",
 	absent: "bg-red-500/15 text-red-700 dark:text-red-300",
 }
 
 const STATUS_ORDER: AttendanceStatus[] = ["present", "late", "absent"]
 
 function percentColor(pct: number): string {
-	if (pct >= 75) return "text-emerald-600 dark:text-emerald-300"
-	if (pct >= 60) return "text-amber-400"
+	if (pct >= 75) return "text-emerald-700 dark:text-emerald-300"
+	if (pct >= 60) return "text-amber-700 dark:text-amber-400"
 	return "text-red-600 dark:text-red-400"
 }
 
@@ -83,22 +85,40 @@ function TeacherAttendance() {
 
 	const [loadingRoster, setLoadingRoster] = useState(false)
 	const [saving, setSaving] = useState(false)
+	const [loadError, setLoadError] = useState<{ failure: DescribedApiError; what: "departments" | "sections" | "roster" } | null>(null)
 	const [error, setError] = useState<string | null>(null)
 	const [success, setSuccess] = useState<string | null>(null)
 
-	// Load departments once.
-	useEffect(() => {
+	const loadDepartments = useCallback(() => {
+		setLoadError(null)
 		api
 			.get<Department[]>("/admin/departments")
 			.then(setDepartments)
 			.catch((err) =>
-				setError(
-					err instanceof ApiError
-						? err.message
-						: "Could not load departments.",
-				),
+				setLoadError({
+					failure: describeApiError(err, "We couldn't load the departments."),
+					what: "departments",
+				}),
 			)
 	}, [])
+
+	const loadSections = useCallback((id: number) => {
+		setLoadError(null)
+		api
+			.get<Section[]>(`/admin/departments/${id}/sections`)
+			.then(setSections)
+			.catch((err) =>
+				setLoadError({
+					failure: describeApiError(err, "We couldn't load the sections."),
+					what: "sections",
+				}),
+			)
+	}, [])
+
+	// Load departments once.
+	useEffect(() => {
+		loadDepartments()
+	}, [loadDepartments])
 
 	// When the department changes, load its sections and reset downstream state.
 	useEffect(() => {
@@ -107,20 +127,13 @@ function TeacherAttendance() {
 		setRoster([])
 		setStatuses({})
 		setSuccess(null)
-		if (deptId == null) return
-		api
-			.get<Section[]>(`/admin/departments/${deptId}/sections`)
-			.then(setSections)
-			.catch((err) =>
-				setError(
-					err instanceof ApiError ? err.message : "Could not load sections.",
-				),
-			)
-	}, [deptId])
+		if (deptId != null) loadSections(deptId)
+	}, [deptId, loadSections])
 
 	const loadRoster = useCallback(async () => {
 		if (sectionId == null) return
 		setLoadingRoster(true)
+		setLoadError(null)
 		setError(null)
 		setSuccess(null)
 		try {
@@ -132,9 +145,10 @@ function TeacherAttendance() {
 			for (const s of students) initial[s.id] = "present"
 			setStatuses(initial)
 		} catch (err) {
-			setError(
-				err instanceof ApiError ? err.message : "Could not load the roster.",
-			)
+			setLoadError({
+				failure: describeApiError(err, "We couldn't load the roster."),
+				what: "roster",
+			})
 		} finally {
 			setLoadingRoster(false)
 		}
@@ -197,7 +211,7 @@ function TeacherAttendance() {
 
 	return (
 		<div>
-			<h2 className="text-2xl font-bold">Take Attendance</h2>
+			<h1 className="text-2xl font-bold">Take Attendance</h1>
 			<p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
 				Pick a section and date, then mark each student. Saving again for the
 				same date updates those records.
@@ -256,18 +270,26 @@ function TeacherAttendance() {
 			</div>
 
 			{error && (
-				<p className="mt-4 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-700 dark:text-red-300">
+				<p role="alert" className="mt-4 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-700 dark:text-red-300">
 					{error}
 				</p>
 			)}
 			{success && (
-				<p className="mt-4 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-600 dark:text-emerald-300">
+				<p className="mt-4 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-700 dark:text-emerald-300">
 					{success}
 				</p>
 			)}
 
 			{/* Roster */}
-			{loadingRoster ? (
+			{loadError ? (
+				<div className="mt-6">
+					<LoadFailure failure={loadError.failure} onRetry={() => {
+							if (loadError.what === "roster") loadRoster()
+							else if (loadError.what === "sections" && deptId != null) loadSections(deptId)
+							else loadDepartments()
+						}} />
+				</div>
+			) : loadingRoster ? (
 				<p className="mt-6 text-slate-500 dark:text-slate-400">Loading roster...</p>
 			) : sectionId == null ? (
 				<p className="mt-6 text-slate-500 dark:text-slate-400">
@@ -283,11 +305,11 @@ function TeacherAttendance() {
 					{/* Bulk actions + live counts */}
 					<div className="mt-6 flex flex-wrap items-center justify-between gap-3">
 						<div className="text-sm text-slate-500 dark:text-slate-400">
-							<span className="text-emerald-600 dark:text-emerald-300">
+							<span className="text-emerald-700 dark:text-emerald-300">
 								{counts.present} present
 							</span>
 							{" / "}
-							<span className="text-amber-600 dark:text-amber-300">{counts.late} late</span>
+							<span className="text-amber-700 dark:text-amber-300">{counts.late} late</span>
 							{" / "}
 							<span className="text-red-700 dark:text-red-300">{counts.absent} absent</span>
 						</div>
@@ -324,7 +346,7 @@ function TeacherAttendance() {
 												className={`rounded-lg px-3 py-1.5 text-xs capitalize transition ${
 													active
 														? STATUS_STYLES[st]
-														: "text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-white/10"
+														: "text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-white/10"
 												}`}
 											>
 												{st}
@@ -373,46 +395,41 @@ function StudentAttendance() {
 	const [summary, setSummary] = useState<Summary | null>(null)
 	const [records, setRecords] = useState<AttendanceRecord[]>([])
 	const [loading, setLoading] = useState(true)
-	const [error, setError] = useState<string | null>(null)
+	const [error, setError] = useState<DescribedApiError | null>(null)
+
+	const load = useCallback(async () => {
+		setLoading(true)
+		setError(null)
+		try {
+			const [s, r] = await Promise.all([
+				api.get<Summary>("/attendance/me/summary"),
+				api.get<AttendanceRecord[]>("/attendance/me"),
+			])
+			setSummary(s)
+			setRecords(r)
+		} catch (err) {
+			setError(describeApiError(err, "We couldn't load your attendance."))
+		} finally {
+			setLoading(false)
+		}
+	}, [])
 
 	useEffect(() => {
-		async function load() {
-			setLoading(true)
-			setError(null)
-			try {
-				const [s, r] = await Promise.all([
-					api.get<Summary>("/attendance/me/summary"),
-					api.get<AttendanceRecord[]>("/attendance/me"),
-				])
-				setSummary(s)
-				setRecords(r)
-			} catch (err) {
-				setError(
-					err instanceof ApiError
-						? err.message
-						: "Could not load attendance.",
-				)
-			} finally {
-				setLoading(false)
-			}
-		}
 		load()
-	}, [])
+	}, [load])
 
 	return (
 		<div>
-			<h2 className="text-2xl font-bold">My Attendance</h2>
+			<h1 className="text-2xl font-bold">My Attendance</h1>
 			<p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
 				Your overall attendance. 'Late' is counted as attended.
 			</p>
 
-			{error && (
-				<p className="mt-4 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-700 dark:text-red-300">
-					{error}
-				</p>
-			)}
-
-			{loading ? (
+			{error ? (
+				<div className="mt-6">
+					<LoadFailure failure={error} onRetry={load} />
+				</div>
+			) : loading ? (
 				<p className="mt-6 text-slate-500 dark:text-slate-400">Loading your attendance...</p>
 			) : summary && summary.total === 0 ? (
 				<p className="mt-6 text-slate-500 dark:text-slate-400">No attendance records yet.</p>
@@ -436,13 +453,13 @@ function StudentAttendance() {
 							</div>
 							<div className="rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 p-6">
 								<p className="text-sm text-slate-500 dark:text-slate-400">Present</p>
-								<p className="mt-1 text-4xl font-bold text-emerald-600 dark:text-emerald-300">
+								<p className="mt-1 text-4xl font-bold text-emerald-700 dark:text-emerald-300">
 									{summary.present}
 								</p>
 							</div>
 							<div className="rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 p-6">
 								<p className="text-sm text-slate-500 dark:text-slate-400">Late</p>
-								<p className="mt-1 text-4xl font-bold text-amber-400">
+								<p className="mt-1 text-4xl font-bold text-amber-700 dark:text-amber-400">
 									{summary.late}
 								</p>
 							</div>
@@ -456,7 +473,7 @@ function StudentAttendance() {
 
 						{/* Records */}
 						<div className="mt-8">
-							<h3 className="text-lg font-semibold">Recent records</h3>
+							<h2 className="text-lg font-semibold">Recent records</h2>
 							<div className="mt-3 space-y-2">
 								{records.map((record) => (
 									<div

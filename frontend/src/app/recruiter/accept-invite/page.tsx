@@ -155,7 +155,7 @@ function RecruiterAcceptInviteForm() {
               {tokenMissing && (
                 <p
                   role="alert"
-                  className="mt-4 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-600 dark:text-red-300"
+                  className="mt-4 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-700 dark:text-red-300"
                 >
                   This invite link is missing its code. Open the full link from
                   your invite, or ask the placement office for a new one.
@@ -241,7 +241,7 @@ function RecruiterAcceptInviteForm() {
                 {error && (
                   <p
                     role="alert"
-                    className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-600 dark:text-red-300"
+                    className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-700 dark:text-red-300"
                   >
                     {error}
                   </p>

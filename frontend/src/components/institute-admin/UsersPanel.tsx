@@ -127,7 +127,7 @@ export default function UsersPanel() {
 						</Table>
 					)}
 				</div>
-				<div className="mt-3 flex items-center justify-between text-sm text-slate-500">
+				<div className="mt-3 flex items-center justify-between text-sm text-slate-500 dark:text-slate-400">
 					<span>{total === 0 ? "0 accounts" : `${offset + 1}–${Math.min(offset + PAGE, total)} of ${total}`}</span>
 					<span className="space-x-2">
 						<button type="button" className={secondaryBtn} disabled={offset === 0 || loading} onClick={() => setOffset(Math.max(0, offset - PAGE))}>

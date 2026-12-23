@@ -24,3 +24,13 @@ body {
   color: var(--foreground);
   font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
 }
+
+/* WCAG 1.4.11: a field is recognised by its border, so the border needs 3:1.
+   Outside the layers on purpose: it wins over the light border-slate-* utilities.
+   Invalid fields keep their own colour. */
+:is(input, select, textarea):not([type="checkbox"], [type="radio"], [type="file"], :focus, [aria-invalid="true"]) {
+  border-color: #64748b;
+}
+:is(input, select, textarea):not([type="checkbox"], [type="radio"], [type="file"], [aria-invalid="true"]):focus {
+  border-color: #6366f1;
+}

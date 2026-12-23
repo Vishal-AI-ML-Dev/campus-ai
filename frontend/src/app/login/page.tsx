@@ -9,23 +9,42 @@
 
 "use client"
 
-import { useState } from "react"
+import { useRef, useState } from "react"
 import { useRouter } from "next/navigation"
 import Link from "next/link"
 import { api, ApiError } from "@/lib/api"
+import { describeApiError } from "@/lib/apiErrors"
 import ThemeToggle from "@/components/ThemeToggle"
 
 type LoginResponse = { access_token: string; token_type: string }
+
+/**
+ * What to tell the user when signing in fails. The backend answers a wrong
+ * password, a pending account and a disabled account with the same 401 on
+ * purpose, so the approval hint is shown for every 401 and never confirms that
+ * an account exists. A 429 keeps the backend's text; server and network
+ * failures never show server internals.
+ */
+function signInError(err: unknown): { message: string; approvalHint: boolean } {
+	if (err instanceof ApiError && err.status === 429) return { message: err.message, approvalHint: false }
+	const { message, status } = describeApiError(err, "We couldn't sign you in.")
+	return { message, approvalHint: status === 401 }
+}
 
 export default function LoginPage() {
 	const router = useRouter()
 	const [email, setEmail] = useState("")
 	const [password, setPassword] = useState("")
-	const [error, setError] = useState<string | null>(null)
+	const [error, setError] = useState<ReturnType<typeof signInError> | null>(null)
 	const [loading, setLoading] = useState(false)
+	// Blocks a second submit; the button itself stays focusable (aria-disabled)
+	// so keyboard focus is not lost when a sign-in fails.
+	const submitting = useRef(false)
 
 	async function handleSubmit(e: React.FormEvent) {
 		e.preventDefault()
+		if (submitting.current) return
+		submitting.current = true
 		setError(null)
 		setLoading(true)
 		try {
@@ -38,18 +57,15 @@ export default function LoginPage() {
 			})
 			router.push("/dashboard")
 		} catch (err) {
-			setError(
-				err instanceof ApiError
-					? err.message
-					: "Could not reach the server. Is the backend running?",
-			)
+			setError(signInError(err))
 		} finally {
+			submitting.current = false
 			setLoading(false)
 		}
 	}
 
 	return (
-		<div className="relative flex min-h-screen items-center justify-center bg-slate-50 dark:bg-slate-950 px-6 text-slate-900 dark:text-slate-100">
+		<main className="relative flex min-h-screen items-center justify-center bg-slate-50 dark:bg-slate-950 px-6 text-slate-900 dark:text-slate-100">
 			<div className="absolute right-4 top-4"><ThemeToggle /></div>
 			<div className="w-full max-w-sm">
 				<Link href="/" className="mb-8 flex items-center justify-center gap-2 font-semibold">
@@ -99,18 +115,20 @@ export default function LoginPage() {
 						</div>
 
 						{error && (
-							<div className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-600 dark:text-red-300">
-								<p>{error}</p>
-								<p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
-									Requested a student account recently? You can sign in only after an admin of your institute approves it.
+							<div role="alert" className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-700 dark:text-red-300">
+								<p>{error.message}</p>
+								{error.approvalHint && (
+									<p className="mt-1 text-xs text-slate-600 dark:text-slate-300">
+										Requested a student account recently? You can sign in only after an admin of your institute approves it.
 								</p>
+								)}
 							</div>
 						)}
 
 						<button
 							type="submit"
-							disabled={loading}
-							className="w-full rounded-lg bg-gradient-to-r from-indigo-500 to-violet-500 px-4 py-2.5 font-medium text-white transition hover:opacity-90 disabled:opacity-50"
+							aria-disabled={loading}
+							className="w-full rounded-lg bg-gradient-to-r from-indigo-500 to-violet-500 px-4 py-2.5 font-medium text-white transition hover:opacity-90 aria-disabled:opacity-50"
 						>
 							{loading ? "Signing in..." : "Sign in"}
 						</button>
@@ -137,6 +155,6 @@ export default function LoginPage() {
 					</Link>
 				</p>
 			</div>
-		</div>
+		</main>
 	)
 }

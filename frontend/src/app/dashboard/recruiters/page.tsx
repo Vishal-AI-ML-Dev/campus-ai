@@ -18,7 +18,7 @@ export default function RecruitersAdminPage() {
   if (user.role !== "tpo" && user.role !== "admin") {
     return (
       <div>
-        <h2 className="text-2xl font-bold">Recruiters</h2>
+        <h1 className="text-2xl font-bold">Recruiters</h1>
         <p className="mt-2 text-slate-500 dark:text-slate-400">
           This page is only available to placement staff.
         </p>
@@ -28,7 +28,7 @@ export default function RecruitersAdminPage() {
 
   return (
     <div>
-      <h2 className="text-3xl font-bold">Recruiters</h2>
+      <h1 className="text-3xl font-bold">Recruiters</h1>
       <p className="mt-2 text-slate-500 dark:text-slate-400">
         {user.role === "tpo"
           ? "Onboard companies, link drives and control candidate contact visibility."

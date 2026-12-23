@@ -22,9 +22,9 @@ export default function DrivePrepCard({ driveId }: { driveId: number }) {
 	if (!p) return null
 	return (
 		<section className={cardClass} aria-labelledby="prep-h">
-			<h3 id="prep-h" className="text-lg font-semibold">
+			<h2 id="prep-h" className="text-lg font-semibold">
 				Prepare for this interview
-			</h3>
+			</h2>
 			{p.practice_available && p.practice_link ? (
 				<>
 					<p className="mt-1 text-sm text-slate-600 dark:text-slate-300">

@@ -3,7 +3,8 @@
 // Department -> Section picker, shared by the Leave/OD staff panel.
 import { useEffect, useState } from "react";
 
-import { ApiError } from "@/lib/api";
+import { describeApiError, type DescribedApiError } from "@/lib/apiErrors";
+import { LoadFailure } from "@/components/ui/states";
 import {
   Department,
   Section,
@@ -20,17 +21,16 @@ export default function SectionPicker({ onSection }: Props) {
   const [sections, setSections] = useState<Section[]>([]);
   const [deptId, setDeptId] = useState<number | "">("");
   const [sectionId, setSectionId] = useState<number | "">("");
-  const [error, setError] = useState<string | null>(null);
+  const [failure, setFailure] = useState<DescribedApiError | null>(null);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     listDepartments()
       .then(setDepartments)
       .catch((e) =>
-        setError(
-          e instanceof ApiError ? e.message : "Failed to load departments",
-        ),
+        setFailure(describeApiError(e, "We couldn't load the departments.")),
       );
-  }, []);
+  }, [attempt]);
 
   useEffect(() => {
     if (deptId === "") {
@@ -42,10 +42,10 @@ export default function SectionPicker({ onSection }: Props) {
     listSections(Number(deptId))
       .then(setSections)
       .catch((e) =>
-        setError(e instanceof ApiError ? e.message : "Failed to load sections"),
+        setFailure(describeApiError(e, "We couldn't load the sections.")),
       );
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [deptId]);
+  }, [deptId, attempt]);
 
   function onSectionChange(value: string) {
     const id = value === "" ? "" : Number(value);
@@ -89,7 +89,15 @@ export default function SectionPicker({ onSection }: Props) {
           ))}
         </select>
       </label>
-      {error && <span className="text-sm text-red-600">{error}</span>}
+      {failure ? (
+        <LoadFailure
+          failure={failure}
+          onRetry={() => {
+            setFailure(null);
+            setAttempt((n) => n + 1);
+          }}
+        />
+      ) : null}
     </div>
   );
 }

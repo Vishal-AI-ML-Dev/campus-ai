@@ -204,7 +204,7 @@ function DepartmentDetail({ dept, onChange }: { dept: DepartmentRow; onChange: (
 			{action.success ? <Notice kind="success">{action.success}</Notice> : null}
 			<Card title={`Batches in ${dept.code}`}>
 				{archived ? (
-					<p className="text-sm text-slate-500">This department is archived; restore it to add batches.</p>
+					<p className="text-sm text-slate-500 dark:text-slate-400">This department is archived; restore it to add batches.</p>
 				) : (
 					<div className="grid gap-3 sm:grid-cols-5">
 						<Field label="Batch name">

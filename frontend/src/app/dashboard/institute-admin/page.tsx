@@ -37,11 +37,11 @@ const PANELS: Record<TabId, () => ReactElement | null> = {
 export default function InstituteAdminPage() {
 	const { user, loading } = useCurrentUser()
 	if (!ENABLED) {
-		return <EmptyState title="Institute administration is not enabled" description="This build does not include the Institute Control Center." />
+		return <EmptyState pageTitle title="Institute administration is not enabled" description="This build does not include the Institute Control Center." />
 	}
 	if (loading || !user) return <LoadingState />
 	if (user.role !== "admin") {
-		return <EmptyState title="Administrators only" description="The Institute Control Center is available to institute administrators." />
+		return <EmptyState pageTitle title="Administrators only" description="The Institute Control Center is available to institute administrators." />
 	}
 	return <ControlCenter />
 }
@@ -54,7 +54,7 @@ function ControlCenter() {
 
 	return (
 		<div className="mx-auto max-w-6xl">
-			<h2 className="text-2xl font-bold">Institute Control Center</h2>
+			<h1 className="text-2xl font-bold">Institute Control Center</h1>
 			<p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
 				{probe.data ? probe.data.name : "Your institute"}: users, academic structure, faculty, promotion, reports and exports.
 			</p>

@@ -47,7 +47,7 @@ export default function SubmissionHistory({
 					<tr key={s.id} className="border-t border-slate-100 dark:border-white/5">
 						<td className="py-1 pr-2 tabular-nums">
 							{i + 1}/{total}
-							{s.is_best ? <span className="ml-1 font-medium text-indigo-600">(used for your result)</span> : null}
+							{s.is_best ? <span className="ml-1 font-medium text-indigo-600 dark:text-indigo-300">(used for your result)</span> : null}
 						</td>
 						<td className="py-1 pr-2">{LANGUAGE_LABELS[s.language] ?? s.language}</td>
 						<td className="py-1 pr-2">{submissionStatusText(s)}</td>

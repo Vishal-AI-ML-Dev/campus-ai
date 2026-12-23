@@ -136,7 +136,7 @@ function DriveTable({ rows }: { rows: DrivePerformance[] }) {
       {rows.length === 0 ? (
         <p className="text-sm text-gray-500 dark:text-slate-400">No drives posted yet.</p>
       ) : (
-        <div className="overflow-x-auto rounded-lg border border-gray-200 dark:border-white/10">
+        <div role="region" aria-label="Table, scrolls sideways" tabIndex={0} className="overflow-x-auto rounded-lg border border-gray-200 dark:border-white/10">
           <table className="min-w-full divide-y divide-gray-200 dark:divide-white/10 text-sm">
             <thead className="bg-gray-50 dark:bg-slate-950 text-left text-xs uppercase text-gray-500 dark:text-slate-400">
               <tr>
@@ -190,7 +190,7 @@ function CompanyTable({ rows }: { rows: CompanyStat[] }) {
       <h2 className="mb-2 text-lg font-semibold text-gray-900 dark:text-slate-100">
         Company leaderboard
       </h2>
-      <div className="overflow-x-auto rounded-lg border border-gray-200 dark:border-white/10">
+      <div role="region" aria-label="Table, scrolls sideways" tabIndex={0} className="overflow-x-auto rounded-lg border border-gray-200 dark:border-white/10">
         <table className="min-w-full divide-y divide-gray-200 dark:divide-white/10 text-sm">
           <thead className="bg-gray-50 dark:bg-slate-950 text-left text-xs uppercase text-gray-500 dark:text-slate-400">
             <tr>

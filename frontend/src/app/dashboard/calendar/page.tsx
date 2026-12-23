@@ -17,7 +17,10 @@
 
 import { useEffect, useId, useState } from "react"
 import { api, ApiError } from "@/lib/api"
+import { describeApiError, type DescribedApiError } from "@/lib/apiErrors"
 import { useCurrentUser } from "@/lib/auth"
+import { LoadFailure } from "@/components/ui/states"
+import { ConfirmButton } from "@/components/institute-admin/ui"
 
 type Category = "holiday" | "exam" | "event" | "deadline"
 type Audience = "all" | "student" | "teacher" | "tpo"
@@ -49,10 +52,10 @@ const AUDIENCES: { value: Audience; label: string }[] = [
 ]
 
 const CATEGORY_STYLE: Record<Category, string> = {
-	holiday: "bg-rose-500/15 text-rose-300",
-	exam: "bg-amber-500/15 text-amber-600 dark:text-amber-300",
-	event: "bg-indigo-500/15 text-indigo-600 dark:text-indigo-300",
-	deadline: "bg-pink-500/15 text-pink-600 dark:text-pink-300",
+	holiday: "bg-rose-500/15 text-rose-700 dark:text-rose-300",
+	exam: "bg-amber-500/15 text-amber-800 dark:text-amber-300",
+	event: "bg-indigo-500/15 text-indigo-700 dark:text-indigo-300",
+	deadline: "bg-pink-500/15 text-pink-700 dark:text-pink-300",
 }
 
 const CATEGORY_LABEL: Record<Category, string> = {
@@ -97,6 +100,7 @@ export default function CalendarPage() {
 
 	const [items, setItems] = useState<CalendarEvent[]>([])
 	const [loading, setLoading] = useState(true)
+	const [loadError, setLoadError] = useState<DescribedApiError | null>(null)
 	const [error, setError] = useState<string | null>(null)
 
 	const [title, setTitle] = useState("")
@@ -111,13 +115,11 @@ export default function CalendarPage() {
 
 	async function load() {
 		setLoading(true)
-		setError(null)
+		setLoadError(null)
 		try {
 			setItems(await api.get<CalendarEvent[]>("/calendar"))
 		} catch (err) {
-			setError(
-				err instanceof ApiError ? err.message : "Could not load calendar.",
-			)
+			setLoadError(describeApiError(err, "We couldn't load the calendar."))
 		} finally {
 			setLoading(false)
 		}
@@ -182,7 +184,7 @@ export default function CalendarPage() {
 	if (user && user.role !== "admin") {
 		return (
 			<div>
-				<h2 className="text-2xl font-bold">Academic Calendar</h2>
+				<h1 className="text-2xl font-bold">Academic Calendar</h1>
 				<p className="mt-2 text-slate-500 dark:text-slate-400">
 					Only admins can manage the calendar. Your upcoming events appear on
 					your Overview.
@@ -193,7 +195,7 @@ export default function CalendarPage() {
 
 	return (
 		<div>
-			<h2 className="text-2xl font-bold">Academic Calendar</h2>
+			<h1 className="text-2xl font-bold">Academic Calendar</h1>
 			<p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
 				Add holidays, exams, events and deadlines for the whole institute or a
 				single role.
@@ -201,7 +203,7 @@ export default function CalendarPage() {
 
 			{/* Composer */}
 			<div className="mt-6 rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 p-6">
-				<h3 className="text-lg font-semibold">New calendar entry</h3>
+				<h2 className="text-lg font-semibold">New calendar entry</h2>
 				<div className="mt-3 grid gap-3">
 					<div>
 						<label htmlFor={`${fid}-title`} className="text-sm text-slate-500 dark:text-slate-400">Title</label>
@@ -282,7 +284,7 @@ export default function CalendarPage() {
 					</div>
 				</div>
 				{postError && (
-					<p className="mt-3 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-700 dark:text-red-300">
+					<p role="alert" className="mt-3 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-700 dark:text-red-300">
 						{postError}
 					</p>
 				)}
@@ -296,15 +298,19 @@ export default function CalendarPage() {
 			</div>
 
 			{error && (
-				<p className="mt-4 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-700 dark:text-red-300">
+				<p role="alert" className="mt-4 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-700 dark:text-red-300">
 					{error}
 				</p>
 			)}
 
 			{/* List */}
 			<div className="mt-6">
-				<h3 className="text-lg font-semibold">All entries</h3>
-				{loading ? (
+				<h2 className="text-lg font-semibold">All entries</h2>
+				{loadError ? (
+					<div className="mt-3">
+						<LoadFailure failure={loadError} onRetry={load} />
+					</div>
+				) : loading ? (
 					<p className="mt-3 text-slate-500 dark:text-slate-400">Loading...</p>
 				) : items.length === 0 ? (
 					<p className="mt-3 text-slate-500 dark:text-slate-400">No calendar entries yet.</p>
@@ -315,7 +321,7 @@ export default function CalendarPage() {
 								key={ev.id}
 								className="rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 p-5"
 							>
-								<div className="flex items-start justify-between gap-3">
+								<div className="flex flex-wrap items-start justify-between gap-3">
 									<div>
 										<div className="flex flex-wrap items-center gap-2">
 											<span className="font-semibold">{ev.title}</span>
@@ -332,13 +338,15 @@ export default function CalendarPage() {
 											{dateRange(ev)}
 										</p>
 									</div>
-									<button
-										onClick={() => remove(ev.id)}
-										disabled={deletingId === ev.id}
-										className="rounded-lg border border-red-400/30 px-3 py-1 text-xs text-red-700 dark:text-red-300 transition hover:bg-red-400/10 disabled:opacity-40"
-									>
-										{deletingId === ev.id ? "Deleting..." : "Delete"}
-									</button>
+									<ConfirmButton
+										label="Delete"
+										ariaLabel={`Delete ${ev.title}`}
+										prompt={`Delete "${ev.title}" from the calendar? This cannot be undone.`}
+										confirmLabel="Yes, delete"
+										busy={deletingId === ev.id}
+										busyLabel="Deleting..."
+										onConfirm={() => remove(ev.id)}
+									/>
 								</div>
 								{ev.description && (
 									<p className="mt-2 whitespace-pre-wrap text-sm text-slate-600 dark:text-slate-300">

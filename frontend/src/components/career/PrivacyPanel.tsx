@@ -41,7 +41,7 @@ export function ConsentForm({ state, onSaved }: { state: ConsentState; onSaved: 
 			<p><span className="font-medium">Without consent: </span>{n.without_consent}</p>
 			<p className="text-xs text-slate-500 dark:text-slate-400">{n.withdraw} Notice version {n.version}.</p>
 			<fieldset className="space-y-2 rounded-xl border border-slate-200 p-3 dark:border-white/10">
-				<legend className="px-1 text-xs font-semibold text-slate-500">Your choices</legend>
+				<legend className="px-1 text-xs font-semibold text-slate-500 dark:text-slate-400">Your choices</legend>
 				<label className="flex items-start gap-2">
 					<input type="checkbox" className="mt-1" checked={ai} onChange={(e) => { setAi(e.target.checked); if (!e.target.checked) setProfile(false) }} />
 					<span>Allow AI processing: my questions and the text I choose may be sent to the external AI provider.</span>

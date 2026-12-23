@@ -127,9 +127,9 @@ function ResultForm({ row, subjectId, onDone }: { row: ResultRow; subjectId: num
 	const problem = (maxN > 0 ? null : "Maximum marks must be positive.") ?? marksProblem(marks, maxN) ?? (published ? reasonProblem(reason) : null)
 	return (
 		<div className="mt-4 rounded-xl border border-slate-200 p-4 dark:border-white/10">
-			<h4 className="font-medium">
+			<h3 className="font-medium">
 				{row.full_name} - {published ? "correct a published result" : r ? "edit draft" : "enter a draft result"}
-			</h4>
+			</h3>
 			<div className="mt-2 grid gap-3 sm:grid-cols-3">
 				<Field label="Marks obtained">
 					<input type="number" min={0} className={inputClass} value={marks} onChange={(e) => setMarks(e.target.value)} />

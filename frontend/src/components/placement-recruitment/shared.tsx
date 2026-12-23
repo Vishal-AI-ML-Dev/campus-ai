@@ -30,7 +30,7 @@ export function Stat({ label: text, value, hint }: { label: string; value: React
 		<div className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-white/10 dark:bg-slate-900">
 			<div className="text-2xl font-bold">{value}</div>
 			<div className="mt-1 text-xs text-slate-500 dark:text-slate-400">{text}</div>
-			{hint ? <div className="mt-1 text-xs text-slate-400 dark:text-slate-500">{hint}</div> : null}
+			{hint ? <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">{hint}</div> : null}
 		</div>
 	)
 }
@@ -96,7 +96,7 @@ export function HistoryList({ path }: { path: string }) {
 	if (res.loading && !res.data) return <LoadingState />
 	if (res.error) return <ErrorState message={res.error} requestId={res.requestId} onRetry={res.reload} />
 	const rows = res.data ?? []
-	if (rows.length === 0) return <p className="text-sm text-slate-500">No history yet.</p>
+	if (rows.length === 0) return <p className="text-sm text-slate-500 dark:text-slate-400">No history yet.</p>
 	return (
 		<ol className="space-y-2 text-sm">
 			{rows.map((e) => (
@@ -104,18 +104,18 @@ export function HistoryList({ path }: { path: string }) {
 					<div className="flex flex-wrap items-center gap-2">
 						<span className="font-medium">{label(e.action)}</span>
 						{e.from_value || e.to_value ? (
-							<span className="text-xs text-slate-500">
+							<span className="text-xs text-slate-500 dark:text-slate-400">
 								{label(e.from_value)} → {label(e.to_value)}
 							</span>
 						) : null}
-						<span className="ml-auto text-xs text-slate-400">{fmtDateTime(e.created_at)}</span>
+						<span className="ml-auto text-xs text-slate-500 dark:text-slate-400">{fmtDateTime(e.created_at)}</span>
 					</div>
-					<div className="text-xs text-slate-500">
+					<div className="text-xs text-slate-500 dark:text-slate-400">
 						{e.actor_name ? `${e.actor_name} (${e.actor_role})` : e.actor_role === "system" ? "System" : e.actor_role ?? ""}
 						{e.note ? ` — ${e.note}` : ""}
 					</div>
 					{e.details && Array.isArray((e.details as { fields?: unknown }).fields) ? (
-						<div className="text-xs text-slate-500">Changed: {((e.details as { fields: string[] }).fields).join(", ")}</div>
+						<div className="text-xs text-slate-500 dark:text-slate-400">Changed: {((e.details as { fields: string[] }).fields).join(", ")}</div>
 					) : null}
 				</li>
 			))}

@@ -46,7 +46,7 @@ export default function EligibilityPanel({ driveId }: { driveId: number }) {
 				) : !res.data || res.data.items.length === 0 ? (
 					<EmptyState title="No students to show" />
 				) : (
-					<div className="overflow-x-auto relative [contain:inline-size] rounded-xl border border-slate-200 dark:border-white/10">
+					<div role="region" aria-label="Table, scrolls sideways" tabIndex={0} className="overflow-x-auto relative [contain:inline-size] rounded-xl border border-slate-200 dark:border-white/10">
 						<table className="min-w-full text-left text-sm">
 							<caption className="sr-only">Eligibility of students for this drive</caption>
 							<thead className="bg-slate-50 text-xs uppercase text-slate-600 dark:bg-white/5 dark:text-slate-300">

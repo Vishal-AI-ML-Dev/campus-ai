@@ -422,7 +422,7 @@ export default function CodingRoom({
 						tabIndex={tab === t.id ? 0 : -1}
 						onClick={() => setTab(t.id)}
 						onKeyDown={(e) => onTabKey(e, i)}
-						className={`min-h-[44px] px-3 text-sm ${tab === t.id ? "border-b-2 border-indigo-500 font-medium" : "text-slate-500"}`}
+						className={`min-h-[44px] px-3 text-sm ${tab === t.id ? "border-b-2 border-indigo-500 font-medium" : "text-slate-500 dark:text-slate-400"}`}
 					>
 						{t.label}
 					</button>
@@ -502,7 +502,7 @@ export default function CodingRoom({
 							</span>
 						</p>
 						{saveState === "stale" ? (
-							<button type="button" onClick={() => void reload()} className="text-sm font-medium text-indigo-600 underline">
+							<button type="button" onClick={() => void reload()} className="text-sm font-medium text-indigo-600 dark:text-indigo-300 underline">
 								Reload the latest saved code
 							</button>
 						) : null}
@@ -512,7 +512,7 @@ export default function CodingRoom({
 								type="button"
 								disabled
 								aria-describedby="coding-run-why"
-								className={`${btn} border border-slate-200 text-slate-500 dark:border-white/10`}
+								className={`${btn} border border-slate-200 text-slate-500 dark:text-slate-400 dark:border-white/10`}
 							>
 								Run
 							</button>

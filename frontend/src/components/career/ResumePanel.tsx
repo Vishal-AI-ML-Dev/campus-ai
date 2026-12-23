@@ -200,7 +200,7 @@ function Editor({ draft, consent, onSaved, onDeleted, onDuplicated }: {
 									{s.key !== "personal" ? <button type="button" className={secondaryBtn} onClick={() => update(sections.map((x, i) => (i === si ? { ...x, items: [...x.items, blankItem(s.key, newId())] } : x)))}>Add entry</button> : null}
 								</span>
 							</div>
-							{s.items.length === 0 ? <p className="mt-2 text-xs text-slate-500">No entries.</p> : null}
+							{s.items.length === 0 ? <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">No entries.</p> : null}
 							{s.items.map((it, ii) => {
 								const src = SOURCE_LABEL[it.source]
 								return (
@@ -238,7 +238,7 @@ function Editor({ draft, consent, onSaved, onDeleted, onDuplicated }: {
 											))}
 										</div>
 										{ASSISTABLE.has(s.key) && consent?.ai_processing ? (
-											dirty ? <p className="mt-1 text-xs text-slate-500">Save your changes to get AI wording help for this entry.</p> :
+											dirty ? <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Save your changes to get AI wording help for this entry.</p> :
 											<AssistBox draftId={draft.id} section={s.key} item={it}
 												onApply={(text, field, confirmed) => setItem(si, ii, { fields: { ...it.fields, [field]: text }, source: "ai_suggestion", confirmed, record_ref: null })} />
 										) : null}
@@ -249,10 +249,10 @@ function Editor({ draft, consent, onSaved, onDeleted, onDuplicated }: {
 					))}
 				</div>
 			)}
-			<p className="mt-3 text-xs text-slate-500">Editing a verified entry turns it into text written by you (it is no longer labelled verified). Version {draft.version} · saved {fmtDateTime(draft.updated_at)}.</p>
+			<p className="mt-3 text-xs text-slate-500 dark:text-slate-400">Editing a verified entry turns it into text written by you (it is no longer labelled verified). Version {draft.version} · saved {fmtDateTime(draft.updated_at)}.</p>
 			<div className="mt-3 flex items-center gap-3">
 				<button type="button" className={primaryBtn} disabled={!dirty || !title.trim() || act.busy !== null} onClick={save}>{act.busy === "save" ? "Saving…" : "Save"}</button>
-				{!consent?.ai_processing ? <span className="text-xs text-slate-500">AI wording help appears after you agree to the AI privacy notice.</span> : null}
+				{!consent?.ai_processing ? <span className="text-xs text-slate-500 dark:text-slate-400">AI wording help appears after you agree to the AI privacy notice.</span> : null}
 			</div>
 			{act.error ? <Notice kind="error">{act.error}</Notice> : null}
 			{act.success ? <Notice kind="success">{act.success}</Notice> : null}
@@ -283,7 +283,7 @@ export default function ResumePanel({ consent }: { consent: ConsentState | null 
 							<li key={r.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
 								<span>
 									<span className="font-medium">{r.title}</span>
-									<span className="ml-2 text-xs text-slate-500">{r.target_role ?? "no target role"} · {r.template} · {fmtDateTime(r.updated_at)}</span>
+									<span className="ml-2 text-xs text-slate-500 dark:text-slate-400">{r.target_role ?? "no target role"} · {r.template} · {fmtDateTime(r.updated_at)}</span>
 									{r.unconfirmed_ai_items ? <span className="ml-2"><ToneBadge tone="amber">{r.unconfirmed_ai_items} unconfirmed AI item(s)</ToneBadge></span> : null}
 								</span>
 								<button type="button" className={secondaryBtn} onClick={() => open(r.id)}>Open</button>

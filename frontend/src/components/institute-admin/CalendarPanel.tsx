@@ -180,7 +180,7 @@ function TermsCard({ year, onChange }: { year: AcademicYear; onChange: () => voi
 			<button type="button" className={`${primaryBtn} mt-4`} disabled={action.busy !== null || year.status === "closed"} onClick={create}>
 				Add term
 			</button>
-			{year.status === "closed" ? <p className="mt-2 text-xs text-slate-500">This year is closed; no new terms.</p> : null}
+			{year.status === "closed" ? <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">This year is closed; no new terms.</p> : null}
 			{action.error ? <Notice kind="error">{action.error}</Notice> : null}
 			{action.success ? <Notice kind="success">{action.success}</Notice> : null}
 			<div className="mt-4">

@@ -167,7 +167,7 @@ function AcademicDetails({ a }: { a: AcademicProfile }) {
 				<Row label="Section" value={a.section?.name} />
 				<Row label="Status" value={a.academic_status.replaceAll("_", " ")} />
 			</dl>
-			<h4 className="mt-4 text-sm font-semibold">Subjects</h4>
+			<h3 className="mt-4 text-sm font-semibold">Subjects</h3>
 			{a.subjects.length === 0 ? (
 				<Unavailable>Subjects appear once your institute records your semester and department.</Unavailable>
 			) : (
@@ -176,8 +176,8 @@ function AcademicDetails({ a }: { a: AcademicProfile }) {
 					<ul className="mt-2 grid gap-1 text-sm sm:grid-cols-2">
 						{a.subjects.map((s) => (
 							<li key={s.id}>
-								<span className="font-mono text-xs text-slate-500">{s.code}</span> {s.name}{" "}
-								<span className="text-xs text-slate-400">({s.credits} cr)</span>
+								<span className="font-mono text-xs text-slate-500 dark:text-slate-400">{s.code}</span> {s.name}{" "}
+								<span className="text-xs text-slate-500 dark:text-slate-400">({s.credits} cr)</span>
 							</li>
 						))}
 					</ul>

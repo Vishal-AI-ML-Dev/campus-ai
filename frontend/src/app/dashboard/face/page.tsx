@@ -34,6 +34,7 @@ export default function FacePage() {
 			<div className="flex gap-2">
 				<button
 					type="button"
+					aria-pressed={tab === "enroll"}
 					className={tabClass(tab === "enroll")}
 					onClick={() => setTab("enroll")}
 				>
@@ -41,6 +42,7 @@ export default function FacePage() {
 				</button>
 				<button
 					type="button"
+					aria-pressed={tab === "photo"}
 					className={tabClass(tab === "photo")}
 					onClick={() => setTab("photo")}
 				>

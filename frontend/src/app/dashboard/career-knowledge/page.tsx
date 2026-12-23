@@ -17,19 +17,25 @@ export default function CareerKnowledgePage() {
 	const { user, loading } = useCurrentUser()
 	const access = useCareerAccess(user?.role)
 	if (!ENABLED) {
-		return <EmptyState title="Career Intelligence is not enabled" description="This build does not include Career Intelligence." />
+		return <EmptyState pageTitle title="Career Intelligence is not enabled" description="This build does not include Career Intelligence." />
 	}
 	if (loading || !user || access.state === "loading") return <LoadingState />
 	if (access.state === "disabled" || access.state === "off") {
-		return <EmptyState title="Career Intelligence is switched off for your institute" description="It has not been enabled yet." />
+		return <EmptyState pageTitle title="Career Intelligence is switched off for your institute" description="It has not been enabled yet." />
 	}
-	if (access.state === "error") return <ErrorState message={access.message} requestId={access.requestId} />
+	if (access.state === "error")
+		return (
+			<div className="space-y-4">
+				<h1 className="text-2xl font-bold">Career Knowledge Base</h1>
+				<ErrorState message={access.message} requestId={access.requestId} />
+			</div>
+		)
 	if (!access.access.knowledge_management) {
-		return <EmptyState title="Not available for your role" description="The career knowledge base is managed by the institute admin and the TPO." />
+		return <EmptyState pageTitle title="Not available for your role" description="The career knowledge base is managed by the institute admin and the TPO." />
 	}
 	return (
 		<div className="mx-auto max-w-6xl">
-			<h2 className="text-2xl font-bold">Career Knowledge Base</h2>
+			<h1 className="text-2xl font-bold">Career Knowledge Base</h1>
 			<p className="mt-1 mb-6 text-sm text-slate-500 dark:text-slate-400">
 				Approved documents the AI Career Mentor may cite for your institute&apos;s students. Other institutes never see them.
 			</p>

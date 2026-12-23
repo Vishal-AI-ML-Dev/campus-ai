@@ -3,7 +3,7 @@
 // Small shared building blocks for the Institute Control Center panels, in the
 // same Tailwind vocabulary as the existing admin pages (departments, users).
 
-import { useCallback, useState, type ReactNode } from "react"
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
 import { ApiError } from "@/lib/api"
 
 export const inputClass =
@@ -20,7 +20,7 @@ export function Card({ title, children, actions }: { title?: string; children: R
 		<section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 dark:border-white/10 dark:bg-slate-900">
 			{title || actions ? (
 				<div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-					{title ? <h3 className="text-lg font-semibold">{title}</h3> : <span />}
+					{title ? <h2 className="text-lg font-semibold">{title}</h2> : <span />}
 					{actions}
 				</div>
 			) : null}
@@ -88,6 +88,11 @@ export function useAction() {
 /**
  * A destructive button that asks for an inline confirmation before acting
  * (no blocking browser dialog, keyboard accessible).
+ *
+ * Asking moves focus to Cancel, so a repeated Enter or double click on the
+ * trigger can never confirm; Escape or Cancel returns focus to the trigger.
+ * One question confirms at most once, and `busy` keeps the trigger disabled
+ * (showing `busyLabel`) until the request finishes, so it cannot be sent twice.
  */
 export function ConfirmButton({
 	label,
@@ -96,6 +101,9 @@ export function ConfirmButton({
 	onConfirm,
 	disabled,
 	danger = true,
+	busy = false,
+	busyLabel,
+	ariaLabel,
 }: {
 	label: string
 	confirmLabel?: string
@@ -103,29 +111,60 @@ export function ConfirmButton({
 	onConfirm: () => void
 	disabled?: boolean
 	danger?: boolean
+	busy?: boolean
+	busyLabel?: string
+	/** Names the item when `label` alone is ambiguous in a list. */
+	ariaLabel?: string
 }) {
 	const [asking, setAsking] = useState(false)
+	const triggerRef = useRef<HTMLButtonElement>(null)
+	const cancelRef = useRef<HTMLButtonElement>(null)
+	const wasAsking = useRef(false)
+	const confirmed = useRef(false)
+	useEffect(() => {
+		if (asking) {
+			confirmed.current = false
+			cancelRef.current?.focus()
+		} else if (wasAsking.current) {
+			triggerRef.current?.focus()
+		}
+		wasAsking.current = asking
+	}, [asking])
 	if (!asking) {
 		return (
-			<button type="button" className={danger ? dangerBtn : secondaryBtn} disabled={disabled} onClick={() => setAsking(true)}>
-				{label}
+			<button
+				ref={triggerRef}
+				type="button"
+				aria-label={ariaLabel}
+				className={danger ? dangerBtn : secondaryBtn}
+				disabled={disabled || busy}
+				onClick={() => setAsking(true)}
+			>
+				{busy && busyLabel ? busyLabel : label}
 			</button>
 		)
 	}
+	const onKeyDown = (e: KeyboardEvent) => {
+		if (e.key !== "Escape") return
+		e.stopPropagation()
+		setAsking(false)
+	}
 	return (
-		<span className="inline-flex flex-wrap items-center gap-2 text-xs" role="group" aria-label={prompt}>
+		<span className="inline-flex flex-wrap items-center gap-2 text-xs" role="group" aria-label={prompt} onKeyDown={onKeyDown}>
 			<span className="text-slate-600 dark:text-slate-300">{prompt}</span>
 			<button
 				type="button"
 				className={dangerBtn}
 				onClick={() => {
+					if (confirmed.current) return
+					confirmed.current = true
 					setAsking(false)
 					onConfirm()
 				}}
 			>
 				{confirmLabel}
 			</button>
-			<button type="button" className={secondaryBtn} onClick={() => setAsking(false)}>
+			<button ref={cancelRef} type="button" className={secondaryBtn} onClick={() => setAsking(false)}>
 				Cancel
 			</button>
 		</span>
@@ -135,7 +174,7 @@ export function ConfirmButton({
 /** Responsive table wrapper: scrolls horizontally inside the card on phones. */
 export function Table({ head, children }: { head: string[]; children: ReactNode }) {
 	return (
-		<div className="-mx-4 overflow-x-auto sm:mx-0">
+		<div role="region" aria-label="Table, scrolls sideways" tabIndex={0} className="-mx-4 overflow-x-auto sm:mx-0">
 			<table className="min-w-full text-left text-sm">
 				<thead className="text-xs uppercase text-slate-500 dark:text-slate-400">
 					<tr>

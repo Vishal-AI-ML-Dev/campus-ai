@@ -41,7 +41,7 @@ export function AssignmentsPanel() {
 							}`}
 						>
 							{b.label}
-							{summary.data ? <span className="ml-1 opacity-75">({summary.data.counts[b.id] ?? 0})</span> : null}
+							{summary.data ? <span className="ml-1">({summary.data.counts[b.id] ?? 0})</span> : null}
 						</button>
 					))}
 				</div>
@@ -87,7 +87,7 @@ export function AssignmentsPanel() {
 									{a.submitted_at ? <span>Submitted {fmtDateTime(a.submitted_at)}{a.is_late ? " (late)" : ""}</span> : null}
 									{a.revision_no && a.revision_no > 1 ? <span>Version {a.revision_no}</span> : null}
 									{a.marks !== null ? (
-										<span className="font-semibold text-emerald-600 dark:text-emerald-300">
+										<span className="font-semibold text-emerald-700 dark:text-emerald-300">
 											{a.marks} / {a.max_marks}
 										</span>
 									) : null}

@@ -159,7 +159,7 @@ export function ExportPanel() {
 					/>
 				</div>
 				<p className="mt-3 text-xs text-slate-500 dark:text-slate-400">
-					For AI-written versions use the <Link href="/dashboard/resume" className="text-indigo-600 hover:underline dark:text-indigo-300">Résumé builder</Link>.
+					For AI-written versions use the <Link href="/dashboard/resume" className="text-indigo-600 underline dark:text-indigo-300">Résumé builder</Link>.
 				</p>
 			</Card>
 
@@ -186,7 +186,7 @@ export function ExportPanel() {
 											onChange={(e) => setSelected(e.target.checked ? [...selected, c.key] : selected.filter((k) => k !== c.key))}
 										/>
 										<span>
-											{c.label} <span className="text-xs text-slate-400">({c.available ? `${c.rows} rows` : "nothing recorded"})</span>
+											{c.label} <span className="text-xs text-slate-500 dark:text-slate-400">({c.available ? `${c.rows} rows` : "nothing recorded"})</span>
 											{c.note ? <span className="block text-xs text-slate-500 dark:text-slate-400">{c.note}</span> : null}
 										</span>
 									</label>

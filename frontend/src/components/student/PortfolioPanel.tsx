@@ -104,11 +104,11 @@ function PortfolioRow({ item, path, onSaved }: { item: PortfolioItem; path: stri
 			</div>
 			{item.description ? <p className="mt-1 line-clamp-3 text-slate-600 dark:text-slate-300">{item.description}</p> : null}
 			{href ? (
-				<a href={href} target="_blank" rel="noopener noreferrer" className="mt-1 inline-block break-all text-xs text-indigo-600 hover:underline dark:text-indigo-300">
+				<a href={href} target="_blank" rel="noopener noreferrer" className="mt-1 inline-block break-all text-xs text-indigo-600 underline dark:text-indigo-300">
 					{href}
 				</a>
 			) : item.evidence_url ? (
-				<p className="mt-1 break-all text-xs text-slate-500">{item.evidence_url}</p>
+				<p className="mt-1 break-all text-xs text-slate-500 dark:text-slate-400">{item.evidence_url}</p>
 			) : null}
 			{item.reviewed_at ? (
 				<p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
@@ -126,7 +126,7 @@ function PortfolioRow({ item, path, onSaved }: { item: PortfolioItem; path: stri
 					</button>
 				)
 			) : item.verified ? (
-				<p className="mt-1 text-xs text-slate-400">Verified records are locked; ask your teacher if something needs to change.</p>
+				<p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Verified records are locked; ask your teacher if something needs to change.</p>
 			) : null}
 		</li>
 	)

@@ -26,7 +26,7 @@ function Check({ done, children }: { done: boolean; children: React.ReactNode })
 			<span
 				aria-hidden="true"
 				className={`flex h-5 w-5 items-center justify-center rounded-full text-xs ${
-					done ? "bg-emerald-500 text-white" : "border border-slate-300 text-transparent dark:border-white/20"
+					done ? "bg-emerald-700 text-white" : "border border-slate-300 text-transparent dark:border-white/20"
 				}`}
 			>
 				✓

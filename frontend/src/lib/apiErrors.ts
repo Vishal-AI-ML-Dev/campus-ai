@@ -35,6 +35,24 @@ export function isRetryableStatus(status: number | undefined): boolean {
 	return status === undefined || status >= 500 || status === 408 || status === 429
 }
 
+const GENERIC_SERVER_TEXT =
+	/^(internal server error|bad gateway|service unavailable|gateway time-?out|request failed \(\d+\))\.?$/i
+// Hints meant for whoever runs the servers, e.g. "(is the AI worker running?)".
+const OPERATOR_HINTS = /\s*\((?:is|are) [^()]*running\?\)|\s*make sure (?:it is|they are) running[^.]*\.?/gi
+
+/**
+ * The text of a 5xx response that is fit to show a user: operator hints are
+ * removed and contentless text ("Internal Server Error") is replaced. Sentences
+ * written for users ("Could not store the file. Please try again.") are kept.
+ */
+export function publicServerMessage(status: number, message: string): string {
+	if (status < 500) return message
+	const text = message.replace(OPERATOR_HINTS, "").trim()
+	return !text || GENERIC_SERVER_TEXT.test(text)
+		? "Something went wrong on our side. Please try again in a moment."
+		: text
+}
+
 /**
  * Describe a failed request for the UI.
  *

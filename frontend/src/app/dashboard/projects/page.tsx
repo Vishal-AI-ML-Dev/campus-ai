@@ -20,6 +20,9 @@
 
 import { useEffect, useId, useState } from "react"
 import { api, ApiError } from "@/lib/api"
+import { describeApiError, type DescribedApiError } from "@/lib/apiErrors"
+import { LoadFailure } from "@/components/ui/states"
+import { ConfirmButton } from "@/components/institute-admin/ui"
 
 type MemberStatus = "pending" | "verified" | "flagged"
 
@@ -66,8 +69,8 @@ const EMPTY_FORM: ProjectForm = {
 }
 
 const STATUS_STYLES: Record<MemberStatus, string> = {
-	pending: "bg-amber-500/15 text-amber-600 dark:text-amber-300",
-	verified: "bg-emerald-500/15 text-emerald-600 dark:text-emerald-300",
+	pending: "bg-amber-500/15 text-amber-800 dark:text-amber-300",
+	verified: "bg-emerald-500/15 text-emerald-800 dark:text-emerald-300",
 	flagged: "bg-red-500/15 text-red-700 dark:text-red-300",
 }
 
@@ -76,19 +79,19 @@ export default function ProjectsPage() {
 	const [projects, setProjects] = useState<Project[]>([])
 	const [loading, setLoading] = useState(true)
 	const [submitting, setSubmitting] = useState(false)
+	const [loadError, setLoadError] = useState<DescribedApiError | null>(null)
 	const [error, setError] = useState<string | null>(null)
+	const [deletingId, setDeletingId] = useState<number | null>(null)
 	const [form, setForm] = useState<ProjectForm>(EMPTY_FORM)
 	const [team, setTeam] = useState<TeamMate[]>([])
 
 	async function load() {
 		setLoading(true)
-		setError(null)
+		setLoadError(null)
 		try {
 			setProjects(await api.get<Project[]>("/projects/me"))
 		} catch (err) {
-			setError(
-				err instanceof ApiError ? err.message : "Could not load projects.",
-			)
+			setLoadError(describeApiError(err, "We couldn't load your projects."))
 		} finally {
 			setLoading(false)
 		}
@@ -157,6 +160,7 @@ export default function ProjectsPage() {
 	}
 
 	async function remove(project: Project) {
+		setDeletingId(project.id)
 		setError(null)
 		try {
 			await api.delete(`/projects/${project.id}`)
@@ -167,6 +171,8 @@ export default function ProjectsPage() {
 					? err.message
 					: "Could not delete the project (only the owner can).",
 			)
+		} finally {
+			setDeletingId(null)
 		}
 	}
 
@@ -175,14 +181,14 @@ export default function ProjectsPage() {
 
 	return (
 		<div>
-			<h2 className="text-2xl font-bold">My Projects</h2>
+			<h1 className="text-2xl font-bold">My Projects</h1>
 			<p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
 				Add a project with proof links. A mentor verifies each contribution —
 				only verified work counts toward your resume and eligibility.
 			</p>
 
 			{error && (
-				<p className="mt-4 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-700 dark:text-red-300">
+				<p role="alert" className="mt-4 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-700 dark:text-red-300">
 					{error}
 				</p>
 			)}
@@ -329,7 +335,9 @@ export default function ProjectsPage() {
 
 			{/* Projects list */}
 			<div className="mt-8">
-				{loading ? (
+				{loadError ? (
+					<LoadFailure failure={loadError} onRetry={load} />
+				) : loading ? (
 					<p className="text-slate-500 dark:text-slate-400">Loading your projects...</p>
 				) : projects.length === 0 ? (
 					<p className="text-slate-500 dark:text-slate-400">
@@ -346,17 +354,20 @@ export default function ProjectsPage() {
 									<div className="flex items-center gap-2">
 										<span className="font-medium">{project.title}</span>
 										{project.is_group && (
-											<span className="rounded-full bg-indigo-500/15 px-2 py-0.5 text-xs text-indigo-600 dark:text-indigo-300">
+											<span className="rounded-full bg-indigo-500/15 px-2 py-0.5 text-xs text-indigo-700 dark:text-indigo-300">
 												Group
 											</span>
 										)}
 									</div>
-									<button
-										onClick={() => remove(project)}
-										className="rounded-lg border border-slate-300 dark:border-white/15 px-3 py-1 text-xs transition hover:bg-slate-100 dark:hover:bg-white/10"
-									>
-										Delete
-									</button>
+									<ConfirmButton
+										label="Delete"
+										ariaLabel={`Delete ${project.title}`}
+										prompt={`Delete "${project.title}"? This cannot be undone.`}
+										confirmLabel="Yes, delete"
+										busy={deletingId === project.id}
+										busyLabel="Deleting..."
+										onConfirm={() => remove(project)}
+									/>
 								</div>
 
 								{project.description && (

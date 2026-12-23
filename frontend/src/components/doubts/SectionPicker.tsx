@@ -5,7 +5,9 @@
 // (both readable by any logged-in user) and reports the chosen section up.
 
 import { useEffect, useId, useState } from "react"
-import { api, ApiError } from "@/lib/api"
+import { api } from "@/lib/api"
+import { describeApiError, type DescribedApiError } from "@/lib/apiErrors"
+import { LoadFailure } from "@/components/ui/states"
 import type { Department, Section } from "./doubtsApi"
 
 type Props = {
@@ -17,7 +19,8 @@ export default function SectionPicker({ onSectionChange }: Props) {
 	const [sections, setSections] = useState<Section[]>([])
 	const [departmentId, setDepartmentId] = useState<number | null>(null)
 	const [sectionId, setSectionId] = useState<number | null>(null)
-	const [error, setError] = useState<string | null>(null)
+	const [failure, setFailure] = useState<DescribedApiError | null>(null)
+	const [attempt, setAttempt] = useState(0)
 	const id = useId()
 
 	useEffect(() => {
@@ -25,11 +28,9 @@ export default function SectionPicker({ onSectionChange }: Props) {
 			.get("/admin/departments")
 			.then((data) => setDepartments(data as Department[]))
 			.catch((e) =>
-				setError(
-					e instanceof ApiError ? e.message : "Failed to load departments"
-				)
+				setFailure(describeApiError(e, "We couldn't load the departments."))
 			)
-	}, [])
+	}, [attempt])
 
 	useEffect(() => {
 		if (departmentId === null) {
@@ -40,9 +41,9 @@ export default function SectionPicker({ onSectionChange }: Props) {
 			.get(`/admin/departments/${departmentId}/sections`)
 			.then((data) => setSections(data as Section[]))
 			.catch((e) =>
-				setError(e instanceof ApiError ? e.message : "Failed to load sections")
+				setFailure(describeApiError(e, "We couldn't load the sections."))
 			)
-	}, [departmentId])
+	}, [departmentId, attempt])
 
 	function handleDepartment(value: string) {
 		const id = value ? Number(value) : null
@@ -94,7 +95,15 @@ export default function SectionPicker({ onSectionChange }: Props) {
 					))}
 				</select>
 			</div>
-			{error ? <p className="w-full text-sm text-red-600">{error}</p> : null}
+			{failure ? (
+				<LoadFailure
+					failure={failure}
+					onRetry={() => {
+						setFailure(null)
+						setAttempt((n) => n + 1)
+					}}
+				/>
+			) : null}
 		</div>
 	)
 }

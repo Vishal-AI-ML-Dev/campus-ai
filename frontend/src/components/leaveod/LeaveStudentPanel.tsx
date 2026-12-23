@@ -4,6 +4,9 @@
 import { FormEvent, useEffect, useState } from "react";
 
 import { ApiError } from "@/lib/api";
+import { describeApiError, type DescribedApiError } from "@/lib/apiErrors";
+import { ConfirmButton } from "@/components/institute-admin/ui";
+import { LoadFailure } from "@/components/ui/states";
 import {
   LEAVE_CATEGORIES,
   LeaveRequest,
@@ -29,7 +32,9 @@ function StatusBadge({ status }: { status: LeaveRequest["status"] }) {
 export default function LeaveStudentPanel() {
   const [requests, setRequests] = useState<LeaveRequest[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<DescribedApiError | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [cancellingId, setCancellingId] = useState<number | null>(null);
 
   const [requestType, setRequestType] = useState<RequestType>("leave");
   const [category, setCategory] = useState("medical");
@@ -46,10 +51,11 @@ export default function LeaveStudentPanel() {
 
   function load() {
     setLoading(true);
+    setLoadError(null);
     myRequests()
       .then(setRequests)
       .catch((e) =>
-        setError(e instanceof ApiError ? e.message : "Failed to load requests"),
+        setLoadError(describeApiError(e, "We couldn't load your requests.")),
       )
       .finally(() => setLoading(false));
   }
@@ -99,11 +105,15 @@ export default function LeaveStudentPanel() {
   }
 
   async function onCancel(id: number) {
+    setCancellingId(id);
+    setError(null);
     try {
       await cancelRequest(id);
       load();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Failed to cancel");
+    } finally {
+      setCancellingId(null);
     }
   }
 
@@ -116,7 +126,7 @@ export default function LeaveStudentPanel() {
         <h2 className="text-sm font-semibold text-gray-700 dark:text-slate-300">
           Apply for leave / OD
         </h2>
-        {formError && <p className="text-sm text-red-600">{formError}</p>}
+        {formError && <p role="alert" className="text-sm text-red-600 dark:text-red-300">{formError}</p>}
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <label className="text-sm">
@@ -221,13 +231,15 @@ export default function LeaveStudentPanel() {
         </button>
       </form>
 
-      {error && <p className="text-sm text-red-600">{error}</p>}
+      {error && <p role="alert" className="text-sm text-red-600 dark:text-red-300">{error}</p>}
 
       <div className="rounded-lg border border-gray-200 dark:border-white/10 p-4">
         <h2 className="mb-3 text-sm font-semibold text-gray-700 dark:text-slate-300">
           My requests
         </h2>
-        {loading ? (
+        {loadError ? (
+          <LoadFailure failure={loadError} onRetry={load} />
+        ) : loading ? (
           <p className="text-sm text-gray-500 dark:text-slate-400">Loading...</p>
         ) : requests.length === 0 ? (
           <p className="text-sm text-gray-500 dark:text-slate-400">No requests yet.</p>
@@ -259,12 +271,17 @@ export default function LeaveStudentPanel() {
                   </p>
                 )}
                 {(r.status === "pending" || r.status === "approved") && (
-                  <button
-                    onClick={() => onCancel(r.id)}
-                    className="mt-2 text-sm text-red-600 hover:underline"
-                  >
-                    Cancel
-                  </button>
+                  <div className="mt-2">
+                    <ConfirmButton
+                      label="Cancel request"
+                      ariaLabel={`Cancel request: ${r.title}`}
+                      prompt={`Cancel "${r.title}"? ${r.status === "approved" ? "It is already approved. " : ""}You would have to apply again.`}
+                      confirmLabel="Yes, cancel it"
+                      busy={cancellingId === r.id}
+                      busyLabel="Cancelling..."
+                      onConfirm={() => onCancel(r.id)}
+                    />
+                  </div>
                 )}
               </li>
             ))}

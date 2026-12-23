@@ -5,7 +5,8 @@
  *
  * Provides:
  *   - <AuthProvider>: loads the current user once (via /auth/me) and guards the
- *     route (redirects to /login when there is no valid session).
+ *     route (redirects to /login when there is no valid session; a server or
+ *     network failure offers a retry instead, since the session may be fine).
  *   - useCurrentUser(): read the loaded user + loading state from any client
  *     component inside the provider.
  *   - NAV_BY_ROLE: the sidebar navigation items shown for each role (only
@@ -24,6 +25,7 @@ import {
 } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { api, clearToken, ApiError } from "@/lib/api";
+import { describeApiError, logApiError, type DescribedApiError } from "@/lib/apiErrors";
 import {
   forcedChangeRedirect,
   passwordManagementEnabled,
@@ -49,6 +51,10 @@ export type CurrentUser = {
 type AuthState = {
   user: CurrentUser | null;
   loading: boolean;
+  /** Set when the session could not be checked (server down, offline). */
+  failure: DescribedApiError | null;
+  /** Check the session again after a `failure`. */
+  retry: () => void;
   /** Re-read /auth/me (e.g. after a password change); resolves to the new user. */
   reload: () => Promise<CurrentUser | null>;
 };
@@ -56,6 +62,8 @@ type AuthState = {
 const AuthContext = createContext<AuthState>({
   user: null,
   loading: true,
+  failure: null,
+  retry: () => {},
   reload: async () => null,
 });
 
@@ -68,6 +76,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const [user, setUser] = useState<CurrentUser | null>(null);
   const [loading, setLoading] = useState(true);
+  const [failure, setFailure] = useState<DescribedApiError | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const retry = useCallback(() => {
+    setFailure(null);
+    setLoading(true);
+    setAttempt((n) => n + 1);
+  }, []);
 
   useEffect(() => {
     // Cookie-based auth: no token is readable from JS. Just ask the backend who
@@ -80,9 +95,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (active) setUser(u);
       })
       .catch((err) => {
+        if (!active) return;
+        const described = describeApiError(err, "We couldn't open your dashboard.");
+        if (described.retryable) {
+          logApiError("GET /auth/me", err);
+          setFailure(described);
+          return;
+        }
         // Session truly gone -> purge any legacy token and bounce to login.
         if (err instanceof ApiError && err.status === 401) clearToken();
-        if (active) router.replace("/login");
+        router.replace("/login");
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -90,7 +112,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => {
       active = false;
     };
-  }, [router]);
+  }, [router, attempt]);
 
   const reload = useCallback(async () => {
     try {
@@ -123,6 +145,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // Keep the shell skeleton up while a forced redirect is on its way, so the
     // blocked page never renders (and never fires its own API calls).
     loading: loading || forcedTarget !== null,
+    failure,
+    retry,
     reload,
   };
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

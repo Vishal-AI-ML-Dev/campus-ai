@@ -14,7 +14,7 @@ function Tile({ label, value, hint }: { label: string; value: string; hint?: str
 		<div className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-white/10 dark:bg-slate-900">
 			<div className="text-2xl font-bold">{value}</div>
 			<div className="mt-1 text-xs text-slate-500 dark:text-slate-400">{label}</div>
-			{hint ? <div className="mt-1 text-xs text-slate-400">{hint}</div> : null}
+			{hint ? <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">{hint}</div> : null}
 		</div>
 	)
 }

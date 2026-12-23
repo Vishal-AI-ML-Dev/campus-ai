@@ -5,6 +5,8 @@
 
 import { useCallback, useEffect, useState, type FormEvent } from "react"
 import { api, ApiError } from "@/lib/api"
+import { describeApiError, type DescribedApiError } from "@/lib/apiErrors"
+import { LoadFailure } from "@/components/ui/states"
 import { formatDateTime, type DoubtDetailOut, type MeUser } from "./doubtsApi"
 
 // Roles allowed to accept any doubt's answer (mirrors the backend's staff set).
@@ -20,18 +22,19 @@ type Props = {
 export default function DoubtDetail({ doubtId, me, onBack, onChanged }: Props) {
 	const [doubt, setDoubt] = useState<DoubtDetailOut | null>(null)
 	const [loading, setLoading] = useState(true)
+	const [loadError, setLoadError] = useState<DescribedApiError | null>(null)
 	const [error, setError] = useState<string | null>(null)
 	const [answerBody, setAnswerBody] = useState("")
 	const [submitting, setSubmitting] = useState(false)
 
 	const load = useCallback(() => {
 		setLoading(true)
-		setError(null)
+		setLoadError(null)
 		api
 			.get(`/doubts/${doubtId}`)
 			.then((data) => setDoubt(data as DoubtDetailOut))
 			.catch((e) =>
-				setError(e instanceof ApiError ? e.message : "Failed to load doubt")
+				setLoadError(describeApiError(e, "We couldn't load this doubt."))
 			)
 			.finally(() => setLoading(false))
 	}, [doubtId])
@@ -44,6 +47,7 @@ export default function DoubtDetail({ doubtId, me, onBack, onChanged }: Props) {
 		e.preventDefault()
 		if (!answerBody.trim()) return
 		setSubmitting(true)
+		setError(null)
 		try {
 			await api.post(`/doubts/${doubtId}/answers`, { body: answerBody.trim() })
 			setAnswerBody("")
@@ -57,6 +61,7 @@ export default function DoubtDetail({ doubtId, me, onBack, onChanged }: Props) {
 	}
 
 	async function toggleUpvote(answerId: number) {
+		setError(null)
 		try {
 			await api.post(`/doubts/answers/${answerId}/upvote`, {})
 			load()
@@ -66,6 +71,7 @@ export default function DoubtDetail({ doubtId, me, onBack, onChanged }: Props) {
 	}
 
 	async function acceptAnswer(answerId: number) {
+		setError(null)
 		try {
 			await api.post(`/doubts/${doubtId}/answers/${answerId}/accept`, {})
 			load()
@@ -77,22 +83,28 @@ export default function DoubtDetail({ doubtId, me, onBack, onChanged }: Props) {
 
 	const statusBadge = (resolved: boolean) =>
 		resolved
-			? "shrink-0 rounded-full bg-green-100 px-2 py-0.5 text-xs text-green-700"
-			: "shrink-0 rounded-full bg-amber-100 px-2 py-0.5 text-xs text-amber-700"
+			? "shrink-0 rounded-full bg-green-100 px-2 py-0.5 text-xs text-green-800"
+			: "shrink-0 rounded-full bg-amber-100 px-2 py-0.5 text-xs text-amber-800"
 
 	return (
 		<div className="space-y-4">
 			<button
 				onClick={onBack}
-				className="text-sm text-blue-600 hover:underline"
+				className="text-sm text-blue-600 dark:text-blue-300 hover:underline"
 			>
 				← Back to doubts
 			</button>
 
+			{error ? (
+				<p role="alert" className="text-sm text-red-700 dark:text-red-300">
+					{error}
+				</p>
+			) : null}
+
 			{loading ? (
 				<p className="text-sm text-gray-500 dark:text-slate-400">Loading...</p>
-			) : error ? (
-				<p className="text-sm text-red-600">{error}</p>
+			) : loadError ? (
+				<LoadFailure failure={loadError} onRetry={load} />
 			) : !doubt ? null : (
 				<>
 					<div className="rounded-lg border border-gray-200 dark:border-white/10 p-4">
@@ -105,7 +117,7 @@ export default function DoubtDetail({ doubtId, me, onBack, onChanged }: Props) {
 						<p className="mt-1 whitespace-pre-wrap text-sm text-gray-700 dark:text-slate-300">
 							{doubt.body}
 						</p>
-						<p className="mt-2 text-xs text-gray-400 dark:text-slate-500">
+						<p className="mt-2 text-xs text-gray-500 dark:text-slate-400">
 							{formatDateTime(doubt.created_at)}
 						</p>
 					</div>
@@ -130,12 +142,12 @@ export default function DoubtDetail({ doubtId, me, onBack, onChanged }: Props) {
 									key={a.id}
 									className={
 										a.is_accepted
-											? "rounded-lg border border-green-300 bg-green-50 p-4"
+											? "rounded-lg border border-green-300 bg-green-50 p-4 dark:border-green-500/30 dark:bg-green-500/10"
 											: "rounded-lg border border-gray-200 dark:border-white/10 p-4"
 									}
 								>
 									{a.is_accepted ? (
-										<p className="mb-1 text-xs font-medium text-green-700">
+										<p className="mb-1 text-xs font-medium text-green-700 dark:text-green-300">
 											✅ Accepted answer
 										</p>
 									) : null}
@@ -156,12 +168,12 @@ export default function DoubtDetail({ doubtId, me, onBack, onChanged }: Props) {
 										{canAccept ? (
 											<button
 												onClick={() => acceptAnswer(a.id)}
-												className="rounded-md border border-green-400 px-2 py-1 text-xs text-green-700 hover:bg-green-50"
+												className="rounded-md border border-green-400 px-2 py-1 text-xs text-green-700 dark:text-green-300 hover:bg-green-50 dark:hover:bg-green-500/10"
 											>
 												Accept
 											</button>
 										) : null}
-										<span className="text-xs text-gray-400 dark:text-slate-500">
+										<span className="text-xs text-gray-500 dark:text-slate-400">
 											{formatDateTime(a.created_at)}
 										</span>
 									</div>
@@ -179,6 +191,7 @@ export default function DoubtDetail({ doubtId, me, onBack, onChanged }: Props) {
 						</h3>
 						<textarea
 							className="w-full rounded-md border border-gray-300 dark:border-white/15 px-3 py-2 text-sm"
+							aria-label="Your answer"
 							placeholder="Write your answer..."
 							rows={3}
 							value={answerBody}

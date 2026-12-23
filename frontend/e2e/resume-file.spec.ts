@@ -225,13 +225,13 @@ test.describe("resume PDF (owner only, mocked)", () => {
     expect(deleted).toBe(1);
   });
 
-  test("non-student sees no resume-file controls", async ({ page }) => {
+  test("non-student is refused the page and sees no resume-file controls", async ({ page }) => {
     await mockBackground(page);
     await mockUser(page, "teacher");
     await mockVersions(page, { versions: [version(1, "Main", PATH_A)] });
     await page.goto("/dashboard/resume");
-    await expect(page.getByRole("heading", { name: /Version history/ })).toBeVisible();
-    await expect(page.getByText("Main", { exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "This page isn't available for your role" })).toBeVisible();
+    await expect(page.getByText("Main", { exact: true })).toHaveCount(0);
     await expect(page.getByText(/Resume PDF:/)).toHaveCount(0);
     await expect(page.getByRole("button", { name: /Download PDF/ })).toHaveCount(0);
   });

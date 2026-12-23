@@ -68,11 +68,11 @@ export default function AssignmentStudentPanel() {
 	}
 
 	const gradedBadge =
-		"rounded-full bg-emerald-500/15 px-2 py-0.5 text-xs text-emerald-600 dark:text-emerald-300"
+		"rounded-full bg-emerald-500/15 px-2 py-0.5 text-xs text-emerald-800 dark:text-emerald-300"
 	const submittedBadge =
-		"rounded-full bg-amber-500/15 px-2 py-0.5 text-xs text-amber-400"
+		"rounded-full bg-amber-500/15 px-2 py-0.5 text-xs text-amber-800 dark:text-amber-400"
 	const pendingBadge =
-		"rounded-full bg-slate-100 dark:bg-slate-800 px-2 py-0.5 text-xs text-slate-500 dark:text-slate-400"
+		"rounded-full bg-slate-100 dark:bg-slate-800 px-2 py-0.5 text-xs text-slate-600 dark:text-slate-400"
 
 	if (list.error)
 		return (
@@ -88,7 +88,7 @@ export default function AssignmentStudentPanel() {
 	return (
 		<div className="space-y-4">
 			{error ? (
-				<p role="alert" className="rounded-md bg-red-500/10 px-3 py-2 text-sm text-red-600 dark:text-red-400">
+				<p role="alert" className="rounded-md bg-red-500/10 px-3 py-2 text-sm text-red-700 dark:text-red-400">
 					{error}
 				</p>
 			) : null}
@@ -157,13 +157,13 @@ export default function AssignmentStudentPanel() {
 		return (
 			<>
 							{a.submission_status === "graded" ? (
-								<div className="mt-3 rounded-md bg-emerald-500/10 p-3 text-sm text-emerald-600 dark:text-emerald-300">
+								<div className="mt-3 rounded-md bg-emerald-500/10 p-3 text-sm text-emerald-700 dark:text-emerald-300">
 									Score: {a.marks} / {a.max_marks}
 									{fb ? (
 										fb.feedback ? (
-											<p className="mt-1 text-emerald-200/80">📝 {fb.feedback}</p>
+											<p className="mt-1 text-emerald-700 dark:text-emerald-200/80">📝 {fb.feedback}</p>
 										) : (
-											<p className="mt-1 text-emerald-200/60">
+											<p className="mt-1 text-emerald-700 dark:text-emerald-200/60">
 												No written feedback.
 											</p>
 										)
@@ -186,6 +186,7 @@ export default function AssignmentStudentPanel() {
 												[a.id]: { ...form, content: e.target.value },
 											}))
 										}
+										aria-label={`Your answer for ${a.title}`}
 										placeholder="Your answer / notes"
 										rows={2}
 										className="w-full rounded-md border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 px-3 py-2 text-sm text-slate-900 dark:text-slate-100"
@@ -198,6 +199,7 @@ export default function AssignmentStudentPanel() {
 												[a.id]: { ...form, link: e.target.value },
 											}))
 										}
+										aria-label={`Link to your work for ${a.title}`}
 										placeholder="Link (Google Drive, GitHub, etc.)"
 										className="w-full rounded-md border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 px-3 py-2 text-sm text-slate-900 dark:text-slate-100"
 									/>

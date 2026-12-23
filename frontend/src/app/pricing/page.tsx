@@ -102,11 +102,11 @@ export default function PricingPage() {
 									Most popular
 								</span>
 							)}
-							<h3 className="text-xl font-semibold">{tier.name}</h3>
-							<p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{tier.tagline}</p>
+							<h2 className="text-xl font-semibold">{tier.name}</h2>
+							<p className="mt-1 text-sm text-slate-600 dark:text-slate-400">{tier.tagline}</p>
 							<div className="mt-5 flex items-baseline gap-2">
 								<span className="text-3xl font-bold">{tier.price}</span>
-								<span className="text-sm text-slate-500 dark:text-slate-400">{tier.cadence}</span>
+								<span className="text-sm text-slate-600 dark:text-slate-400">{tier.cadence}</span>
 							</div>
 							<ul className="mt-6 flex-1 space-y-2 text-sm text-slate-600 dark:text-slate-300">
 								{tier.features.map((item) => (
@@ -132,7 +132,7 @@ export default function PricingPage() {
 
 				<p className="mt-10 text-center text-sm text-slate-500 dark:text-slate-400">
 					Need something specific?{" "}
-					<Link href="/contact" className="text-indigo-600 dark:text-indigo-300 hover:text-indigo-700">
+					<Link href="/contact" className="text-indigo-600 underline dark:text-indigo-300 hover:text-indigo-700">
 						Talk to us
 					</Link>
 					.

@@ -40,11 +40,11 @@ const PANELS: Record<TabId, () => ReactElement | null> = {
 export default function StudentHubPage() {
 	const { user, loading } = useCurrentUser()
 	if (!ENABLED) {
-		return <EmptyState title="My Student Hub is not enabled" description="This build does not include the student hub." />
+		return <EmptyState pageTitle title="My Student Hub is not enabled" description="This build does not include the student hub." />
 	}
 	if (loading || !user) return <LoadingState />
 	if (user.role !== "student") {
-		return <EmptyState title="Students only" description="My Student Hub is available to student accounts." />
+		return <EmptyState pageTitle title="Students only" description="My Student Hub is available to student accounts." />
 	}
 	return (
 		<Suspense fallback={<LoadingState />}>
@@ -64,7 +64,7 @@ function StudentHub() {
 	const Panel = PANELS[tab]
 	return (
 		<div className="mx-auto max-w-6xl">
-			<h2 className="text-2xl font-bold">My Student Hub</h2>
+			<h1 className="text-2xl font-bold">My Student Hub</h1>
 			<p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
 				Your classes, work, results, portfolio and placement in one place.
 			</p>

@@ -161,6 +161,6 @@ test("teacher has no nav entry and is refused on the page", async ({ page }) => 
 	await page.goto("/dashboard");
 	await expect(page.getByRole("link", { name: /Institute Control Center/ })).toHaveCount(0);
 	await page.goto("/dashboard/institute-admin");
-	await expect(page.getByText("Administrators only")).toBeVisible();
+	await expect(page.getByRole("heading", { name: "This page isn't available for your role" })).toBeVisible();
 	expect(errors, errors.join("\n")).toEqual([]);
 });

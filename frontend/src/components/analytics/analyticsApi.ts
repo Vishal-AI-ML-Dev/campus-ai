@@ -4,14 +4,6 @@ import { api } from "@/lib/api";
 
 export type Role = "student" | "teacher" | "tpo" | "admin";
 
-export type MeUser = {
-  id: number;
-  email: string;
-  full_name: string;
-  role: Role;
-  section_id: number | null;
-};
-
 export type Department = { id: number; name: string; code: string };
 export type Section = {
   id: number;
@@ -80,10 +72,6 @@ export function riskColor(risk: number): string {
   if (risk >= 60) return BAND_BAR.high;
   if (risk >= 35) return BAND_BAR.medium;
   return BAND_BAR.low;
-}
-
-export function getMe(): Promise<MeUser> {
-  return api.get("/auth/me") as Promise<MeUser>;
 }
 
 export function listDepartments(): Promise<Department[]> {

@@ -19,14 +19,14 @@ function Result({ a }: { a: AtsAnalysis }) {
 	return (
 		<div className="space-y-3">
 			<div className="flex flex-wrap items-center gap-3">
-				<span className={`text-3xl font-bold ${scoreTone(r.score) === "green" ? "text-emerald-600" : scoreTone(r.score) === "amber" ? "text-amber-600" : "text-red-600"}`}>{r.score}/100</span>
+				<span className={`text-3xl font-bold ${scoreTone(r.score) === "green" ? "text-emerald-700 dark:text-emerald-300" : scoreTone(r.score) === "amber" ? "text-amber-700 dark:text-amber-300" : "text-red-600 dark:text-red-300"}`}>{r.score}/100</span>
 				<span className="text-sm text-slate-600 dark:text-slate-300">{r.score_label}</span>
 			</div>
 			<ul className="grid gap-2 sm:grid-cols-2">
 				{r.dimensions.map((d) => (
 					<li key={d.key} className="rounded-lg border border-slate-200 p-2 text-sm dark:border-white/10">
 						<div className="flex justify-between"><span className="font-medium capitalize">{d.key.replace("_", " ")}</span><span>{d.score}/100 × {d.weight}%</span></div>
-						<p className="text-xs text-slate-500">{d.detail}</p>
+						<p className="text-xs text-slate-500 dark:text-slate-400">{d.detail}</p>
 					</li>
 				))}
 			</ul>
@@ -99,7 +99,7 @@ export default function AtsPanel({ consent }: { consent: ConsentState | null }) 
 										{resumes.data.map((r) => <option key={r.id} value={r.id}>{r.title}</option>)}
 									</select>
 								</Field>
-							) : <p className="text-sm text-slate-500">No drafts yet - create one in the Résumé Builder or paste text.</p>
+							) : <p className="text-sm text-slate-500 dark:text-slate-400">No drafts yet - create one in the Résumé Builder or paste text.</p>
 						) : (
 							<Field label="Résumé text (at least 50 characters)"><textarea className={`${inputClass} min-h-[10rem]`} maxLength={20000} value={resumeText} onChange={(e) => setResumeText(e.target.value)} /></Field>
 						)}
@@ -148,7 +148,7 @@ export default function AtsPanel({ consent }: { consent: ConsentState | null }) 
 							</li>
 						))}
 					</ul>
-				) : <p className="text-sm text-slate-500">No analyses yet.</p>}
+				) : <p className="text-sm text-slate-500 dark:text-slate-400">No analyses yet.</p>}
 			</Card>
 		</div>
 	)

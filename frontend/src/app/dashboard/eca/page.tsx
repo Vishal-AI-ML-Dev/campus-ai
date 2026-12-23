@@ -17,6 +17,9 @@
 
 import { useEffect, useId, useState } from "react"
 import { api, ApiError } from "@/lib/api"
+import { describeApiError, type DescribedApiError } from "@/lib/apiErrors"
+import { LoadFailure } from "@/components/ui/states"
+import { ConfirmButton } from "@/components/institute-admin/ui"
 
 type EcaStatus = "pending" | "verified" | "flagged"
 
@@ -59,17 +62,17 @@ const EMPTY_FORM: EcaForm = {
 }
 
 const STATUS_STYLES: Record<EcaStatus, string> = {
-	pending: "bg-amber-500/15 text-amber-600 dark:text-amber-300",
-	verified: "bg-emerald-500/15 text-emerald-600 dark:text-emerald-300",
+	pending: "bg-amber-500/15 text-amber-800 dark:text-amber-300",
+	verified: "bg-emerald-500/15 text-emerald-800 dark:text-emerald-300",
 	flagged: "bg-red-500/15 text-red-700 dark:text-red-300",
 }
 
 const CATEGORY_STYLES: Record<Category, string> = {
-	sports: "bg-sky-500/15 text-sky-600 dark:text-sky-300",
-	cultural: "bg-pink-500/15 text-pink-600 dark:text-pink-300",
-	technical: "bg-indigo-500/15 text-indigo-600 dark:text-indigo-300",
-	volunteering: "bg-emerald-500/15 text-emerald-600 dark:text-emerald-300",
-	leadership: "bg-amber-500/15 text-amber-600 dark:text-amber-300",
+	sports: "bg-sky-500/15 text-sky-700 dark:text-sky-300",
+	cultural: "bg-pink-500/15 text-pink-700 dark:text-pink-300",
+	technical: "bg-indigo-500/15 text-indigo-700 dark:text-indigo-300",
+	volunteering: "bg-emerald-500/15 text-emerald-800 dark:text-emerald-300",
+	leadership: "bg-amber-500/15 text-amber-800 dark:text-amber-300",
 	other: "bg-slate-500/15 text-slate-600 dark:text-slate-300",
 }
 
@@ -78,18 +81,18 @@ export default function EcaPage() {
 	const [items, setItems] = useState<Eca[]>([])
 	const [loading, setLoading] = useState(true)
 	const [submitting, setSubmitting] = useState(false)
+	const [loadError, setLoadError] = useState<DescribedApiError | null>(null)
 	const [error, setError] = useState<string | null>(null)
+	const [deletingId, setDeletingId] = useState<number | null>(null)
 	const [form, setForm] = useState<EcaForm>(EMPTY_FORM)
 
 	async function load() {
 		setLoading(true)
-		setError(null)
+		setLoadError(null)
 		try {
 			setItems(await api.get<Eca[]>("/eca/me"))
 		} catch (err) {
-			setError(
-				err instanceof ApiError ? err.message : "Could not load activities.",
-			)
+			setLoadError(describeApiError(err, "We couldn't load your activities."))
 		} finally {
 			setLoading(false)
 		}
@@ -134,6 +137,7 @@ export default function EcaPage() {
 	}
 
 	async function remove(item: Eca) {
+		setDeletingId(item.id)
 		setError(null)
 		try {
 			await api.delete(`/eca/${item.id}`)
@@ -144,6 +148,8 @@ export default function EcaPage() {
 					? err.message
 					: "Could not delete the activity.",
 			)
+		} finally {
+			setDeletingId(null)
 		}
 	}
 
@@ -152,7 +158,7 @@ export default function EcaPage() {
 
 	return (
 		<div>
-			<h2 className="text-2xl font-bold">My Activities</h2>
+			<h1 className="text-2xl font-bold">My Activities</h1>
 			<p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
 				Log extra-curriculars (sports, cultural, leadership...) with proof. A
 				teacher or TPO verifies it — only verified activities show on your
@@ -160,7 +166,7 @@ export default function EcaPage() {
 			</p>
 
 			{error && (
-				<p className="mt-4 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-700 dark:text-red-300">
+				<p role="alert" className="mt-4 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-700 dark:text-red-300">
 					{error}
 				</p>
 			)}
@@ -240,7 +246,9 @@ export default function EcaPage() {
 
 			{/* Activity list */}
 			<div className="mt-8">
-				{loading ? (
+				{loadError ? (
+					<LoadFailure failure={loadError} onRetry={load} />
+				) : loading ? (
 					<p className="text-slate-500 dark:text-slate-400">Loading your activities...</p>
 				) : items.length === 0 ? (
 					<p className="text-slate-500 dark:text-slate-400">
@@ -267,12 +275,15 @@ export default function EcaPage() {
 											{item.status}
 										</span>
 									</div>
-									<button
-										onClick={() => remove(item)}
-										className="rounded-lg border border-slate-300 dark:border-white/15 px-3 py-1 text-xs transition hover:bg-slate-100 dark:hover:bg-white/10"
-									>
-										Delete
-									</button>
+									<ConfirmButton
+										label="Delete"
+										ariaLabel={`Delete ${item.title}`}
+										prompt={`Delete "${item.title}"? This cannot be undone.`}
+										confirmLabel="Yes, delete"
+										busy={deletingId === item.id}
+										busyLabel="Deleting..."
+										onConfirm={() => remove(item)}
+									/>
 								</div>
 
 								{item.organization && (

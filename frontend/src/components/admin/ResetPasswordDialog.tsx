@@ -8,8 +8,9 @@
 
 "use client"
 
-import { useEffect, useRef, useState } from "react"
+import { useRef, useState } from "react"
 import type { AdminPasswordReset } from "@/components/account/accountApi"
+import { useModalFocus } from "@/components/ui/useModalFocus"
 
 export function ResetPasswordDialog({
 	result,
@@ -20,15 +21,8 @@ export function ResetPasswordDialog({
 }) {
 	const [copied, setCopied] = useState<"idle" | "done" | "failed">("idle")
 	const closeRef = useRef<HTMLButtonElement>(null)
-
-	useEffect(() => {
-		closeRef.current?.focus()
-		const onKey = (e: KeyboardEvent) => {
-			if (e.key === "Escape") onClose()
-		}
-		document.addEventListener("keydown", onKey)
-		return () => document.removeEventListener("keydown", onKey)
-	}, [onClose])
+	const panelRef = useRef<HTMLDivElement>(null)
+	useModalFocus(panelRef, onClose, closeRef)
 
 	async function copy() {
 		try {
@@ -42,14 +36,15 @@ export function ResetPasswordDialog({
 	return (
 		<div className="fixed inset-0 z-50 grid place-items-center bg-slate-900/50 p-4">
 			<div
+				ref={panelRef}
 				role="dialog"
 				aria-modal="true"
 				aria-labelledby="reset-password-title"
 				className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-xl dark:border-white/10 dark:bg-slate-900"
 			>
-				<h3 id="reset-password-title" className="text-lg font-semibold">
+				<h2 id="reset-password-title" className="text-lg font-semibold">
 					Temporary password for {result.user.full_name}
-				</h3>
+				</h2>
 				<p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{result.user.email}</p>
 
 				<div className="mt-4 flex items-center gap-2">

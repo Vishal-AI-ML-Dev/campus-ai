@@ -8,9 +8,9 @@ import { cardClass } from "./HubUi"
 export default function StudentPrepPanel() {
 	return (
 		<section aria-labelledby="sp-h" className={`${cardClass} mt-6`}>
-			<h3 id="sp-h" className="text-lg font-semibold">
+			<h2 id="sp-h" className="text-lg font-semibold">
 				Interview preparation
-			</h3>
+			</h2>
 			<p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
 				Open any drive above and choose <strong>Practise now</strong> to rehearse with the AI mock interview using that
 				drive&apos;s role and company. Your practice results are private to you; faculty only see whether assigned

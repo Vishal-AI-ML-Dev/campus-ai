@@ -73,13 +73,13 @@ function DocDetail({ id, onClose }: { id: number; onClose: () => void }) {
 	return (
 		<Card title={d.title} actions={<button type="button" className={secondaryBtn} onClick={onClose}>Close</button>}>
 			<dl className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-4">
-				<div><dt className="text-xs text-slate-500">File</dt><dd>{d.filename} ({fmtBytes(d.size_bytes)})</dd></div>
-				<div><dt className="text-xs text-slate-500">Pages / passages</dt><dd>{d.page_count ?? "—"} / {d.chunk_count}</dd></div>
-				<div><dt className="text-xs text-slate-500">Embedding model</dt><dd>{d.embed_model ?? "—"}</dd></div>
-				<div><dt className="text-xs text-slate-500">Version / attempts</dt><dd>{d.processing_version} / {d.attempts}</dd></div>
-				<div><dt className="text-xs text-slate-500">Uploaded</dt><dd>{fmtDateTime(d.created_at)}</dd></div>
-				<div><dt className="text-xs text-slate-500">Indexed</dt><dd>{fmtDateTime(d.indexed_at)}</dd></div>
-				<div><dt className="text-xs text-slate-500">Original file kept</dt><dd>{d.original_stored ? "yes (private storage)" : "no"}</dd></div>
+				<div><dt className="text-xs text-slate-500 dark:text-slate-400">File</dt><dd>{d.filename} ({fmtBytes(d.size_bytes)})</dd></div>
+				<div><dt className="text-xs text-slate-500 dark:text-slate-400">Pages / passages</dt><dd>{d.page_count ?? "—"} / {d.chunk_count}</dd></div>
+				<div><dt className="text-xs text-slate-500 dark:text-slate-400">Embedding model</dt><dd>{d.embed_model ?? "—"}</dd></div>
+				<div><dt className="text-xs text-slate-500 dark:text-slate-400">Version / attempts</dt><dd>{d.processing_version} / {d.attempts}</dd></div>
+				<div><dt className="text-xs text-slate-500 dark:text-slate-400">Uploaded</dt><dd>{fmtDateTime(d.created_at)}</dd></div>
+				<div><dt className="text-xs text-slate-500 dark:text-slate-400">Indexed</dt><dd>{fmtDateTime(d.indexed_at)}</dd></div>
+				<div><dt className="text-xs text-slate-500 dark:text-slate-400">Original file kept</dt><dd>{d.original_stored ? "yes (private storage)" : "no"}</dd></div>
 			</dl>
 			{d.error_message ? <Notice kind="error">{d.error_message}</Notice> : null}
 			{d.preview?.length ? (
@@ -127,12 +127,12 @@ export default function KnowledgePanel() {
 				{(["indexed", "processing", "uploaded", "failed"] as const).map((k) => (
 					<div key={k} className="rounded-2xl border border-slate-200 bg-white p-3 dark:border-white/10 dark:bg-slate-900">
 						<div className="text-2xl font-bold">{s.documents[k] ?? 0}</div>
-						<div className="text-xs capitalize text-slate-500">{k}</div>
+						<div className="text-xs capitalize text-slate-500 dark:text-slate-400">{k}</div>
 					</div>
 				))}
 				<div className="rounded-2xl border border-slate-200 bg-white p-3 dark:border-white/10 dark:bg-slate-900">
 					<div className="text-sm font-semibold">{s.vector_store.ready ? "Vector store ready" : "Vector store unavailable"}</div>
-					<div className="text-xs text-slate-500">{s.vector_store.ready ? `${s.vector_store.points ?? 0} passages · ${s.vector_store.embed_model} (${s.vector_store.dim} dims)` : "Uploads can be retried later."}</div>
+					<div className="text-xs text-slate-500 dark:text-slate-400">{s.vector_store.ready ? `${s.vector_store.points ?? 0} passages · ${s.vector_store.embed_model} (${s.vector_store.dim} dims)` : "Uploads can be retried later."}</div>
 				</div>
 			</div>
 			<UploadForm status={s} onDone={refresh} />
@@ -156,11 +156,11 @@ export default function KnowledgePanel() {
 				{act.error ? <Notice kind="error">{act.error}</Notice> : null}
 				{act.success ? <Notice kind="success">{act.success}</Notice> : null}
 				{docs.error ? <ErrorState message={docs.error} onRetry={docs.reload} /> : null}
-				{docs.rows.length === 0 && !docs.loading ? <p className="text-sm text-slate-500">No documents match.</p> : (
+				{docs.rows.length === 0 && !docs.loading ? <p className="text-sm text-slate-500 dark:text-slate-400">No documents match.</p> : (
 					<Table head={["Title", "Category", "Status", "Passages", "Updated", "Actions"]}>
 						{docs.rows.map((d) => (
 							<tr key={d.id} className="border-t border-slate-100 dark:border-white/5">
-								<td className="py-2 pr-3"><button type="button" className="text-left text-indigo-700 hover:underline dark:text-indigo-300" onClick={() => setDetail(d.id)}>{d.title}</button><span className="block text-xs text-slate-500">{d.filename}</span></td>
+								<td className="py-2 pr-3"><button type="button" className="text-left text-indigo-700 hover:underline dark:text-indigo-300" onClick={() => setDetail(d.id)}>{d.title}</button><span className="block text-xs text-slate-500 dark:text-slate-400">{d.filename}</span></td>
 								<td className="py-2 pr-3">{CATEGORY_LABEL[d.category] ?? d.category}</td>
 								<td className="py-2 pr-3"><ToneBadge tone={docStatusTone(d.status)}>{d.status}</ToneBadge>{d.error_message ? <span className="block max-w-[16rem] text-xs text-red-600 dark:text-red-300">{d.error_message}</span> : null}</td>
 								<td className="py-2 pr-3">{d.chunk_count}</td>
@@ -190,12 +190,12 @@ export default function KnowledgePanel() {
 						<ul className="mt-3 space-y-2 text-sm">
 							{hits.passages.map((p) => (
 								<li key={p.ref} className="rounded-lg bg-slate-50 p-2 dark:bg-white/5">
-									<span className="font-medium">{p.title}</span>{p.page ? ` · p. ${p.page}` : ""}{p.section ? ` · ${p.section}` : ""} <span className="text-xs text-slate-500">relevance {p.score}</span>
+									<span className="font-medium">{p.title}</span>{p.page ? ` · p. ${p.page}` : ""}{p.section ? ` · ${p.section}` : ""} <span className="text-xs text-slate-500 dark:text-slate-400">relevance {p.score}</span>
 									<span className="mt-1 block whitespace-pre-wrap text-xs">{p.snippet}</span>
 								</li>
 							))}
 						</ul>
-					) : <p className="mt-2 text-sm text-slate-500">No passage is relevant enough (threshold {s.settings.min_score}). {hits.flags.includes("knowledge_base_unavailable") ? "The vector store is unavailable." : ""}</p>
+					) : <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">No passage is relevant enough (threshold {s.settings.min_score}). {hits.flags.includes("knowledge_base_unavailable") ? "The vector store is unavailable." : ""}</p>
 				) : null}
 			</Card>
 			<Card title="AI usage (last 30 days, content-free)">
@@ -212,7 +212,7 @@ export default function KnowledgePanel() {
 								</tr>
 							))}
 						</Table>
-					) : <p className="text-sm text-slate-500">{usage.data.note ?? "No AI calls in this period."}</p>
+					) : <p className="text-sm text-slate-500 dark:text-slate-400">{usage.data.note ?? "No AI calls in this period."}</p>
 				) : null}
 			</Card>
 		</div>

@@ -144,7 +144,7 @@ function RichEditor(props: Props) {
 	return (
 		<div className="relative min-h-[18rem] overflow-hidden rounded-lg border border-slate-300 dark:border-white/20">
 			{status === "loading" ? (
-				<p className="absolute inset-0 grid place-items-center text-xs text-slate-500" role="status">
+				<p className="absolute inset-0 grid place-items-center text-xs text-slate-500 dark:text-slate-400" role="status">
 					Loading the code editor…
 				</p>
 			) : null}

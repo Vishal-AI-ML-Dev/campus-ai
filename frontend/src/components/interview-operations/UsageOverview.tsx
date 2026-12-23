@@ -37,7 +37,7 @@ function Breakdown({ title, rows, label }: { title: string; rows: BreakdownRow[]
 			{rows.length === 0 ? (
 				<p className="mt-2 text-sm text-slate-500 dark:text-slate-400">No AI calls in this period.</p>
 			) : (
-				<div className="mt-2 overflow-x-auto">
+				<div role="region" aria-label="Table, scrolls sideways" tabIndex={0} className="mt-2 overflow-x-auto">
 					<table className="w-full text-left text-sm">
 						<thead className="text-xs text-slate-500 dark:text-slate-400">
 							<tr>
@@ -84,19 +84,21 @@ function DailyChart({ data }: { data: UsageSummary["daily"] }) {
 				))}
 			</div>
 			{/* Text equivalent for screen readers. */}
-			<table className="sr-only">
-				<caption>AI calls per day</caption>
-				<tbody>
-					{data.map((d) => (
-						<tr key={d.day}>
-							<th scope="row">{d.day}</th>
-							<td>{d.ai_calls} calls</td>
-							<td>{d.ai_failures} failures</td>
-							<td>{d.sessions_created} interviews</td>
-						</tr>
-					))}
-				</tbody>
-			</table>
+			<div className="sr-only">
+				<table>
+					<caption>AI calls per day</caption>
+					<tbody>
+						{data.map((d) => (
+							<tr key={d.day}>
+								<th scope="row">{d.day}</th>
+								<td>{d.ai_calls} calls</td>
+								<td>{d.ai_failures} failures</td>
+								<td>{d.sessions_created} interviews</td>
+							</tr>
+						))}
+					</tbody>
+				</table>
+			</div>
 			<p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
 				Amber days had at least one failed AI call.
 			</p>

@@ -113,6 +113,7 @@ export default function ClassAnalyticsPanel() {
                 Students {bandFilter ? `(${bandFilter} risk)` : "by risk"}
               </h2>
               <select
+                aria-label="Show students by risk band"
                 value={bandFilter}
                 onChange={(e) => onBand(e.target.value as RiskBand | "")}
                 className="rounded border border-gray-300 dark:border-white/15 px-2 py-1 text-sm"
@@ -207,7 +208,7 @@ function RiskTable({ rows }: { rows: StudentRisk[] }) {
     return <p className="text-sm text-gray-500 dark:text-slate-400">No students to show.</p>;
   }
   return (
-    <div className="overflow-x-auto rounded-lg border border-gray-200 dark:border-white/10">
+    <div role="region" aria-label="Table, scrolls sideways" tabIndex={0} className="overflow-x-auto rounded-lg border border-gray-200 dark:border-white/10">
       <table className="min-w-full divide-y divide-gray-200 dark:divide-white/10 text-sm">
         <thead className="bg-gray-50 dark:bg-slate-950 text-left text-xs uppercase text-gray-500 dark:text-slate-400">
           <tr>
@@ -250,7 +251,7 @@ function RiskTable({ rows }: { rows: StudentRisk[] }) {
                     ))}
                   </div>
                 ) : (
-                  <span className="text-gray-400 dark:text-slate-500">No flags</span>
+                  <span className="text-gray-500 dark:text-slate-400">No flags</span>
                 )}
               </td>
             </tr>

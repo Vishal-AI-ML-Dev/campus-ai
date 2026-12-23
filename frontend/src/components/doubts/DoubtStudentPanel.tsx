@@ -55,8 +55,8 @@ export default function DoubtStudentPanel({ me }: { me: MeUser }) {
 
 	const statusBadge = (resolved: boolean) =>
 		resolved
-			? "shrink-0 rounded-full bg-green-100 px-2 py-0.5 text-xs text-green-700"
-			: "shrink-0 rounded-full bg-amber-100 px-2 py-0.5 text-xs text-amber-700"
+			? "shrink-0 rounded-full bg-green-100 px-2 py-0.5 text-xs text-green-800"
+			: "shrink-0 rounded-full bg-amber-100 px-2 py-0.5 text-xs text-amber-800"
 
 	if (selected !== null) {
 		return (
@@ -109,7 +109,7 @@ export default function DoubtStudentPanel({ me }: { me: MeUser }) {
 						required
 					/>
 					{formError ? (
-						<p className="text-sm text-red-600">{formError}</p>
+						<p role="alert" className="text-sm text-red-600 dark:text-red-300">{formError}</p>
 					) : null}
 					<button
 						type="submit"

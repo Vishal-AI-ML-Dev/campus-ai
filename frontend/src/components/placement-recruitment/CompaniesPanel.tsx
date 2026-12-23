@@ -161,7 +161,7 @@ export default function CompaniesPanel() {
 							<tr key={c.id}>
 								<td className={td}>
 									<div className="font-medium">{c.company_name}</div>
-									<div className="text-xs text-slate-500">{c.headquarters ?? ""}</div>
+									<div className="text-xs text-slate-500 dark:text-slate-400">{c.headquarters ?? ""}</div>
 								</td>
 								<td className={td}>{c.industry ?? "—"}</td>
 								<td className={td}>
@@ -236,14 +236,14 @@ function CompanyDetailCard({ id, onChanged }: { id: number; onChanged: () => voi
 				</form>
 			) : (
 				<dl className="grid gap-2 text-sm sm:grid-cols-2">
-					<div><dt className="text-xs text-slate-500">Industry</dt><dd>{c.industry ?? "—"}</dd></div>
-					<div><dt className="text-xs text-slate-500">Headquarters</dt><dd>{c.headquarters ?? "—"}</dd></div>
-					<div><dt className="text-xs text-slate-500">Website</dt><dd>{website ? <a className="text-indigo-600 hover:underline dark:text-indigo-300" href={website} target="_blank" rel="noopener noreferrer">{c.website}</a> : "—"}</dd></div>
-					<div><dt className="text-xs text-slate-500">Contact</dt><dd>{[c.contact_name, c.contact_email, c.contact_phone].filter(Boolean).join(" · ") || "—"}</dd></div>
-					<div><dt className="text-xs text-slate-500">Verification</dt><dd>{verificationLabel(c.verification_status)}{c.verified_by_name ? ` by ${c.verified_by_name} on ${fmtDate(c.verified_at)}` : ""}{c.verification_note ? ` — ${c.verification_note}` : ""}</dd></div>
-					<div><dt className="text-xs text-slate-500">Placed students (accepted offers)</dt><dd>{c.placed_students}</dd></div>
-					{c.about ? <div className="sm:col-span-2"><dt className="text-xs text-slate-500">About</dt><dd className="whitespace-pre-line">{c.about}</dd></div> : null}
-					{!c.is_active && c.status_note ? <div className="sm:col-span-2"><dt className="text-xs text-slate-500">Deactivation reason</dt><dd>{c.status_note}</dd></div> : null}
+					<div><dt className="text-xs text-slate-500 dark:text-slate-400">Industry</dt><dd>{c.industry ?? "—"}</dd></div>
+					<div><dt className="text-xs text-slate-500 dark:text-slate-400">Headquarters</dt><dd>{c.headquarters ?? "—"}</dd></div>
+					<div><dt className="text-xs text-slate-500 dark:text-slate-400">Website</dt><dd>{website ? <a className="text-indigo-600 underline dark:text-indigo-300" href={website} target="_blank" rel="noopener noreferrer">{c.website}</a> : "—"}</dd></div>
+					<div><dt className="text-xs text-slate-500 dark:text-slate-400">Contact</dt><dd>{[c.contact_name, c.contact_email, c.contact_phone].filter(Boolean).join(" · ") || "—"}</dd></div>
+					<div><dt className="text-xs text-slate-500 dark:text-slate-400">Verification</dt><dd>{verificationLabel(c.verification_status)}{c.verified_by_name ? ` by ${c.verified_by_name} on ${fmtDate(c.verified_at)}` : ""}{c.verification_note ? ` — ${c.verification_note}` : ""}</dd></div>
+					<div><dt className="text-xs text-slate-500 dark:text-slate-400">Placed students (accepted offers)</dt><dd>{c.placed_students}</dd></div>
+					{c.about ? <div className="sm:col-span-2"><dt className="text-xs text-slate-500 dark:text-slate-400">About</dt><dd className="whitespace-pre-line">{c.about}</dd></div> : null}
+					{!c.is_active && c.status_note ? <div className="sm:col-span-2"><dt className="text-xs text-slate-500 dark:text-slate-400">Deactivation reason</dt><dd>{c.status_note}</dd></div> : null}
 				</dl>
 			)}
 			<div className="mt-4 flex flex-wrap gap-2">
@@ -275,9 +275,9 @@ function CompanyDetailCard({ id, onChanged }: { id: number; onChanged: () => voi
 			</div>
 			{showHistory ? <div className="mt-3"><HistoryList path={`${API}/companies/${c.id}/history`} /></div> : null}
 
-			<h4 className="mt-6 text-sm font-semibold">Placement history</h4>
+			<h3 className="mt-6 text-sm font-semibold">Placement history</h3>
 			{c.drives.length === 0 ? (
-				<p className="text-sm text-slate-500">No drives linked to this company yet.</p>
+				<p className="text-sm text-slate-500 dark:text-slate-400">No drives linked to this company yet.</p>
 			) : (
 				<Table head={["Drive", "Status", "Applications", "Selected", "Offers accepted", "Created"]}>
 					{c.drives.map((d) => (
@@ -332,8 +332,8 @@ function RecruitersOfCompany({ company }: { company: CompanyDetail }) {
 		}, "Recruiter recorded. A record does not give portal access.")
 	return (
 		<div className="mt-6">
-			<h4 className="text-sm font-semibold">Recruiters</h4>
-			<p className="text-xs text-slate-500">
+			<h3 className="text-sm font-semibold">Recruiters</h3>
+			<p className="text-xs text-slate-500 dark:text-slate-400">
 				Recording a recruiter never creates a login. Portal access is only given through a single-use invite link, and only for a verified, active company.
 			</p>
 			{action.error ? <Notice kind="error">{action.error}</Notice> : null}
@@ -348,7 +348,7 @@ function RecruitersOfCompany({ company }: { company: CompanyDetail }) {
 			{(res.data ?? []).length > 0 ? (
 				<RecruiterTable rows={res.data ?? []} onChanged={res.reload} onInvite={setInvite} />
 			) : !res.loading ? (
-				<p className="mt-2 text-sm text-slate-500">No recruiters recorded.</p>
+				<p className="mt-2 text-sm text-slate-500 dark:text-slate-400">No recruiters recorded.</p>
 			) : null}
 			<form
 				className="mt-3 space-y-2"
@@ -455,7 +455,7 @@ export function RecruitersPanel() {
 	const paged = usePaged<RecruiterRecord>(`${API}/recruiters${query({ q: q.trim() })}`)
 	return (
 		<Card title="Recruiters (all companies)">
-			<p className="mb-3 text-xs text-slate-500">Add recruiters from a company&apos;s page. A recruiter record is not a login.</p>
+			<p className="mb-3 text-xs text-slate-500 dark:text-slate-400">Add recruiters from a company&apos;s page. A recruiter record is not a login.</p>
 			{invite ? (
 				<Notice kind="success">
 					Invite link for {invite.email} (shown once): <code className="break-all">{typeof window !== "undefined" ? window.location.origin : ""}{invite.path}</code>

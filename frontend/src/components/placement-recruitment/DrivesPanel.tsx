@@ -160,7 +160,7 @@ function DriveFormFields({ form, setForm, options }: { form: DriveForm; setForm:
 					<label className="flex items-center gap-2"><input type="checkbox" checked={form.exclude_placed} onChange={(e) => setForm({ ...form, exclude_placed: e.target.checked })} /> Exclude already-placed students</label>
 				</div>
 				<div className="sm:col-span-3">
-					<span className="text-sm text-slate-500">Eligible departments (none selected = all)</span>
+					<span className="text-sm text-slate-500 dark:text-slate-400">Eligible departments (none selected = all)</span>
 					<div className="mt-1 flex flex-wrap gap-3 text-sm">
 						{options.departments.map((d) => (
 							<label key={d.id} className="flex items-center gap-1">
@@ -241,7 +241,7 @@ export default function DrivesPanel() {
 					<Table head={["Drive", "Company", "Status", "Applications", "Shortlisted", "In interview", "Selected", "Offers accepted", ""]}>
 						{paged.rows.map((d) => (
 							<tr key={d.id}>
-								<td className={td}><div className="font-medium">{d.role_title}</div><div className="text-xs text-slate-500">{label(d.employment_type)} · {lpa(d.package_lpa)}</div></td>
+								<td className={td}><div className="font-medium">{d.role_title}</div><div className="text-xs text-slate-500 dark:text-slate-400">{label(d.employment_type)} · {lpa(d.package_lpa)}</div></td>
 								<td className={td}>{d.company_name} {d.company_id ? <StatusBadge tone={d.company_verified ? "green" : "amber"} value={d.company_verified ? "verified" : "pending"} /> : null}</td>
 								<td className={td}><StatusBadge tone={lifecycleTone(d.settings.lifecycle)} value={d.settings.lifecycle} /></td>
 								<td className={td}>{d.counts.applications}</td>
@@ -310,13 +310,13 @@ function DriveDetail({ id, options, onChanged }: { id: number; options: Options;
 				</form>
 			) : (
 				<dl className="grid gap-2 text-sm sm:grid-cols-3">
-					<div><dt className="text-xs text-slate-500">Employment</dt><dd>{label(d.employment_type)}</dd></div>
-					<div><dt className="text-xs text-slate-500">CTC</dt><dd>{lpa(d.package_lpa)}{d.ctc_details ? ` (${d.ctc_details})` : ""}</dd></div>
-					<div><dt className="text-xs text-slate-500">Location</dt><dd>{d.location ?? "—"}</dd></div>
-					<div><dt className="text-xs text-slate-500">Drive date</dt><dd>{fmtDate(d.drive_date)}</dd></div>
-					<div><dt className="text-xs text-slate-500">Vacancies</dt><dd>{d.vacancies ?? "—"}</dd></div>
-					<div><dt className="text-xs text-slate-500">Applications close</dt><dd>{fmtDateTime(d.settings.applications_close_at)}</dd></div>
-					<div className="sm:col-span-3"><dt className="text-xs text-slate-500">Eligibility</dt><dd>
+					<div><dt className="text-xs text-slate-500 dark:text-slate-400">Employment</dt><dd>{label(d.employment_type)}</dd></div>
+					<div><dt className="text-xs text-slate-500 dark:text-slate-400">CTC</dt><dd>{lpa(d.package_lpa)}{d.ctc_details ? ` (${d.ctc_details})` : ""}</dd></div>
+					<div><dt className="text-xs text-slate-500 dark:text-slate-400">Location</dt><dd>{d.location ?? "—"}</dd></div>
+					<div><dt className="text-xs text-slate-500 dark:text-slate-400">Drive date</dt><dd>{fmtDate(d.drive_date)}</dd></div>
+					<div><dt className="text-xs text-slate-500 dark:text-slate-400">Vacancies</dt><dd>{d.vacancies ?? "—"}</dd></div>
+					<div><dt className="text-xs text-slate-500 dark:text-slate-400">Applications close</dt><dd>{fmtDateTime(d.settings.applications_close_at)}</dd></div>
+					<div className="sm:col-span-3"><dt className="text-xs text-slate-500 dark:text-slate-400">Eligibility</dt><dd>
 						CGPA ≥ {d.min_cgpa}; attendance ≥ {d.min_attendance}%
 						{d.settings.max_active_backlogs !== null ? `; backlogs ≤ ${d.settings.max_active_backlogs}` : ""}
 						{d.settings.graduation_years.length ? `; batches ${d.settings.graduation_years.join(", ")}` : ""}
@@ -325,9 +325,9 @@ function DriveDetail({ id, options, onChanged }: { id: number; options: Options;
 						{d.require_active_enrollment ? "; active enrolment" : ""}
 						{d.settings.exclude_placed ? "; not yet placed" : ""}
 					</dd></div>
-					{d.description ? <div className="sm:col-span-3"><dt className="text-xs text-slate-500">Description</dt><dd className="whitespace-pre-line">{d.description}</dd></div> : null}
-					{d.selection_process ? <div className="sm:col-span-3"><dt className="text-xs text-slate-500">Selection process</dt><dd className="whitespace-pre-line">{d.selection_process}</dd></div> : null}
-					{d.cancel_reason ? <div className="sm:col-span-3"><dt className="text-xs text-slate-500">Cancellation reason</dt><dd>{d.cancel_reason}</dd></div> : null}
+					{d.description ? <div className="sm:col-span-3"><dt className="text-xs text-slate-500 dark:text-slate-400">Description</dt><dd className="whitespace-pre-line">{d.description}</dd></div> : null}
+					{d.selection_process ? <div className="sm:col-span-3"><dt className="text-xs text-slate-500 dark:text-slate-400">Selection process</dt><dd className="whitespace-pre-line">{d.selection_process}</dd></div> : null}
+					{d.cancel_reason ? <div className="sm:col-span-3"><dt className="text-xs text-slate-500 dark:text-slate-400">Cancellation reason</dt><dd>{d.cancel_reason}</dd></div> : null}
 				</dl>
 			)}
 			<div className="mt-4 flex flex-wrap gap-2">
@@ -360,8 +360,8 @@ function Applicants({ drive, onChanged }: { drive: RecruitmentDrive; onChanged: 
 		}, `Application ${label(to).toLowerCase()}.`)
 	return (
 		<div className="mt-6">
-			<h4 className="text-sm font-semibold">Applicants and shortlisting</h4>
-			<p className="text-xs text-slate-500">Eligibility shown is evaluated now by the server; the application keeps its apply-time snapshot (open a row).</p>
+			<h3 className="text-sm font-semibold">Applicants and shortlisting</h3>
+			<p className="text-xs text-slate-500 dark:text-slate-400">Eligibility shown is evaluated now by the server; the application keeps its apply-time snapshot (open a row).</p>
 			{action.error ? <Notice kind="error">{action.error}</Notice> : null}
 			{action.success ? <Notice kind="success">{action.success}</Notice> : null}
 			<div className="my-2 grid gap-2 sm:grid-cols-3">
@@ -376,12 +376,12 @@ function Applicants({ drive, onChanged }: { drive: RecruitmentDrive; onChanged: 
 				</select>
 			</div>
 			{paged.error ? <ErrorState message={paged.error} onRetry={paged.reload} /> : paged.rows.length === 0 && !paged.loading ? (
-				<p className="text-sm text-slate-500">No applications.</p>
+				<p className="text-sm text-slate-500 dark:text-slate-400">No applications.</p>
 			) : (
 				<Table head={["Student", "Department", "Status", "Eligible now", "Offer", ""]}>
 					{paged.rows.map((a) => (
 						<tr key={a.application_id}>
-							<td className={td}>{a.full_name}{a.roll_number ? <div className="text-xs text-slate-500">{a.roll_number}</div> : null}</td>
+							<td className={td}>{a.full_name}{a.roll_number ? <div className="text-xs text-slate-500 dark:text-slate-400">{a.roll_number}</div> : null}</td>
 							<td className={td}>{a.department_name ?? "—"}</td>
 							<td className={td}><StatusBadge tone={stageTone(a.status)} value={a.status} /></td>
 							<td className={td}>{a.eligible ? "Yes" : <span title={a.failed_criteria.join(", ")}>No ({a.failed_criteria.join(", ")})</span>}</td>
@@ -411,15 +411,15 @@ function ApplicationPanel({ id }: { id: number }) {
 	return (
 		<div className="mt-3 rounded-xl border border-slate-100 p-3 text-sm dark:border-white/5">
 			<div className="flex flex-wrap items-center gap-2 font-medium">{a.student_name} <StatusBadge tone={stageTone(a.stage)} value={a.stage} /></div>
-			<h5 className="mt-2 text-xs font-semibold uppercase text-slate-500">Eligibility at application time</h5>
+			<h4 className="mt-2 text-xs font-semibold uppercase text-slate-500 dark:text-slate-400">Eligibility at application time</h4>
 			{a.snapshot ? (
 				<ul className="mt-1 space-y-1">
 					{a.snapshot.reasons.map((r) => (
 						<li key={r.criterion}>{r.passed ? "✓" : "✗"} {r.criterion}: {r.detail}</li>
 					))}
 				</ul>
-			) : <p className="text-slate-500">No snapshot (applied before CA-07 was enabled).</p>}
-			<h5 className="mt-2 text-xs font-semibold uppercase text-slate-500">Status history</h5>
+			) : <p className="text-slate-500 dark:text-slate-400">No snapshot (applied before CA-07 was enabled).</p>}
+			<h4 className="mt-2 text-xs font-semibold uppercase text-slate-500 dark:text-slate-400">Status history</h4>
 			<ul className="mt-1 space-y-1">
 				{a.history.map((h, i) => (
 					<li key={i}>{fmtDateTime(h.created_at)}: {label(h.from_status)} → {label(h.to_status)} ({h.actor_role}){h.note ? ` — ${h.note}` : ""}</li>
@@ -427,7 +427,7 @@ function ApplicationPanel({ id }: { id: number }) {
 			</ul>
 			{a.rounds.length ? (
 				<>
-					<h5 className="mt-2 text-xs font-semibold uppercase text-slate-500">Rounds</h5>
+					<h4 className="mt-2 text-xs font-semibold uppercase text-slate-500 dark:text-slate-400">Rounds</h4>
 					<ul className="mt-1 space-y-1">
 						{a.rounds.map((r) => <li key={r.round_id}>{r.sequence}. {r.round_name}: {label(r.schedule_status)}, {label(r.outcome)} ({label(r.result_status)})</li>)}
 					</ul>
@@ -457,16 +457,16 @@ function Rounds({ drive }: { drive: RecruitmentDrive }) {
 	}
 	return (
 		<div className="mt-6">
-			<h4 className="text-sm font-semibold">Interview rounds</h4>
+			<h3 className="text-sm font-semibold">Interview rounds</h3>
 			{action.error ? <Notice kind="error">{action.error}</Notice> : null}
 			{action.success ? <Notice kind="success">{action.success}</Notice> : null}
 			{res.error ? <ErrorState message={res.error} onRetry={res.reload} /> : null}
-			{rounds.length === 0 && !res.loading ? <p className="text-sm text-slate-500">No rounds yet.</p> : (
+			{rounds.length === 0 && !res.loading ? <p className="text-sm text-slate-500 dark:text-slate-400">No rounds yet.</p> : (
 				<Table head={["#", "Round", "Status", "Candidates", "Scheduled", "Cleared", "Not cleared", "Pending", ""]}>
 					{rounds.map((r, i) => (
 						<tr key={r.id}>
 							<td className={td}>{r.sequence}</td>
-							<td className={td}>{r.name}<div className="text-xs text-slate-500">{label(r.round_type)}</div></td>
+							<td className={td}>{r.name}<div className="text-xs text-slate-500 dark:text-slate-400">{label(r.round_type)}</div></td>
 							<td className={td}><StatusBadge tone={r.status === "completed" ? "indigo" : r.status === "cancelled" ? "red" : "slate"} value={r.status} /></td>
 							<td className={td}>{r.candidates}</td>
 							<td className={td}>{r.scheduled}</td>
@@ -535,7 +535,7 @@ function RoundCandidates({ drive, round, onChanged }: { drive: RecruitmentDrive;
 	return (
 		<div className="mt-4 rounded-xl border border-slate-100 p-3 dark:border-white/5">
 			<div className="flex flex-wrap items-center justify-between gap-2">
-				<h5 className="font-semibold">{round.sequence}. {round.name}</h5>
+				<h4 className="font-semibold">{round.sequence}. {round.name}</h4>
 				<ConfirmButton
 					label="Publish results"
 					danger={false}
@@ -553,7 +553,7 @@ function RoundCandidates({ drive, round, onChanged }: { drive: RecruitmentDrive;
 			{action.success ? <Notice kind="success">{action.success}</Notice> : null}
 			{editable ? (
 				<div className="mt-2">
-					<p className="text-xs text-slate-500">Add shortlisted candidates. Later rounds accept only students whose published result in the previous round is “cleared”; the server checks this.</p>
+					<p className="text-xs text-slate-500 dark:text-slate-400">Add shortlisted candidates. Later rounds accept only students whose published result in the previous round is “cleared”; the server checks this.</p>
 					<div className="mt-1 flex flex-wrap gap-3 text-sm">
 						{eligibleApps.rows.filter((a) => !inRound.has(a.application_id)).map((a) => (
 							<label key={a.application_id} className="flex items-center gap-1">
@@ -586,12 +586,12 @@ function RoundCandidates({ drive, round, onChanged }: { drive: RecruitmentDrive;
 				</div>
 			) : null}
 			{paged.error ? <ErrorState message={paged.error} onRetry={paged.reload} /> : paged.rows.length === 0 && !paged.loading ? (
-				<p className="mt-2 text-sm text-slate-500">No candidates in this round.</p>
+				<p className="mt-2 text-sm text-slate-500 dark:text-slate-400">No candidates in this round.</p>
 			) : (
 				<Table head={["Student", "Schedule", "Attendance", "Result", ""]}>
 					{paged.rows.map((c) => (
 						<tr key={c.id}>
-							<td className={td}>{c.student_name}<div className="text-xs text-slate-500">{c.department_name ?? ""}</div></td>
+							<td className={td}>{c.student_name}<div className="text-xs text-slate-500 dark:text-slate-400">{c.department_name ?? ""}</div></td>
 							<td className={td}>
 								<StatusBadge tone={c.schedule_status === "scheduled" ? "indigo" : c.schedule_status === "cancelled" ? "red" : "slate"} value={c.schedule_status} />
 								{c.scheduled_start ? <div className="text-xs">{fmtDateTime(c.scheduled_start)} · {c.mode === "online" ? "Online" : c.venue}</div> : null}
@@ -608,7 +608,7 @@ function RoundCandidates({ drive, round, onChanged }: { drive: RecruitmentDrive;
 								</select>
 							</td>
 							<td className={td}>
-								<StatusBadge tone={outcomeTone(c.outcome)} value={c.outcome} /> <span className="text-xs text-slate-500">{label(c.result_status)}{c.score !== null ? ` · ${c.score}` : ""}</span>
+								<StatusBadge tone={outcomeTone(c.outcome)} value={c.outcome} /> <span className="text-xs text-slate-500 dark:text-slate-400">{label(c.result_status)}{c.score !== null ? ` · ${c.score}` : ""}</span>
 							</td>
 							<td className={`${td} space-x-2`}>
 								{editable && c.result_status !== "published" ? <button type="button" className={secondaryBtn} onClick={() => setScheduling(c)}>{c.schedule_status === "scheduled" ? "Reschedule" : "Schedule"}</button> : null}
@@ -662,8 +662,8 @@ function ScheduleForm({ cand, onDone, onCancel }: { cand: Candidate; onDone: () 
 				})
 			}}
 		>
-			<h6 className="text-sm font-semibold">{rescheduling ? "Reschedule" : "Schedule"} — {cand.student_name}</h6>
-			<p className="text-xs text-slate-500">Times are entered in your browser&apos;s time zone and stored in UTC; the server refuses past or overlapping slots.</p>
+			<h5 className="text-sm font-semibold">{rescheduling ? "Reschedule" : "Schedule"} — {cand.student_name}</h5>
+			<p className="text-xs text-slate-500 dark:text-slate-400">Times are entered in your browser&apos;s time zone and stored in UTC; the server refuses past or overlapping slots.</p>
 			<div className="grid gap-2 sm:grid-cols-3">
 				<Field label="Starts"><input type="datetime-local" className={inputClass} value={form.start} onChange={set("start")} /></Field>
 				<Field label="Ends"><input type="datetime-local" className={inputClass} value={form.end} onChange={set("end")} /></Field>
@@ -707,8 +707,8 @@ export function ResultForm({ cand, correct, path, onDone, onCancel }: { cand: Ca
 				})
 			}}
 		>
-			<h6 className="text-sm font-semibold">{correct ? "Correct published result" : "Record result (draft)"} — {cand.student_name}</h6>
-			{correct ? <p className="text-xs text-amber-700 dark:text-amber-300">The old and new values and your reason are kept; the student is told.</p> : <p className="text-xs text-slate-500">Drafts are not shown to the student until the round&apos;s results are published. Interviewer feedback is never shown to students.</p>}
+			<h5 className="text-sm font-semibold">{correct ? "Correct published result" : "Record result (draft)"} — {cand.student_name}</h5>
+			{correct ? <p className="text-xs text-amber-700 dark:text-amber-300">The old and new values and your reason are kept; the student is told.</p> : <p className="text-xs text-slate-500 dark:text-slate-400">Drafts are not shown to the student until the round&apos;s results are published. Interviewer feedback is never shown to students.</p>}
 			<div className="grid gap-2 sm:grid-cols-3">
 				<Field label="Outcome">
 					<select className={inputClass} value={outcome} onChange={(e) => setOutcome(e.target.value)}>

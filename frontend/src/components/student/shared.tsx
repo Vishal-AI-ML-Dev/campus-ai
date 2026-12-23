@@ -21,8 +21,8 @@ export function Pager<T>({ paged, limit = PAGE_SIZE }: { paged: Paged<T>; limit?
 export function Stat({ label, value, hint, tone = "slate" }: { label: string; value: ReactNode; hint?: string; tone?: Tone }) {
 	const color = {
 		slate: "text-slate-900 dark:text-slate-100",
-		green: "text-emerald-600 dark:text-emerald-300",
-		amber: "text-amber-600 dark:text-amber-300",
+		green: "text-emerald-700 dark:text-emerald-300",
+		amber: "text-amber-700 dark:text-amber-300",
 		red: "text-red-600 dark:text-red-300",
 		indigo: "text-indigo-600 dark:text-indigo-300",
 	}[tone]
@@ -30,7 +30,7 @@ export function Stat({ label, value, hint, tone = "slate" }: { label: string; va
 		<div className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-white/10 dark:bg-slate-900">
 			<div className={`text-2xl font-bold ${color}`}>{value}</div>
 			<div className="mt-1 text-xs text-slate-500 dark:text-slate-400">{label}</div>
-			{hint ? <div className="mt-1 text-xs text-slate-400 dark:text-slate-500">{hint}</div> : null}
+			{hint ? <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">{hint}</div> : null}
 		</div>
 	)
 }
@@ -44,7 +44,7 @@ export function AppLink({ href, children, className }: { href: string | null | u
 	const target = internalLink(href)
 	if (!target) return <span className={className}>{children}</span>
 	return (
-		<Link href={target} className={className ?? "text-indigo-600 hover:underline dark:text-indigo-300"}>
+		<Link href={target} className={className ?? "text-indigo-600 underline dark:text-indigo-300"}>
 			{children}
 		</Link>
 	)
@@ -106,7 +106,7 @@ export function DownloadBlobButton({
 				</span>
 			) : null}
 			{done ? (
-				<span role="status" className="mt-1 text-xs text-emerald-600 dark:text-emerald-300">
+				<span role="status" className="mt-1 text-xs text-emerald-700 dark:text-emerald-300">
 					Downloaded {filename}
 				</span>
 			) : null}
@@ -117,7 +117,7 @@ export function DownloadBlobButton({
 export function SectionTitle({ children, aside }: { children: ReactNode; aside?: ReactNode }) {
 	return (
 		<div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-			<h4 className="text-sm font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">{children}</h4>
+			<h3 className="text-sm font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">{children}</h3>
 			{aside}
 		</div>
 	)

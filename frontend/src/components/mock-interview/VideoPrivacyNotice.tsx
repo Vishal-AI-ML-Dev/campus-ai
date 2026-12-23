@@ -40,7 +40,7 @@ export default function VideoPrivacyNotice({
 					type="checkbox"
 					checked={acknowledged}
 					onChange={(e) => onAcknowledgedChange(e.target.checked)}
-					className="mt-0.5 h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+					className="mt-0.5 h-4 w-4 rounded border-slate-300 text-indigo-600 dark:text-indigo-300 focus:ring-indigo-500"
 				/>
 				<span>I understand how my camera and microphone are used in this practice interview.</span>
 			</label>

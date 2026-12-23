@@ -10,7 +10,8 @@
 import { useMemo, useState } from "react"
 import { useRouter } from "next/navigation"
 import Link from "next/link"
-import { api, ApiError } from "@/lib/api"
+import { api } from "@/lib/api"
+import { describeApiError } from "@/lib/apiErrors"
 import ThemeToggle from "@/components/ThemeToggle"
 
 type SignupResponse = { access_token: string; token_type: string }
@@ -75,18 +76,14 @@ export default function CreateInstitutionPage() {
 			})
 			router.push("/dashboard")
 		} catch (err) {
-			setError(
-				err instanceof ApiError
-					? err.message
-					: "Could not create the institution. Is the backend running?",
-			)
+			setError(describeApiError(err, "We couldn't create your institution.").message)
 		} finally {
 			setLoading(false)
 		}
 	}
 
 	return (
-		<div className="relative flex min-h-screen items-center justify-center bg-slate-50 dark:bg-slate-950 px-6 py-10 text-slate-900 dark:text-slate-100">
+		<main className="relative flex min-h-screen items-center justify-center bg-slate-50 dark:bg-slate-950 px-6 py-10 text-slate-900 dark:text-slate-100">
 			<div className="absolute right-4 top-4"><ThemeToggle /></div>
 			<div className="w-full max-w-xl">
 				<Link href="/" className="mb-8 flex items-center justify-center gap-2 font-semibold">
@@ -132,7 +129,7 @@ export default function CreateInstitutionPage() {
 						</div>
 
 						{error && (
-							<p role="alert" className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-600 dark:text-red-300">
+							<p role="alert" className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-700 dark:text-red-300">
 								{error}
 							</p>
 						)}
@@ -148,6 +145,6 @@ export default function CreateInstitutionPage() {
 					<Link href="/login" className="font-medium text-indigo-600 hover:text-indigo-500 dark:text-indigo-300">Sign in</Link>
 				</p>
 			</div>
-		</div>
+		</main>
 	)
 }

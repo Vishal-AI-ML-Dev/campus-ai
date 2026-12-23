@@ -4,6 +4,8 @@
 import { FormEvent, useEffect, useState } from "react";
 
 import { ApiError } from "@/lib/api";
+import { describeApiError, type DescribedApiError } from "@/lib/apiErrors";
+import { LoadFailure } from "@/components/ui/states";
 import SectionPicker from "./SectionPicker";
 import { classroomEnabled } from "@/components/classroom/classroomCore";
 
@@ -45,6 +47,7 @@ export default function LeaveStaffPanel() {
   );
   const [requests, setRequests] = useState<LeaveRequest[]>([]);
   const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState<DescribedApiError | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<number | null>(null);
 
@@ -61,14 +64,14 @@ export default function LeaveStaffPanel() {
 
   function load() {
     setLoading(true);
-    setError(null);
+    setLoadError(null);
     listRequests({
       sectionId,
       status: statusFilter === "all" ? null : statusFilter,
     })
       .then(setRequests)
       .catch((e) =>
-        setError(e instanceof ApiError ? e.message : "Failed to load requests"),
+        setLoadError(describeApiError(e, "We couldn't load the requests.")),
       )
       .finally(() => setLoading(false));
   }
@@ -85,6 +88,7 @@ export default function LeaveStaffPanel() {
 
   async function onDecide(id: number, status: "approved" | "rejected") {
     setBusyId(id);
+    setError(null);
     try {
       const note = status === "rejected" ? rejectNote.trim() || undefined : undefined;
       await decideRequest(id, status, note);
@@ -168,8 +172,10 @@ export default function LeaveStaffPanel() {
           <SectionPicker onSection={setSectionId} />
         </div>
 
-        {error && <p className="text-sm text-red-600">{error}</p>}
-        {loading ? (
+        {error && <p role="alert" className="text-sm text-red-600 dark:text-red-300">{error}</p>}
+        {loadError ? (
+          <LoadFailure failure={loadError} onRetry={load} />
+        ) : loading ? (
           <p className="text-sm text-gray-500 dark:text-slate-400">Loading...</p>
         ) : requests.length === 0 ? (
           <p className="text-sm text-gray-500 dark:text-slate-400">No requests.</p>
@@ -201,7 +207,7 @@ export default function LeaveStaffPanel() {
                     <button
                       disabled={busyId === r.id}
                       onClick={() => onDecide(r.id, "approved")}
-                      className="rounded bg-green-600 px-2.5 py-1 text-xs font-medium text-white disabled:opacity-50"
+                      className="rounded bg-green-700 px-2.5 py-1 text-xs font-medium text-white disabled:opacity-50"
                     >
                       Approve
                     </button>
@@ -244,7 +250,7 @@ export default function LeaveStaffPanel() {
                   </div>
                 )}
                 {r.review_note && (
-                  <p className="mt-1 text-xs text-gray-400 dark:text-slate-500">
+                  <p className="mt-1 text-xs text-gray-500 dark:text-slate-400">
                     Note: {r.review_note}
                   </p>
                 )}
@@ -266,8 +272,8 @@ export default function LeaveStaffPanel() {
           Raise auto-approved on-duty for many students at once. Each gets their
           own record, so attendance condonation stays per-student.
         </p>
-        {bulkError && <p className="text-sm text-red-600">{bulkError}</p>}
-        {bulkMsg && <p className="text-sm text-green-700">{bulkMsg}</p>}
+        {bulkError && <p role="alert" className="text-sm text-red-600 dark:text-red-300">{bulkError}</p>}
+        {bulkMsg && <p className="text-sm text-green-700 dark:text-green-300">{bulkMsg}</p>}
 
         <label className="block text-sm">
           <span className="block text-gray-600 dark:text-slate-300">

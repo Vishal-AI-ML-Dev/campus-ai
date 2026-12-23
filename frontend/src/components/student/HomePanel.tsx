@@ -105,7 +105,7 @@ export default function HomePanel({ hideWhenOff = false }: { hideWhenOff?: boole
 									<div className="flex flex-wrap items-center gap-2">
 										<span className="font-medium">{a.title}</span>
 										{a.section_only ? <ToneBadge tone="indigo">Your section</ToneBadge> : null}
-										<span className="text-xs text-slate-400">{fmtDate(a.created_at)}</span>
+										<span className="text-xs text-slate-500 dark:text-slate-400">{fmtDate(a.created_at)}</span>
 									</div>
 									<p className="mt-0.5 line-clamp-3 whitespace-pre-wrap text-slate-600 dark:text-slate-300">{a.body}</p>
 								</li>
@@ -139,7 +139,7 @@ export default function HomePanel({ hideWhenOff = false }: { hideWhenOff?: boole
 								))}
 							</dd>
 							{d.placement.final_placement ? (
-								<dd className="mt-1 text-xs text-emerald-600 dark:text-emerald-300">
+								<dd className="mt-1 text-xs text-emerald-700 dark:text-emerald-300">
 									Placed: {d.placement.final_placement.role_title} at {d.placement.final_placement.company_name}
 								</dd>
 							) : null}

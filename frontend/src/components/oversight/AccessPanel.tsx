@@ -87,13 +87,13 @@ export default function AccessPanel({ access }: { access: Access }) {
 			</Card>
 			<Card title="Principals">
 				{grants.data.principals.length === 0 ? (
-					<p className="text-sm text-slate-500">No principal access granted. Administrators always see the whole institute.</p>
+					<p className="text-sm text-slate-500 dark:text-slate-400">No principal access granted. Administrators always see the whole institute.</p>
 				) : (
 					<Table head={["Teacher", "Since", ""]}>
 						{grants.data.principals.map((g) => (
 							<tr key={g.id} className="border-t border-slate-100 dark:border-white/5">
 								<td className={td}>
-									{g.user_name} <span className="text-xs text-slate-400">{g.user_email}</span>
+									{g.user_name} <span className="text-xs text-slate-500 dark:text-slate-400">{g.user_email}</span>
 								</td>
 								<td className={td}>{new Date(g.created_at).toLocaleDateString()}</td>
 								<td className={td}>
@@ -106,13 +106,13 @@ export default function AccessPanel({ access }: { access: Access }) {
 			</Card>
 			<Card title="Heads of department">
 				{grants.data.departments.length === 0 ? (
-					<p className="text-sm text-slate-500">No HOD access granted.</p>
+					<p className="text-sm text-slate-500 dark:text-slate-400">No HOD access granted.</p>
 				) : (
 					<Table head={["Teacher", "Department", "Since", ""]}>
 						{grants.data.departments.map((g) => (
 							<tr key={g.id} className="border-t border-slate-100 dark:border-white/5">
 								<td className={td}>
-									{g.user_name} <span className="text-xs text-slate-400">{g.user_email}</span>
+									{g.user_name} <span className="text-xs text-slate-500 dark:text-slate-400">{g.user_email}</span>
 								</td>
 								<td className={td}>{g.department_name}</td>
 								<td className={td}>{new Date(g.created_at).toLocaleDateString()}</td>

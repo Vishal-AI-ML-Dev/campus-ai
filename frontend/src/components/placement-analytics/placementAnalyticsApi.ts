@@ -4,13 +4,6 @@ import { api } from "@/lib/api";
 
 export type Role = "student" | "teacher" | "tpo" | "admin";
 
-export type MeUser = {
-  id: number;
-  email: string;
-  full_name: string;
-  role: Role;
-};
-
 export type PlacementFunnel = {
   applied: number;
   shortlisted: number;
@@ -93,10 +86,6 @@ export function fmt(value: number | null, suffix = ""): string {
 // Format a CTC value in lakhs-per-annum, or "—" when unknown.
 export function fmtLpa(value: number | null): string {
   return value == null ? "—" : `${value} LPA`;
-}
-
-export function getMe(): Promise<MeUser> {
-  return api.get("/auth/me") as Promise<MeUser>;
 }
 
 export function getOverview(): Promise<PlacementAnalytics> {

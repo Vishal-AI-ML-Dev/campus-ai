@@ -29,6 +29,9 @@
 
 import { useCallback, useEffect, useRef, useState } from "react"
 import { api, ApiError } from "@/lib/api"
+import { describeApiError, type DescribedApiError } from "@/lib/apiErrors"
+import { ConfirmButton } from "@/components/institute-admin/ui"
+import { LoadFailure } from "@/components/ui/states"
 
 type Turn = {
 	role: "user" | "assistant"
@@ -64,6 +67,8 @@ export default function MentorPage() {
 	const [messages, setMessages] = useState<Turn[]>([])
 	const [input, setInput] = useState("")
 	const [loading, setLoading] = useState(false)
+	const [listError, setListError] = useState<DescribedApiError | null>(null)
+	const [deletingId, setDeletingId] = useState<number | null>(null)
 	const [error, setError] = useState<string | null>(null)
 	const [provider, setProvider] = useState<string | null>(null)
 	const endRef = useRef<HTMLDivElement | null>(null)
@@ -79,8 +84,9 @@ export default function MentorPage() {
 				"/mentor/conversations",
 			)
 			setConversations(list)
-		} catch {
-			// Non-fatal: the sidebar just stays as-is.
+			setListError(null)
+		} catch (err) {
+			setListError(describeApiError(err, "We couldn't load your saved chats."))
 		}
 	}, [])
 
@@ -117,15 +123,18 @@ export default function MentorPage() {
 		}
 	}
 
-	async function deleteConversation(id: number, e: React.MouseEvent) {
-		e.stopPropagation()
+	async function deleteConversation(id: number) {
 		if (loading) return
+		setDeletingId(id)
+		setError(null)
 		try {
 			await api.delete(`/mentor/conversations/${id}`)
 			if (id === activeId) newChat()
 			await refreshConversations()
-		} catch {
-			// Ignore: a failed delete simply leaves the thread in place.
+		} catch (err) {
+			setError(describeApiError(err, "Could not delete the chat.").message)
+		} finally {
+			setDeletingId(null)
 		}
 	}
 
@@ -206,31 +215,39 @@ export default function MentorPage() {
 					+ New chat
 				</button>
 				<div className="flex-1 space-y-1 overflow-y-auto">
-					{conversations.length === 0 ? (
-						<p className="px-2 py-4 text-center text-xs text-slate-400">
+					{listError ? <LoadFailure failure={listError} onRetry={refreshConversations} /> : null}
+					{listError && conversations.length === 0 ? null : conversations.length === 0 ? (
+						<p className="px-2 py-4 text-center text-xs text-slate-500 dark:text-slate-400">
 							Abhi koi saved chat nahi.
 						</p>
 					) : (
 						conversations.map((c) => (
 							<div
 								key={c.id}
-								onClick={() => selectConversation(c.id)}
-								className={`group flex cursor-pointer items-center justify-between rounded-lg px-2 py-2 text-sm ${
+								className={`flex flex-wrap items-center justify-between gap-2 rounded-lg px-2 py-2 text-sm ${
 									c.id === activeId
 										? "bg-indigo-50 text-indigo-700 dark:bg-indigo-500/10 dark:text-indigo-300"
 									: "text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
 								}`}
 							>
-								<span className="truncate">{c.title}</span>
 								<button
 									type="button"
-									onClick={(e) => deleteConversation(c.id, e)}
-									disabled={loading}
-									aria-label="Delete conversation"
-									className="ml-2 hidden shrink-0 text-slate-400 hover:text-red-500 group-hover:block"
+									onClick={() => selectConversation(c.id)}
+									aria-current={c.id === activeId ? "true" : undefined}
+									className="min-w-0 flex-1 truncate text-left"
 								>
-									×
+									{c.title}
 								</button>
+								<ConfirmButton
+									label="Delete"
+									ariaLabel={`Delete chat: ${c.title}`}
+									prompt="Delete this chat? This cannot be undone."
+									confirmLabel="Yes, delete"
+									disabled={loading}
+									busy={deletingId === c.id}
+									busyLabel="Deleting..."
+									onConfirm={() => deleteConversation(c.id)}
+								/>
 							</div>
 						))
 					)}
@@ -241,7 +258,7 @@ export default function MentorPage() {
 			<div className="flex min-w-0 flex-1 flex-col">
 				<div className="flex flex-wrap items-center justify-between gap-2">
 					<div>
-						<h2 className="text-2xl font-bold">AI Career Mentor</h2>
+						<h1 className="text-2xl font-bold">AI Career Mentor</h1>
 						<p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
 							Grounded only on your verified profile - skills, projects,
 							attendance, and CGPA.
@@ -258,7 +275,7 @@ export default function MentorPage() {
 							+ New
 						</button>
 						{provider && (
-							<span className="rounded-full bg-slate-100 dark:bg-slate-800 px-2 py-0.5 text-xs text-slate-500 dark:text-slate-400">
+							<span className="rounded-full bg-slate-100 dark:bg-slate-800 px-2 py-0.5 text-xs text-slate-600 dark:text-slate-400">
 								{provider}
 							</span>
 						)}
@@ -319,7 +336,7 @@ export default function MentorPage() {
 				</div>
 
 				{error && (
-					<p className="mt-3 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-700 dark:text-red-300">
+					<p role="alert" className="mt-3 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-700 dark:text-red-300">
 						{error}
 					</p>
 				)}

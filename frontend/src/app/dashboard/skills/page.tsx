@@ -20,6 +20,7 @@ import { api } from "@/lib/api"
 import { describeApiError, isRetryableStatus, logApiError } from "@/lib/apiErrors"
 import { useApiResource } from "@/lib/useApiResource"
 import { ErrorState } from "@/components/ui/states"
+import { ConfirmButton } from "@/components/institute-admin/ui"
 
 type SkillStatus = "pending" | "verified" | "flagged"
 
@@ -39,8 +40,8 @@ type SkillForm = { name: string; evidence_url: string; evidence_note: string }
 const EMPTY_FORM: SkillForm = { name: "", evidence_url: "", evidence_note: "" }
 
 const STATUS_STYLES: Record<SkillStatus, string> = {
-	pending: "bg-amber-500/15 text-amber-600 dark:text-amber-300",
-	verified: "bg-emerald-500/15 text-emerald-600 dark:text-emerald-300",
+	pending: "bg-amber-500/15 text-amber-800 dark:text-amber-300",
+	verified: "bg-emerald-500/15 text-emerald-800 dark:text-emerald-300",
 	flagged: "bg-red-500/15 text-red-700 dark:text-red-300",
 }
 
@@ -54,6 +55,7 @@ export default function SkillsPage() {
 	const skills = list.data ?? []
 	const [submitting, setSubmitting] = useState(false)
 	const [error, setError] = useState<string | null>(null)
+	const [deletingId, setDeletingId] = useState<number | null>(null)
 	const [form, setForm] = useState<SkillForm>(EMPTY_FORM)
 	const fieldId = useId()
 
@@ -84,6 +86,7 @@ export default function SkillsPage() {
 	}
 
 	async function remove(skill: Skill) {
+		setDeletingId(skill.id)
 		setError(null)
 		try {
 			await api.delete(`/skills/${skill.id}`)
@@ -91,6 +94,8 @@ export default function SkillsPage() {
 		} catch (err) {
 			logApiError("DELETE /skills/{id}", err)
 			setError(describeApiError(err, "Could not delete the skill.").message)
+		} finally {
+			setDeletingId(null)
 		}
 	}
 
@@ -99,7 +104,7 @@ export default function SkillsPage() {
 
 	return (
 		<div>
-			<h2 className="text-2xl font-bold">My Skills</h2>
+			<h1 className="text-2xl font-bold">My Skills</h1>
 			<p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
 				Claim a skill with proof. A mentor verifies it — only verified skills
 				count toward your resume and placement eligibility.
@@ -195,12 +200,15 @@ export default function SkillsPage() {
 												: "pending"}
 										</span>
 									</div>
-									<button
-										onClick={() => remove(skill)}
-										className="rounded-lg border border-slate-300 dark:border-white/15 px-3 py-1 text-xs transition hover:bg-slate-100 dark:hover:bg-white/10"
-									>
-										Delete
-									</button>
+									<ConfirmButton
+										label="Delete"
+										ariaLabel={`Delete ${skill.name}`}
+										prompt={`Delete the skill "${skill.name}"? This cannot be undone.`}
+										confirmLabel="Yes, delete"
+										busy={deletingId === skill.id}
+										busyLabel="Deleting..."
+										onConfirm={() => remove(skill)}
+									/>
 								</div>
 
 								{skill.evidence_note && (

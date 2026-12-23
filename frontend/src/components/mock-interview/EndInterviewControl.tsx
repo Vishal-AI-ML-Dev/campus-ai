@@ -70,7 +70,7 @@ export default function EndInterviewControl({
 				}
 			}}
 		>
-			<span className="text-xs text-slate-500">End now?</span>
+			<span className="text-xs text-slate-500 dark:text-slate-400">End now?</span>
 			<button
 				type="button"
 				onClick={confirm}

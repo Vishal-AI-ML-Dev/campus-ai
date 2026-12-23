@@ -148,7 +148,7 @@ function CorrectForm({ recordId, current, onDone }: { recordId: number; current:
 	const problem = reasonProblem(reason) ?? (status === current ? "Choose a different status." : null)
 	return (
 		<div className="mt-4 rounded-xl border border-slate-200 p-4 dark:border-white/10">
-			<h4 className="font-medium">Correct attendance (currently {current ?? "-"})</h4>
+			<h3 className="font-medium">Correct attendance (currently {current ?? "-"})</h3>
 			<div className="mt-2 grid gap-3 sm:grid-cols-2">
 				<Field label="New status">
 					<select className={inputClass} value={status} onChange={(e) => setStatus(e.target.value as AttendanceStatus)}>
@@ -187,7 +187,7 @@ function CorrectForm({ recordId, current, onDone }: { recordId: number; current:
 						))}
 					</ul>
 				) : (
-					<p className="text-xs text-slate-500">No corrections yet.</p>
+					<p className="text-xs text-slate-500 dark:text-slate-400">No corrections yet.</p>
 				)}
 			</div>
 		</div>

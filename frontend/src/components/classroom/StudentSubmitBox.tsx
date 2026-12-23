@@ -136,7 +136,7 @@ export default function StudentSubmitBox({
 							onChange={(e) => setFile(e.target.files?.[0] ?? null)}
 						/>
 					</label>
-					{fProblem ? <p className="text-xs text-red-600 dark:text-red-300">{fProblem}</p> : null}
+					{fProblem ? <p role="alert" className="text-xs text-red-700 dark:text-red-300">{fProblem}</p> : null}
 					<button type="button" className={primaryBtn} disabled={!canSend} onClick={submit}>
 						{busy ? "Submitting…" : s ? "Submit new version" : "Submit"}
 					</button>

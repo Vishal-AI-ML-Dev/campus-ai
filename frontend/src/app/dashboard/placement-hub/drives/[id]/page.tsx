@@ -152,9 +152,9 @@ function DriveManager({ driveId, role }: { driveId: number; role: Role }) {
 				<div className="flex flex-wrap items-start justify-between gap-3">
 					<div className="min-w-0">
 						<div className="flex flex-wrap items-center gap-2">
-							<h2 id="drive-h" className="text-2xl font-bold">
+							<h1 id="drive-h" className="text-2xl font-bold">
 								{d.company_name}
-							</h2>
+							</h1>
 							<LifecyclePill lifecycle={s.lifecycle} />
 						</div>
 						<p className="text-slate-600 dark:text-slate-300">

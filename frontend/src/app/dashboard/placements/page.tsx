@@ -66,11 +66,11 @@ type MyApplication = {
 
 const STATUS_STYLES: Record<AppStatus, string> = {
 	applied: "bg-slate-500/15 text-slate-600 dark:text-slate-300",
-	shortlisted: "bg-amber-500/15 text-amber-600 dark:text-amber-300",
-	selected: "bg-emerald-500/15 text-emerald-600 dark:text-emerald-300",
+	shortlisted: "bg-amber-500/15 text-amber-800 dark:text-amber-300",
+	selected: "bg-emerald-500/15 text-emerald-800 dark:text-emerald-300",
 	rejected: "bg-red-500/15 text-red-700 dark:text-red-300",
 	// Phase 9.2: only set by a student withdrawal (placement management).
-	withdrawn: "bg-slate-500/10 text-slate-500 dark:text-slate-400",
+	withdrawn: "bg-slate-500/10 text-slate-600 dark:text-slate-400",
 }
 
 export default function PlacementsPage() {
@@ -144,16 +144,16 @@ export default function PlacementsPage() {
 
 	return (
 		<div>
-			<h2 className="text-2xl font-bold">Placements</h2>
+			<h1 className="text-2xl font-bold">Placements</h1>
 			<p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
 				Browse open drives, check your eligibility on verified data, and apply.
 			</p>
 
 			<div className="mt-6 flex gap-2">
-				<button onClick={() => setTab("open")} className={tabClass(tab === "open")}>
+				<button aria-pressed={tab === "open"} onClick={() => setTab("open")} className={tabClass(tab === "open")}>
 					Open drives
 				</button>
-				<button onClick={() => setTab("mine")} className={tabClass(tab === "mine")}>
+				<button aria-pressed={tab === "mine"} onClick={() => setTab("mine")} className={tabClass(tab === "mine")}>
 					My applications
 				</button>
 			</div>
@@ -164,7 +164,7 @@ export default function PlacementsPage() {
 				</p>
 			)}
 			{notice && (
-				<p className="mt-4 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-600 dark:text-emerald-300">
+				<p className="mt-4 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-700 dark:text-emerald-300">
 					{notice}
 				</p>
 			)}
@@ -202,9 +202,9 @@ export default function PlacementsPage() {
 									>
 										<div className="flex flex-wrap items-start justify-between gap-3">
 											<div>
-												<h3 className="text-lg font-semibold">
+												<h2 className="text-lg font-semibold">
 													{drive.company_name}
-												</h3>
+												</h2>
 												<p className="text-sm text-slate-600 dark:text-slate-300">
 													{drive.role_title}
 													{drive.location ? ` · ${drive.location}` : ""}
@@ -260,7 +260,7 @@ export default function PlacementsPage() {
 													<span
 														className={`rounded-full px-2 py-0.5 text-xs ${
 														result.eligible
-															? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-300"
+															? "bg-emerald-500/15 text-emerald-800 dark:text-emerald-300"
 															: "bg-red-500/15 text-red-700 dark:text-red-300"
 													}`}
 													>
@@ -278,7 +278,7 @@ export default function PlacementsPage() {
 															key={reason.criterion}
 															className={`rounded-md px-2 py-1 text-xs ${
 															reason.passed
-																? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-300"
+																? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
 																: "bg-red-500/10 text-red-700 dark:text-red-300"
 														}`}
 														>

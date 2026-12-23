@@ -45,9 +45,9 @@ function ProfileCard() {
 	return (
 		<section aria-labelledby="profile-h" className={cardClass}>
 			<div className="flex flex-wrap items-center justify-between gap-2">
-				<h3 id="profile-h" className="text-lg font-semibold">
+				<h2 id="profile-h" className="text-lg font-semibold">
 					My placement profile
-				</h3>
+				</h2>
 				<div className="flex flex-wrap gap-2 text-xs">
 					<span className="rounded-full bg-slate-500/15 px-2 py-0.5">
 						Status: {PLACEMENT_STATUS_LABEL[profile.placement_status]}
@@ -86,9 +86,9 @@ function Opportunities() {
 	return (
 		<section aria-labelledby="opp-h" className="mt-6">
 			<div className="flex flex-wrap items-center justify-between gap-2">
-				<h3 id="opp-h" className="text-lg font-semibold">
+				<h2 id="opp-h" className="text-lg font-semibold">
 					Opportunities
-				</h3>
+				</h2>
 				<div role="group" aria-label="Which drives to show" className="flex gap-1 text-sm">
 					{(["open", "all"] as const).map((s) => (
 						<button
@@ -119,7 +119,7 @@ function Opportunities() {
 							<li key={d.id} className={cardClass}>
 								<div className="flex flex-wrap items-start justify-between gap-2">
 									<div className="min-w-0">
-										<h4 className="truncate font-semibold">{d.company_name}</h4>
+										<h3 className="truncate font-semibold">{d.company_name}</h3>
 										<p className="text-sm text-slate-600 dark:text-slate-300">
 											{d.role_title}
 											{d.location ? ` · ${d.location}` : ""}
@@ -165,7 +165,7 @@ function HistoryList({ applicationId }: { applicationId: number }) {
 	if (res.error) return <ErrorState message={res.error} onRetry={res.reload} />
 	const events: HistoryEvent[] = res.data ?? []
 	if (!events.length)
-		return <p className="text-xs text-slate-500">No recorded history yet (history starts with the next change).</p>
+		return <p className="text-xs text-slate-500 dark:text-slate-400">No recorded history yet (history starts with the next change).</p>
 	return (
 		<ol className="space-y-1 text-xs">
 			{events.map((e) => (
@@ -206,7 +206,7 @@ function ApplicationRow({ a, onChanged }: { a: MyApplication; onChanged: () => v
 		<li className={cardClass}>
 			<div className="flex flex-wrap items-start justify-between gap-2">
 				<div className="min-w-0">
-					<h4 className="font-semibold">{a.company_name}</h4>
+					<h3 className="font-semibold">{a.company_name}</h3>
 					<p className="text-sm text-slate-600 dark:text-slate-300">{a.role_title}</p>
 					<p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
 						Applied {formatDate(a.applied_at)}
@@ -272,9 +272,9 @@ function Applications() {
 	const res = useAsync("apps", () => placementApi.myApplications())
 	return (
 		<section aria-labelledby="apps-h" className="mt-6">
-			<h3 id="apps-h" className="text-lg font-semibold">
+			<h2 id="apps-h" className="text-lg font-semibold">
 				My applications
-			</h3>
+			</h2>
 			<div className="mt-3">
 				{res.loading && !res.data ? (
 					<SkeletonList rows={2} />
@@ -297,7 +297,7 @@ function Applications() {
 export default function StudentHub() {
 	return (
 		<div>
-			<h2 className="text-2xl font-bold">Placement Hub</h2>
+			<h1 className="text-2xl font-bold">Placement Hub</h1>
 			<p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
 				Your placement profile, open drives, applications and interview preparation.
 			</p>

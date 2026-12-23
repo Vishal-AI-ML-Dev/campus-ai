@@ -34,11 +34,11 @@ const PANELS: Record<TabId, () => ReactElement | null> = {
 export default function ClassroomPage() {
 	const { user, loading } = useCurrentUser()
 	if (!ENABLED) {
-		return <EmptyState title="Classroom is not enabled" description="This build does not include the teacher classroom workspace." />
+		return <EmptyState pageTitle title="Classroom is not enabled" description="This build does not include the teacher classroom workspace." />
 	}
 	if (loading || !user) return <LoadingState />
 	if (user.role !== "teacher" && user.role !== "admin") {
-		return <EmptyState title="Teachers only" description="The classroom workspace is available to teachers and institute administrators." />
+		return <EmptyState pageTitle title="Teachers only" description="The classroom workspace is available to teachers and institute administrators." />
 	}
 	return <Classroom />
 }
@@ -50,7 +50,7 @@ function Classroom() {
 	const Panel = PANELS[tab]
 	return (
 		<div className="mx-auto max-w-6xl">
-			<h2 className="text-2xl font-bold">Classroom</h2>
+			<h1 className="text-2xl font-bold">Classroom</h1>
 			<p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
 				Your assigned classes: attendance, assignments and grading, results, announcements and reports.
 			</p>

@@ -122,7 +122,7 @@ export default function InterviewConsentGate({
 					checked={agreed}
 					disabled={busy !== null || !current.can_decide}
 					onChange={(e) => setAgreed(e.target.checked)}
-					className="mt-0.5 h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+					className="mt-0.5 h-4 w-4 rounded border-slate-300 text-indigo-600 dark:text-indigo-300 focus:ring-indigo-500"
 				/>
 				<span>
 					I agree that the information listed above is sent to CampusAI&apos;s AI service and its AI

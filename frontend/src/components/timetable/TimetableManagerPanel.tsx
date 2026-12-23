@@ -5,6 +5,9 @@
 import { FormEvent, useEffect, useState } from "react"
 
 import { ApiError } from "@/lib/api"
+import { describeApiError, type DescribedApiError } from "@/lib/apiErrors"
+import { ConfirmButton } from "@/components/institute-admin/ui"
+import { LoadFailure } from "@/components/ui/states"
 import SectionPicker from "./SectionPicker"
 import {
   DAYS,
@@ -19,9 +22,11 @@ import {
 function WeekGrid({
   entries,
   onDelete,
+  deletingId = null,
 }: {
   entries: TimetableEntry[]
   onDelete?: (id: number) => void
+  deletingId?: number | null
 }) {
   if (entries.length === 0) {
     return <p className="text-sm text-gray-500 dark:text-slate-400">No classes scheduled.</p>
@@ -42,7 +47,7 @@ function WeekGrid({
               {dayEntries.map((e) => (
                 <li
                   key={e.id}
-                  className="flex items-center justify-between rounded border border-gray-200 dark:border-white/10 px-3 py-2"
+                  className="flex flex-wrap items-center justify-between gap-2 rounded border border-gray-200 dark:border-white/10 px-3 py-2"
                 >
                   <div>
                     <span className="font-medium text-gray-800 dark:text-slate-200">
@@ -57,12 +62,15 @@ function WeekGrid({
                     </span>
                   </div>
                   {onDelete && (
-                    <button
-                      onClick={() => onDelete(e.id)}
-                      className="text-sm text-red-600 hover:underline"
-                    >
-                      Delete
-                    </button>
+                    <ConfirmButton
+                      label="Delete"
+                      ariaLabel={`Delete the ${dayName} ${formatTime(e.start_time)} class`}
+                      prompt={`Delete the ${dayName} ${formatTime(e.start_time)} class from this section's timetable?`}
+                      confirmLabel="Yes, delete"
+                      busy={deletingId === e.id}
+                      busyLabel="Deleting..."
+                      onConfirm={() => onDelete(e.id)}
+                    />
                   )}
                 </li>
               ))}
@@ -78,7 +86,9 @@ export default function TimetableManagerPanel({ role }: { role: string }) {
   const [sectionId, setSectionId] = useState<number | null>(null)
   const [entries, setEntries] = useState<TimetableEntry[]>([])
   const [loading, setLoading] = useState(false)
+  const [loadError, setLoadError] = useState<DescribedApiError | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [deletingId, setDeletingId] = useState<number | null>(null)
 
   const [day, setDay] = useState(0)
   const [start, setStart] = useState("09:00")
@@ -88,14 +98,15 @@ export default function TimetableManagerPanel({ role }: { role: string }) {
   const [formError, setFormError] = useState<string | null>(null)
 
   const [teaching, setTeaching] = useState<TimetableEntry[]>([])
+  const [teachingError, setTeachingError] = useState<DescribedApiError | null>(null)
 
   function load(id: number) {
     setLoading(true)
-    setError(null)
+    setLoadError(null)
     listSectionTimetable(id)
       .then(setEntries)
       .catch((e) =>
-        setError(e instanceof ApiError ? e.message : "Failed to load timetable")
+        setLoadError(describeApiError(e, "We couldn't load the timetable."))
       )
       .finally(() => setLoading(false))
   }
@@ -103,8 +114,13 @@ export default function TimetableManagerPanel({ role }: { role: string }) {
   function loadTeaching() {
     if (role !== "teacher") return
     myTeaching()
-      .then(setTeaching)
-      .catch(() => {})
+      .then((slots) => {
+        setTeaching(slots)
+        setTeachingError(null)
+      })
+      .catch((e) =>
+        setTeachingError(describeApiError(e, "We couldn't load your teaching schedule."))
+      )
   }
 
   useEffect(() => {
@@ -144,12 +160,16 @@ export default function TimetableManagerPanel({ role }: { role: string }) {
   }
 
   async function onDelete(id: number) {
+    setDeletingId(id)
+    setError(null)
     try {
       await deleteEntry(id)
       if (sectionId != null) load(sectionId)
       loadTeaching()
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Failed to delete slot")
+    } finally {
+      setDeletingId(null)
     }
   }
 
@@ -168,7 +188,7 @@ export default function TimetableManagerPanel({ role }: { role: string }) {
           className="space-y-3 rounded-lg border border-gray-200 dark:border-white/10 p-4"
         >
           <h2 className="text-sm font-semibold text-gray-700 dark:text-slate-300">Add a class slot</h2>
-          {formError && <p className="text-sm text-red-600">{formError}</p>}
+          {formError && <p role="alert" className="text-sm text-red-600 dark:text-red-300">{formError}</p>}
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             <label className="text-sm">
               <span className="block text-gray-600 dark:text-slate-300">Day</span>
@@ -222,20 +242,23 @@ export default function TimetableManagerPanel({ role }: { role: string }) {
         </form>
       )}
 
-      {error && <p className="text-sm text-red-600">{error}</p>}
+      {error && <p role="alert" className="text-sm text-red-600 dark:text-red-300">{error}</p>}
 
       {sectionId != null &&
-        (loading ? (
+        (loadError ? (
+          <LoadFailure failure={loadError} onRetry={() => load(sectionId)} />
+        ) : loading ? (
           <p className="text-sm text-gray-500 dark:text-slate-400">Loading...</p>
         ) : (
           <div className="rounded-lg border border-gray-200 dark:border-white/10 p-4">
             <h2 className="mb-3 text-sm font-semibold text-gray-700 dark:text-slate-300">
               Weekly timetable
             </h2>
-            <WeekGrid entries={entries} onDelete={onDelete} />
+            <WeekGrid entries={entries} onDelete={onDelete} deletingId={deletingId} />
           </div>
         ))}
 
+      {teachingError ? <LoadFailure failure={teachingError} onRetry={loadTeaching} /> : null}
       {role === "teacher" && teaching.length > 0 && (
         <div className="rounded-lg border border-gray-200 dark:border-white/10 p-4">
           <h2 className="mb-3 text-sm font-semibold text-gray-700 dark:text-slate-300">

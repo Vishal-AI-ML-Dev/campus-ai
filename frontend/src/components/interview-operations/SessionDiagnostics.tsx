@@ -64,7 +64,7 @@ export default function SessionDiagnostics() {
 					{result.events.length === 0 ? (
 						<p className="text-slate-500 dark:text-slate-400">No AI calls recorded for this interview.</p>
 					) : (
-						<div className="overflow-x-auto">
+						<div role="region" aria-label="Table, scrolls sideways" tabIndex={0} className="overflow-x-auto">
 							<table className="w-full text-left text-xs">
 								<thead className="text-slate-500 dark:text-slate-400">
 									<tr>

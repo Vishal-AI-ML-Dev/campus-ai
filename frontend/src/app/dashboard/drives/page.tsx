@@ -15,6 +15,9 @@
 import { useEffect, useId, useState } from "react"
 import Link from "next/link"
 import { api, ApiError } from "@/lib/api"
+import { describeApiError, type DescribedApiError } from "@/lib/apiErrors"
+import { useCurrentUser } from "@/lib/auth"
+import { LoadFailure } from "@/components/ui/states"
 
 type Drive = {
 	id: number
@@ -60,8 +63,12 @@ const EMPTY_FORM: DriveForm = {
 
 export default function DrivesPage() {
 	const fid = useId() // label/control ids (UI audit H3)
+	// Only the TPO may post, open / close or screen drives (backend tpo_only);
+	// an admin gets the read-only list.
+	const canWrite = useCurrentUser().user?.role === "tpo"
 	const [drives, setDrives] = useState<Drive[]>([])
 	const [loading, setLoading] = useState(true)
+	const [loadError, setLoadError] = useState<DescribedApiError | null>(null)
 	const [error, setError] = useState<string | null>(null)
 	const [showForm, setShowForm] = useState(false)
 	const [submitting, setSubmitting] = useState(false)
@@ -69,13 +76,11 @@ export default function DrivesPage() {
 
 	async function load() {
 		setLoading(true)
-		setError(null)
+		setLoadError(null)
 		try {
 			setDrives(await api.get<Drive[]>("/drives"))
 		} catch (err) {
-			setError(
-				err instanceof ApiError ? err.message : "Could not load drives.",
-			)
+			setLoadError(describeApiError(err, "We couldn't load the drives."))
 		} finally {
 			setLoading(false)
 		}
@@ -143,27 +148,29 @@ export default function DrivesPage() {
 		<div>
 			<div className="flex items-center justify-between">
 				<div>
-					<h2 className="text-2xl font-bold">Placement Drives</h2>
+					<h1 className="text-2xl font-bold">Placement Drives</h1>
 					<p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
 						Post drives and check who qualifies on verified data.
 					</p>
 				</div>
-				<button
-					onClick={() => setShowForm((v) => !v)}
-					className="rounded-lg bg-gradient-to-r from-indigo-500 to-violet-500 px-4 py-2 text-sm font-medium text-white transition hover:opacity-90"
-				>
-					{showForm ? "Close" : "+ New Drive"}
-				</button>
+				{canWrite && (
+					<button
+						onClick={() => setShowForm((v) => !v)}
+						className="rounded-lg bg-gradient-to-r from-indigo-500 to-violet-500 px-4 py-2 text-sm font-medium text-white transition hover:opacity-90"
+					>
+						{showForm ? "Close" : "+ New Drive"}
+					</button>
+				)}
 			</div>
 
 			{error && (
-				<p className="mt-4 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-700 dark:text-red-300">
+				<p role="alert" className="mt-4 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-700 dark:text-red-300">
 					{error}
 				</p>
 			)}
 
 			{/* Create form */}
-			{showForm && (
+			{canWrite && showForm && (
 				<form
 					onSubmit={handleSubmit}
 					className="mt-6 rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 p-6"
@@ -293,10 +300,12 @@ export default function DrivesPage() {
 
 			{/* Drives list */}
 			<div className="mt-8">
-				{loading ? (
+				{loadError ? (
+					<LoadFailure failure={loadError} onRetry={load} />
+				) : loading ? (
 					<p className="text-slate-500 dark:text-slate-400">Loading drives...</p>
 				) : drives.length === 0 ? (
-					<p className="text-slate-500 dark:text-slate-400">No drives yet. Post your first one.</p>
+					<p className="text-slate-500 dark:text-slate-400">{canWrite ? "No drives yet. Post your first one." : "No drives yet."}</p>
 				) : (
 					<div className="space-y-4">
 						{drives.map((drive) => (
@@ -307,14 +316,14 @@ export default function DrivesPage() {
 								<div className="flex flex-wrap items-start justify-between gap-3">
 									<div>
 										<div className="flex items-center gap-2">
-											<h3 className="text-lg font-semibold">
+											<h2 className="text-lg font-semibold">
 												{drive.company_name}
-											</h3>
+											</h2>
 											<span
 												className={`rounded-full px-2 py-0.5 text-xs ${
 													drive.is_open
-													? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-300"
-													: "bg-slate-500/15 text-slate-500 dark:text-slate-400"
+													? "bg-emerald-500/15 text-emerald-800 dark:text-emerald-300"
+													: "bg-slate-500/15 text-slate-600 dark:text-slate-400"
 												}`}
 											>
 												{drive.is_open ? "Open" : "Closed"}
@@ -328,20 +337,22 @@ export default function DrivesPage() {
 												: ""}
 										</p>
 									</div>
-									<div className="flex gap-2">
-										<button
-											onClick={() => toggleOpen(drive)}
-											className="rounded-lg border border-slate-300 dark:border-white/15 px-3 py-1.5 text-sm transition hover:bg-slate-100 dark:hover:bg-white/10"
-										>
-											{drive.is_open ? "Close" : "Open"}
-										</button>
-										<Link
-											href={`/dashboard/drives/${drive.id}`}
-											className="rounded-lg bg-slate-100 dark:bg-slate-800 px-3 py-1.5 text-sm transition hover:bg-white/15"
-										>
-											Eligibility &amp; applicants →
-										</Link>
-									</div>
+									{canWrite && (
+										<div className="flex gap-2">
+											<button
+												onClick={() => toggleOpen(drive)}
+												className="rounded-lg border border-slate-300 dark:border-white/15 px-3 py-1.5 text-sm transition hover:bg-slate-100 dark:hover:bg-white/10"
+											>
+												{drive.is_open ? "Close" : "Open"}
+											</button>
+											<Link
+												href={`/dashboard/drives/${drive.id}`}
+												className="rounded-lg bg-slate-100 dark:bg-slate-800 px-3 py-1.5 text-sm transition hover:bg-white/15"
+											>
+												Eligibility &amp; applicants →
+											</Link>
+										</div>
+									)}
 								</div>
 
 								<div className="mt-4 flex flex-wrap gap-2 text-xs text-slate-600 dark:text-slate-300">

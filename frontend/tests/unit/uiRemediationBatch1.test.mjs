@@ -219,7 +219,8 @@ describe("H3: labels are linked to their controls", () => {
 
 	it("controls without room for a visible label carry an aria-label", () => {
 		const cases = [
-			["src/app/dashboard/users/page.tsx", ["aria-label={`Role for ${u.full_name}`}", "aria-label={`Section for ${u.full_name}`}"]],
+			["src/app/dashboard/users/page.tsx", ["aria-label={`Section for ${u.full_name}`}"]],
+			["src/components/admin/RoleChangeControl.tsx", ["aria-label={`Role for ${user.full_name}`}"]],
 			["src/components/admin/BulkImportPanel.tsx", ['aria-label="CSV file to import"']],
 			["src/app/dashboard/audit/page.tsx", ['aria-label="Filter by action"']],
 			["src/components/recruiter/RecruiterCandidatesPanel.tsx", ['aria-label="Filter by drive"', 'aria-label="Filter by status"']],

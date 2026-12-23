@@ -171,7 +171,7 @@ export default function VoiceAnswerBox({
 					{listening ? (
 						<span className="h-2 w-2 animate-pulse rounded-full bg-red-600" aria-hidden="true" />
 					) : null}
-					<span className="text-xs text-slate-400">
+					<span className="text-xs text-slate-500 dark:text-slate-400">
 						Recognition language: {LANGUAGE_LABELS[session.language] ?? session.language} ({recLang})
 					</span>
 					{onHearQuestion ? (
@@ -242,12 +242,12 @@ export default function VoiceAnswerBox({
 				className="w-full resize-y rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-400/30 disabled:opacity-60 dark:border-white/10 dark:bg-slate-900"
 			/>
 			{rec.interim ? (
-				<p className="text-sm italic text-slate-400" aria-hidden="true">
+				<p className="text-sm italic text-slate-500 dark:text-slate-400" aria-hidden="true">
 					{rec.interim}…
 				</p>
 			) : null}
 			<div className="flex flex-wrap items-center justify-between gap-2">
-				<p id="mi-answer-help" className="text-xs text-slate-400">
+				<p id="mi-answer-help" className="text-xs text-slate-500 dark:text-slate-400">
 					{listening ? "Stop speaking to review and submit · " : "Check the text before you submit · "}
 					{text.length.toLocaleString()} / {maxChars.toLocaleString()}
 				</p>

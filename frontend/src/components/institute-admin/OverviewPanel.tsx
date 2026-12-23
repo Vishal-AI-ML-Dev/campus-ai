@@ -135,7 +135,7 @@ export default function OverviewPanel() {
 							))}
 						</Table>
 						{data.sections_truncated ? (
-							<p className="mt-2 text-xs text-slate-500">Showing the first 500 sections. Use the structure export for all of them.</p>
+							<p className="mt-2 text-xs text-slate-500 dark:text-slate-400">Showing the first 500 sections. Use the structure export for all of them.</p>
 						) : null}
 					</>
 				)}

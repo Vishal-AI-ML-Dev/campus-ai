@@ -43,7 +43,7 @@ export function ProofPanel() {
 				</button>
 			}>
 				<p className="text-sm text-slate-600 dark:text-slate-300">{p.methodology.summary}</p>
-				<p className="mt-1 text-xs text-slate-500">
+				<p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
 					{p.summary.assessed} skills assessed · {p.summary.strong} strong · {p.summary.moderate} moderate · {p.summary.weak} weak.
 					Visible only to you; never used for placement eligibility or ranking.
 				</p>
@@ -66,7 +66,7 @@ export function ProofPanel() {
 										</span>
 										<span>{s.score}/100</span>
 										<ToneBadge tone={strengthTone(s.strength)}>{s.strength}</ToneBadge>
-										<span className="text-slate-500">confidence {s.confidence}</span>
+										<span className="text-slate-500 dark:text-slate-400">confidence {s.confidence}</span>
 									</span>
 								</button>
 								{open === s.skill ? (
@@ -76,7 +76,7 @@ export function ProofPanel() {
 												<li key={e.ref} className="flex flex-wrap items-center gap-2">
 													<ToneBadge tone={evidenceTone(e.level)}>{e.level}</ToneBadge>
 													<span>{e.label}</span>
-													<span className="text-xs text-slate-500">+{e.points} pts{e.note ? ` · ${e.note}` : ""}</span>
+													<span className="text-xs text-slate-500 dark:text-slate-400">+{e.points} pts{e.note ? ` · ${e.note}` : ""}</span>
 												</li>
 											))}
 										</ul>
@@ -140,7 +140,7 @@ export function GapPanel() {
 			</Card>
 			{gap ? (
 				<Card title={`Skill gap - ${gap.goal.title}`}>
-					<p className="text-xs text-slate-500">{gap.goal.source}. {gap.explanation}</p>
+					<p className="text-xs text-slate-500 dark:text-slate-400">{gap.goal.source}. {gap.explanation}</p>
 					<p className="mt-2 text-sm">{gap.summary.core_evidenced} of {gap.summary.core_total} core skills evidenced · {gap.summary.core_claimed_only} claimed only · {gap.summary.core_not_recorded} not recorded.</p>
 					{[["Core skills", gap.core], ["Supporting skills", gap.supporting]].map(([label, rows]) =>
 						(rows as SkillGap["core"]).length ? (
@@ -221,7 +221,7 @@ export function RoadmapPanel() {
 						</button>
 					</span>
 				}>
-					<p className="text-xs text-slate-500">
+					<p className="text-xs text-slate-500 dark:text-slate-400">
 						Estimated {active.plan.estimate_weeks} weeks - {active.plan.estimate_note} {active.plan.resources_note}
 					</p>
 					<div className="mt-3 space-y-4">
@@ -236,9 +236,9 @@ export function RoadmapPanel() {
 												onChange={(e) => mutate(`t-${t.key}`, () => api.patch(`${API}/roadmaps/${active.id}/tasks/${encodeURIComponent(t.key)}`, { done: e.target.checked, version: active.version }))} />
 											<span className="flex-1">
 												<span className={t.done ? "line-through opacity-70" : ""}>{t.title}</span>
-												{t.estimate_weeks ? <span className="ml-2 text-xs text-slate-500">~{t.estimate_weeks} wk (estimate)</span> : null}
-												{t.source === "student" ? <span className="ml-2 text-xs text-slate-500">your task</span> : null}
-												<span className="block text-xs text-slate-500">{t.detail}</span>
+												{t.estimate_weeks ? <span className="ml-2 text-xs text-slate-500 dark:text-slate-400">~{t.estimate_weeks} wk (estimate)</span> : null}
+												{t.source === "student" ? <span className="ml-2 text-xs text-slate-500 dark:text-slate-400">your task</span> : null}
+												<span className="block text-xs text-slate-500 dark:text-slate-400">{t.detail}</span>
 											</span>
 											{t.source === "student" ? (
 												<ConfirmButton label="Remove" prompt="Remove this task?"

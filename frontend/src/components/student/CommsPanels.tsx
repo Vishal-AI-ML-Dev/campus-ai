@@ -116,7 +116,7 @@ export function MaterialsPanel() {
 				</>
 			)}
 			<p className="text-sm">
-				Questions about a topic? <Link href="/dashboard/doubts" className="text-indigo-600 hover:underline dark:text-indigo-300">Ask in Doubts</Link>
+				Questions about a topic? <Link href="/dashboard/doubts" className="text-indigo-600 underline dark:text-indigo-300">Ask in Doubts</Link>
 			</p>
 		</div>
 	)
@@ -146,7 +146,7 @@ export function NotificationsPanel() {
 							<li key={r.key} className="flex flex-wrap items-center gap-2 text-sm">
 								<ToneBadge tone={severityTone(r.severity)}>{r.kind.replaceAll("_", " ")}</ToneBadge>
 								<AppLink href={r.link}>{r.title}</AppLink>
-								{r.due_at ? <span className="text-xs text-slate-500">{fmtDateTime(r.due_at)}</span> : null}
+								{r.due_at ? <span className="text-xs text-slate-500 dark:text-slate-400">{fmtDateTime(r.due_at)}</span> : null}
 								{r.detail ? <span className="text-xs text-slate-500 dark:text-slate-400">{r.detail}</span> : null}
 							</li>
 						))}
@@ -196,11 +196,11 @@ export function NotificationsPanel() {
 									<div className="flex flex-wrap items-start justify-between gap-2">
 										<div>
 											<p className="text-sm font-medium">
-												{!n.is_read ? <span className="mr-1 inline-block h-2 w-2 rounded-full bg-indigo-500" aria-label="Unread" /> : null}
+												{!n.is_read ? <span className="mr-1 inline-block h-2 w-2 rounded-full bg-indigo-500" role="img" aria-label="Unread" /> : null}
 												<AppLink href={n.link}>{n.title}</AppLink>
 											</p>
 											{n.body ? <p className="text-sm text-slate-600 dark:text-slate-300">{n.body}</p> : null}
-											<p className="text-xs text-slate-400">
+											<p className="text-xs text-slate-500 dark:text-slate-400">
 												{n.category} · {fmtDateTime(n.created_at)}
 											</p>
 										</div>
@@ -262,7 +262,7 @@ export function LeavePanel() {
 								<div className="flex flex-wrap items-start justify-between gap-2">
 									<div>
 										<p className="font-medium">
-											{r.title} <span className="text-xs uppercase text-slate-400">{r.request_type}</span>
+											{r.title} <span className="text-xs uppercase text-slate-500 dark:text-slate-400">{r.request_type}</span>
 										</p>
 										<p className="text-xs text-slate-500 dark:text-slate-400">
 											{fmtDate(r.start_date)} – {fmtDate(r.end_date)} · {r.days} day(s) · {r.category}

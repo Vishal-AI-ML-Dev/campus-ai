@@ -122,7 +122,7 @@ export default function NotificationBell() {
 					{"\u{1F514}"}
 				</span>
 				{unread > 0 ? (
-					<span className="absolute -right-1 -top-1 grid min-w-[1.15rem] place-items-center rounded-full bg-red-500 px-1 text-[10px] font-semibold leading-4 text-white">
+					<span className="absolute -right-1 -top-1 grid min-w-[1.15rem] place-items-center rounded-full bg-red-600 px-1 text-[10px] font-semibold leading-4 text-white">
 						{badge}
 					</span>
 				) : null}
@@ -192,7 +192,7 @@ export default function NotificationBell() {
 														{n.body}
 													</span>
 												) : null}
-												<span className="mt-0.5 block text-[11px] text-slate-400 dark:text-slate-500">
+												<span className="mt-0.5 block text-[11px] text-slate-500 dark:text-slate-400">
 													{timeAgo(n.created_at)}
 												</span>
 											</span>

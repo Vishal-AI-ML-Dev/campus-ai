@@ -25,11 +25,11 @@ const ENABLED = careerIntelligenceEnabled()
 export default function CareerPage() {
 	const { user, loading } = useCurrentUser()
 	if (!ENABLED) {
-		return <EmptyState title="Career Intelligence is not enabled" description="This build does not include Career Intelligence." />
+		return <EmptyState pageTitle title="Career Intelligence is not enabled" description="This build does not include Career Intelligence." />
 	}
 	if (loading || !user) return <LoadingState />
 	if (user.role !== "student") {
-		return <EmptyState title="Students only" description="Career Intelligence tools are available to student accounts. Staff manage the knowledge base from Career Knowledge Base." />
+		return <EmptyState pageTitle title="Students only" description="Career Intelligence tools are available to student accounts. Staff manage the knowledge base from Career Knowledge Base." />
 	}
 	return (
 		<Suspense fallback={<LoadingState />}>
@@ -60,7 +60,7 @@ function CareerHub() {
 	}[tab]
 	return (
 		<div className="mx-auto max-w-6xl">
-			<h2 className="text-2xl font-bold">Career Intelligence</h2>
+			<h1 className="text-2xl font-bold">Career Intelligence</h1>
 			<p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
 				Skill evidence, roadmap, résumé, job matching and an AI mentor grounded in your institute&apos;s approved documents.
 			</p>
