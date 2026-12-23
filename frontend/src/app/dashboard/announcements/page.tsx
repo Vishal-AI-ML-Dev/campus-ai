@@ -15,7 +15,7 @@
 
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useId, useState } from "react"
 import { api, ApiError } from "@/lib/api"
 import { useCurrentUser } from "@/lib/auth"
 
@@ -61,6 +61,7 @@ function formatWhen(iso: string): string {
 }
 
 export default function AnnouncementsPage() {
+	const fid = useId() // label/control ids (UI audit H3)
 	const { user } = useCurrentUser()
 
 	const [items, setItems] = useState<Announcement[]>([])
@@ -162,8 +163,9 @@ export default function AnnouncementsPage() {
 				<h3 className="text-lg font-semibold">New announcement</h3>
 				<div className="mt-3 grid gap-3">
 					<div>
-						<label className="text-sm text-slate-500 dark:text-slate-400">Title</label>
+						<label htmlFor={`${fid}-title`} className="text-sm text-slate-500 dark:text-slate-400">Title</label>
 						<input
+							id={`${fid}-title`}
 							value={title}
 							onChange={(e) => setTitle(e.target.value)}
 							className={inputClass}
@@ -171,8 +173,9 @@ export default function AnnouncementsPage() {
 						/>
 					</div>
 					<div>
-						<label className="text-sm text-slate-500 dark:text-slate-400">Message</label>
+						<label htmlFor={`${fid}-message`} className="text-sm text-slate-500 dark:text-slate-400">Message</label>
 						<textarea
+							id={`${fid}-message`}
 							value={body}
 							onChange={(e) => setBody(e.target.value)}
 							rows={4}
@@ -181,8 +184,9 @@ export default function AnnouncementsPage() {
 						/>
 					</div>
 					<div className="max-w-xs">
-						<label className="text-sm text-slate-500 dark:text-slate-400">Audience</label>
+						<label htmlFor={`${fid}-audience`} className="text-sm text-slate-500 dark:text-slate-400">Audience</label>
 						<select
+							id={`${fid}-audience`}
 							value={audience}
 							onChange={(e) => setAudience(e.target.value as Audience)}
 							className={inputClass}

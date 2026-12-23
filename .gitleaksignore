@@ -7,3 +7,4 @@
 # tests, is not a real or staging credential, and only occurs in these 2 places.
 f6de3d51226a4522b3e7265e81378cab6226163c:backend/tests_pg_api/test_recruiter_face_authz.py:generic-api-key:118
 f6de3d51226a4522b3e7265e81378cab6226163c:backend/tests_pg_api/test_recruiter_tenancy.py:generic-api-key:35
+ebc0842c413118d73e01be459e6db76e87c2d18a:backend/tests_pg_api/test_ca01_tenant_security_pg.py:generic-api-key:82

@@ -17,7 +17,7 @@
 
 "use client"
 
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useId, useState } from "react"
 import { api, ApiError } from "@/lib/api"
 import { oversightEnabled } from "@/components/oversight/oversightCore"
 
@@ -40,6 +40,7 @@ const primaryBtn =
 	"mt-3 rounded-lg bg-gradient-to-r from-indigo-500 to-violet-500 px-4 py-2 text-sm font-medium text-white transition hover:opacity-90 disabled:opacity-40"
 
 export default function DepartmentsPage() {
+	const fid = useId() // label/control ids (UI audit H3)
 	const [departments, setDepartments] = useState<Department[]>([])
 	const [selectedId, setSelectedId] = useState<number | null>(null)
 	const [loadingDepts, setLoadingDepts] = useState(true)
@@ -111,8 +112,9 @@ export default function DepartmentsPage() {
 						<h3 className="text-lg font-semibold">Add a department</h3>
 						<div className="mt-3 grid gap-3 sm:grid-cols-2">
 							<div>
-								<label className="text-sm text-slate-500 dark:text-slate-400">Name</label>
+								<label htmlFor={`${fid}-name`} className="text-sm text-slate-500 dark:text-slate-400">Name</label>
 								<input
+									id={`${fid}-name`}
 									value={newName}
 									onChange={(e) => setNewName(e.target.value)}
 									className={inputClass}
@@ -120,8 +122,9 @@ export default function DepartmentsPage() {
 								/>
 							</div>
 							<div>
-								<label className="text-sm text-slate-500 dark:text-slate-400">Code</label>
+								<label htmlFor={`${fid}-code`} className="text-sm text-slate-500 dark:text-slate-400">Code</label>
 								<input
+									id={`${fid}-code`}
 									value={newCode}
 									onChange={(e) => setNewCode(e.target.value)}
 									className={inputClass}
@@ -196,6 +199,7 @@ export default function DepartmentsPage() {
 /* ------------------------------ Sections panel ------------------------------ */
 
 function SectionsPanel({ department }: { department: Department }) {
+	const fid = useId() // label/control ids (UI audit H3)
 	const [sections, setSections] = useState<Section[]>([])
 	const [loading, setLoading] = useState(true)
 	const [error, setError] = useState<string | null>(null)
@@ -259,8 +263,9 @@ function SectionsPanel({ department }: { department: Department }) {
 
 			<div className="mt-3 grid gap-3 sm:grid-cols-2">
 				<div>
-					<label className="text-sm text-slate-500 dark:text-slate-400">Section name</label>
+					<label htmlFor={`${fid}-section-name`} className="text-sm text-slate-500 dark:text-slate-400">Section name</label>
 					<input
+						id={`${fid}-section-name`}
 						value={name}
 						onChange={(e) => setName(e.target.value)}
 						className={inputClass}
@@ -268,8 +273,9 @@ function SectionsPanel({ department }: { department: Department }) {
 					/>
 				</div>
 				<div>
-					<label className="text-sm text-slate-500 dark:text-slate-400">Year (optional, 1-10)</label>
+					<label htmlFor={`${fid}-year-optional-1`} className="text-sm text-slate-500 dark:text-slate-400">Year (optional, 1-10)</label>
 					<input
+						id={`${fid}-year-optional-1`}
 						type="number"
 						min={1}
 						max={10}

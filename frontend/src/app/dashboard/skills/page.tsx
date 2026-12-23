@@ -15,8 +15,11 @@
 
 "use client"
 
-import { useEffect, useState } from "react"
-import { api, ApiError } from "@/lib/api"
+import { useId, useState } from "react"
+import { api } from "@/lib/api"
+import { describeApiError, isRetryableStatus, logApiError } from "@/lib/apiErrors"
+import { useApiResource } from "@/lib/useApiResource"
+import { ErrorState } from "@/components/ui/states"
 
 type SkillStatus = "pending" | "verified" | "flagged"
 
@@ -42,29 +45,17 @@ const STATUS_STYLES: Record<SkillStatus, string> = {
 }
 
 export default function SkillsPage() {
-	const [skills, setSkills] = useState<Skill[]>([])
-	const [loading, setLoading] = useState(true)
+	// Loading the list and the add/delete actions fail separately: a failed
+	// load must never fall through to the "No skills claimed yet" empty state.
+	const list = useApiResource<Skill[]>("/skills/me", {
+		fallbackMessage: "We couldn't load your skills.",
+		friendlyErrors: true,
+	})
+	const skills = list.data ?? []
 	const [submitting, setSubmitting] = useState(false)
 	const [error, setError] = useState<string | null>(null)
 	const [form, setForm] = useState<SkillForm>(EMPTY_FORM)
-
-	async function load() {
-		setLoading(true)
-		setError(null)
-		try {
-			setSkills(await api.get<Skill[]>("/skills/me"))
-		} catch (err) {
-			setError(
-				err instanceof ApiError ? err.message : "Could not load skills.",
-			)
-		} finally {
-			setLoading(false)
-		}
-	}
-
-	useEffect(() => {
-		load()
-	}, [])
+	const fieldId = useId()
 
 	function setField(key: keyof SkillForm, val: string) {
 		setForm((prev) => ({ ...prev, [key]: val }))
@@ -83,11 +74,10 @@ export default function SkillsPage() {
 
 			await api.post<Skill>("/skills", payload)
 			setForm(EMPTY_FORM)
-			await load()
+			list.reload()
 		} catch (err) {
-			setError(
-				err instanceof ApiError ? err.message : "Could not claim the skill.",
-			)
+			logApiError("POST /skills", err)
+			setError(describeApiError(err, "Could not claim the skill.").message)
 		} finally {
 			setSubmitting(false)
 		}
@@ -97,11 +87,10 @@ export default function SkillsPage() {
 		setError(null)
 		try {
 			await api.delete(`/skills/${skill.id}`)
-			await load()
+			list.reload()
 		} catch (err) {
-			setError(
-				err instanceof ApiError ? err.message : "Could not delete the skill.",
-			)
+			logApiError("DELETE /skills/{id}", err)
+			setError(describeApiError(err, "Could not delete the skill.").message)
 		}
 	}
 
@@ -117,7 +106,7 @@ export default function SkillsPage() {
 			</p>
 
 			{error && (
-				<p className="mt-4 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-700 dark:text-red-300">
+				<p role="alert" className="mt-4 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-700 dark:text-red-300">
 					{error}
 				</p>
 			)}
@@ -129,8 +118,9 @@ export default function SkillsPage() {
 			>
 				<div className="grid gap-4 sm:grid-cols-2">
 					<div>
-						<label className="text-sm text-slate-600 dark:text-slate-300">Skill name *</label>
+						<label htmlFor={`${fieldId}-name`} className="text-sm text-slate-600 dark:text-slate-300">Skill name *</label>
 						<input
+							id={`${fieldId}-name`}
 							required
 							value={form.name}
 							onChange={(e) => setField("name", e.target.value)}
@@ -139,8 +129,9 @@ export default function SkillsPage() {
 						/>
 					</div>
 					<div>
-						<label className="text-sm text-slate-600 dark:text-slate-300">Evidence URL</label>
+						<label htmlFor={`${fieldId}-url`} className="text-sm text-slate-600 dark:text-slate-300">Evidence URL</label>
 						<input
+							id={`${fieldId}-url`}
 							value={form.evidence_url}
 							onChange={(e) => setField("evidence_url", e.target.value)}
 							className={inputClass}
@@ -148,8 +139,9 @@ export default function SkillsPage() {
 						/>
 					</div>
 					<div className="sm:col-span-2">
-						<label className="text-sm text-slate-600 dark:text-slate-300">Evidence note</label>
+						<label htmlFor={`${fieldId}-note`} className="text-sm text-slate-600 dark:text-slate-300">Evidence note</label>
 						<textarea
+							id={`${fieldId}-note`}
 							value={form.evidence_note}
 							onChange={(e) => setField("evidence_note", e.target.value)}
 							className={inputClass}
@@ -169,7 +161,13 @@ export default function SkillsPage() {
 
 			{/* Skills list */}
 			<div className="mt-8">
-				{loading ? (
+				{list.error ? (
+					<ErrorState
+						message={list.error}
+						requestId={list.requestId}
+						onRetry={isRetryableStatus(list.status) ? list.reload : undefined}
+					/>
+				) : list.loading && !list.data ? (
 					<p className="text-slate-500 dark:text-slate-400">Loading your skills...</p>
 				) : skills.length === 0 ? (
 					<p className="text-slate-500 dark:text-slate-400">

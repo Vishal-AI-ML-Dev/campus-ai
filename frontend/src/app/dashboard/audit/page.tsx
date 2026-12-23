@@ -125,6 +125,7 @@ export default function AuditLogPage() {
 					</p>
 				</div>
 				<select
+					aria-label="Filter by action"
 					value={filter}
 					onChange={(e) => setFilter(e.target.value)}
 					className={inputClass}

@@ -21,7 +21,7 @@
 
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useId, useState } from "react";
 import { api, ApiError } from "@/lib/api";
 import { useCurrentUser, type Role } from "@/lib/auth";
 import { BulkImportPanel } from "@/components/admin/BulkImportPanel";
@@ -87,6 +87,7 @@ const smallSelect =
   "rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 px-2 py-1 text-xs outline-none focus:border-indigo-400";
 
 export default function UsersPage() {
+  const fid = useId(); // label/control ids (UI audit H3)
   const { user: me } = useCurrentUser();
 
   const [users, setUsers] = useState<User[]>([]);
@@ -490,8 +491,9 @@ export default function UsersPage() {
         <h3 className="text-lg font-semibold">Add a user</h3>
         <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <div>
-            <label className="text-sm text-slate-500 dark:text-slate-400">Full name</label>
+            <label htmlFor={`${fid}-full-name`} className="text-sm text-slate-500 dark:text-slate-400">Full name</label>
             <input
+              id={`${fid}-full-name`}
               value={aName}
               onChange={(e) => setAName(e.target.value)}
               className={inputClass}
@@ -499,8 +501,9 @@ export default function UsersPage() {
             />
           </div>
           <div>
-            <label className="text-sm text-slate-500 dark:text-slate-400">Email</label>
+            <label htmlFor={`${fid}-email`} className="text-sm text-slate-500 dark:text-slate-400">Email</label>
             <input
+              id={`${fid}-email`}
               value={aEmail}
               onChange={(e) => setAEmail(e.target.value)}
               className={inputClass}
@@ -508,8 +511,9 @@ export default function UsersPage() {
             />
           </div>
           <div>
-            <label className="text-sm text-slate-500 dark:text-slate-400">Temp password</label>
+            <label htmlFor={`${fid}-temp-password`} className="text-sm text-slate-500 dark:text-slate-400">Temp password</label>
             <input
+              id={`${fid}-temp-password`}
               type="text"
               value={aPassword}
               onChange={(e) => setAPassword(e.target.value)}
@@ -523,8 +527,9 @@ export default function UsersPage() {
             )}
           </div>
           <div>
-            <label className="text-sm text-slate-500 dark:text-slate-400">Role</label>
+            <label htmlFor={`${fid}-role`} className="text-sm text-slate-500 dark:text-slate-400">Role</label>
             <select
+              id={`${fid}-role`}
               value={aRole}
               onChange={(e) => setARole(e.target.value as Role)}
               className={inputClass}
@@ -569,8 +574,9 @@ export default function UsersPage() {
         </p>
         <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <div className="lg:col-span-2">
-            <label className="text-sm text-slate-500 dark:text-slate-400">Email</label>
+            <label htmlFor={`${fid}-email-2`} className="text-sm text-slate-500 dark:text-slate-400">Email</label>
             <input
+              id={`${fid}-email-2`}
               value={inviteEmail}
               onChange={(e) => setInviteEmail(e.target.value)}
               className={inputClass}
@@ -578,8 +584,9 @@ export default function UsersPage() {
             />
           </div>
           <div>
-            <label className="text-sm text-slate-500 dark:text-slate-400">Role</label>
+            <label htmlFor={`${fid}-role-2`} className="text-sm text-slate-500 dark:text-slate-400">Role</label>
             <select
+              id={`${fid}-role-2`}
               value={inviteRole}
               onChange={(e) => setInviteRole(e.target.value as Role)}
               className={inputClass}
@@ -592,8 +599,9 @@ export default function UsersPage() {
             </select>
           </div>
           <div>
-            <label className="text-sm text-slate-500 dark:text-slate-400">Expires in days</label>
+            <label htmlFor={`${fid}-expires-in-days`} className="text-sm text-slate-500 dark:text-slate-400">Expires in days</label>
             <input
+              id={`${fid}-expires-in-days`}
               type="number"
               min={1}
               max={90}
@@ -664,8 +672,9 @@ export default function UsersPage() {
 
       {/* Filter */}
       <div className="mt-6 flex items-center gap-3">
-        <label className="text-sm text-slate-500 dark:text-slate-400">Filter by role</label>
+        <label htmlFor={`${fid}-filter-by-role`} className="text-sm text-slate-500 dark:text-slate-400">Filter by role</label>
         <select
+          id={`${fid}-filter-by-role`}
           value={roleFilter}
           onChange={(e) => {
             setRoleFilter(e.target.value as "" | Role);
@@ -764,6 +773,7 @@ export default function UsersPage() {
                   <div className="flex flex-wrap items-center gap-2">
                     {/* Role */}
                     <select
+                      aria-label={`Role for ${u.full_name}`}
                       value={u.role}
                       onChange={(e) => changeRole(u, e.target.value as Role)}
                       disabled={isSelf || !!u.approval_pending || busyKey === `r${u.id}`}
@@ -778,6 +788,7 @@ export default function UsersPage() {
 
                     {/* Section (mainly for students) */}
                     <select
+                      aria-label={`Section for ${u.full_name}`}
                       value={u.section_id ?? ""}
                       onChange={(e) => assignSection(u, e.target.value)}
                       disabled={busyKey === `sec${u.id}`}

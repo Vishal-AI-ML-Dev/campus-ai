@@ -15,7 +15,7 @@
 
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useId, useState } from "react"
 import { api, ApiError } from "@/lib/api"
 
 type InternshipStatus = "pending" | "verified" | "flagged"
@@ -84,6 +84,7 @@ const STATUS_STYLES: Record<InternshipStatus, string> = {
 }
 
 export default function InternshipsPage() {
+	const fid = useId() // label/control ids (UI audit H3)
 	const [items, setItems] = useState<Internship[]>([])
 	const [loading, setLoading] = useState(true)
 	const [submitting, setSubmitting] = useState(false)
@@ -187,8 +188,9 @@ export default function InternshipsPage() {
 			>
 				<div className="grid gap-4 sm:grid-cols-2">
 					<div>
-						<label className="text-sm text-slate-600 dark:text-slate-300">Organization *</label>
+						<label htmlFor={`${fid}-organization`} className="text-sm text-slate-600 dark:text-slate-300">Organization *</label>
 						<input
+							id={`${fid}-organization`}
 							required
 							value={form.organization}
 							onChange={(e) => setField("organization", e.target.value)}
@@ -197,8 +199,9 @@ export default function InternshipsPage() {
 						/>
 					</div>
 					<div>
-						<label className="text-sm text-slate-600 dark:text-slate-300">Role / Title *</label>
+						<label htmlFor={`${fid}-role-title`} className="text-sm text-slate-600 dark:text-slate-300">Role / Title *</label>
 						<input
+							id={`${fid}-role-title`}
 							required
 							value={form.role_title}
 							onChange={(e) => setField("role_title", e.target.value)}
@@ -207,8 +210,9 @@ export default function InternshipsPage() {
 						/>
 					</div>
 					<div>
-						<label className="text-sm text-slate-600 dark:text-slate-300">Type *</label>
+						<label htmlFor={`${fid}-type`} className="text-sm text-slate-600 dark:text-slate-300">Type *</label>
 						<select
+							id={`${fid}-type`}
 							value={form.internship_type}
 							onChange={(e) => setField("internship_type", e.target.value)}
 							className={`${inputClass} capitalize`}
@@ -221,8 +225,9 @@ export default function InternshipsPage() {
 						</select>
 					</div>
 					<div>
-						<label className="text-sm text-slate-600 dark:text-slate-300">Mode</label>
+						<label htmlFor={`${fid}-mode`} className="text-sm text-slate-600 dark:text-slate-300">Mode</label>
 						<select
+							id={`${fid}-mode`}
 							value={form.mode}
 							onChange={(e) => setField("mode", e.target.value)}
 							className={`${inputClass} capitalize`}
@@ -236,8 +241,9 @@ export default function InternshipsPage() {
 						</select>
 					</div>
 					<div>
-						<label className="text-sm text-slate-600 dark:text-slate-300">Location</label>
+						<label htmlFor={`${fid}-location`} className="text-sm text-slate-600 dark:text-slate-300">Location</label>
 						<input
+							id={`${fid}-location`}
 							value={form.location}
 							onChange={(e) => setField("location", e.target.value)}
 							className={inputClass}
@@ -245,8 +251,9 @@ export default function InternshipsPage() {
 						/>
 					</div>
 					<div>
-						<label className="text-sm text-slate-600 dark:text-slate-300">Skills used</label>
+						<label htmlFor={`${fid}-skills-used`} className="text-sm text-slate-600 dark:text-slate-300">Skills used</label>
 						<input
+							id={`${fid}-skills-used`}
 							value={form.skills_used}
 							onChange={(e) => setField("skills_used", e.target.value)}
 							className={inputClass}
@@ -254,8 +261,9 @@ export default function InternshipsPage() {
 						/>
 					</div>
 					<div>
-						<label className="text-sm text-slate-600 dark:text-slate-300">Start date</label>
+						<label htmlFor={`${fid}-start-date`} className="text-sm text-slate-600 dark:text-slate-300">Start date</label>
 						<input
+							id={`${fid}-start-date`}
 							type="date"
 							value={form.start_date}
 							onChange={(e) => setField("start_date", e.target.value)}
@@ -263,8 +271,9 @@ export default function InternshipsPage() {
 						/>
 					</div>
 					<div>
-						<label className="text-sm text-slate-600 dark:text-slate-300">End date</label>
+						<label htmlFor={`${fid}-end-date`} className="text-sm text-slate-600 dark:text-slate-300">End date</label>
 						<input
+							id={`${fid}-end-date`}
 							type="date"
 							value={form.end_date}
 							disabled={form.is_ongoing}
@@ -285,8 +294,9 @@ export default function InternshipsPage() {
 						</label>
 					</div>
 					<div>
-						<label className="text-sm text-slate-600 dark:text-slate-300">Certificate URL</label>
+						<label htmlFor={`${fid}-certificate-url`} className="text-sm text-slate-600 dark:text-slate-300">Certificate URL</label>
 						<input
+							id={`${fid}-certificate-url`}
 							value={form.certificate_url}
 							onChange={(e) => setField("certificate_url", e.target.value)}
 							className={inputClass}
@@ -294,8 +304,9 @@ export default function InternshipsPage() {
 						/>
 					</div>
 					<div className="sm:col-span-2">
-						<label className="text-sm text-slate-600 dark:text-slate-300">Description</label>
+						<label htmlFor={`${fid}-description`} className="text-sm text-slate-600 dark:text-slate-300">Description</label>
 						<textarea
+							id={`${fid}-description`}
 							value={form.description}
 							onChange={(e) => setField("description", e.target.value)}
 							className={inputClass}

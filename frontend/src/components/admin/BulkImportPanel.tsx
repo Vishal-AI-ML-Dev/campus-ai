@@ -122,6 +122,7 @@ export function BulkImportPanel({ onImported }: { onImported?: () => void }) {
         </button>
         <input
           ref={inputRef}
+          aria-label="CSV file to import"
           type="file"
           accept=".csv,text/csv"
           onChange={(e) => {

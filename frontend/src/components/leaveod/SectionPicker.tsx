@@ -54,35 +54,41 @@ export default function SectionPicker({ onSection }: Props) {
   }
 
   return (
-    <div className="flex flex-wrap gap-3">
-      <select
-        value={deptId}
-        onChange={(e) =>
-          setDeptId(e.target.value === "" ? "" : Number(e.target.value))
-        }
-        className="rounded border border-gray-300 dark:border-white/15 px-2 py-1 text-sm"
-      >
-        <option value="">All departments</option>
-        {departments.map((d) => (
-          <option key={d.id} value={d.id}>
-            {d.name} ({d.code})
-          </option>
-        ))}
-      </select>
-      <select
-        value={sectionId}
-        onChange={(e) => onSectionChange(e.target.value)}
-        disabled={deptId === ""}
-        className="rounded border border-gray-300 dark:border-white/15 px-2 py-1 text-sm disabled:opacity-50"
-      >
-        <option value="">All sections</option>
-        {sections.map((s) => (
-          <option key={s.id} value={s.id}>
-            {s.name}
-            {s.year ? ` - Year ${s.year}` : ""}
-          </option>
-        ))}
-      </select>
+    <div className="flex flex-wrap items-end gap-3">
+      <label className="flex flex-col text-xs font-medium text-gray-500 dark:text-slate-400">
+        Department
+        <select
+          value={deptId}
+          onChange={(e) =>
+            setDeptId(e.target.value === "" ? "" : Number(e.target.value))
+          }
+          className="mt-1 rounded border border-gray-300 dark:border-white/15 px-2 py-1 text-sm font-normal text-slate-900 dark:text-slate-100"
+        >
+          <option value="">All departments</option>
+          {departments.map((d) => (
+            <option key={d.id} value={d.id}>
+              {d.name} ({d.code})
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="flex flex-col text-xs font-medium text-gray-500 dark:text-slate-400">
+        Section
+        <select
+          value={sectionId}
+          onChange={(e) => onSectionChange(e.target.value)}
+          disabled={deptId === ""}
+          className="mt-1 rounded border border-gray-300 dark:border-white/15 px-2 py-1 text-sm font-normal text-slate-900 dark:text-slate-100 disabled:opacity-50"
+        >
+          <option value="">All sections</option>
+          {sections.map((s) => (
+            <option key={s.id} value={s.id}>
+              {s.name}
+              {s.year ? ` - Year ${s.year}` : ""}
+            </option>
+          ))}
+        </select>
+      </label>
       {error && <span className="text-sm text-red-600">{error}</span>}
     </div>
   );

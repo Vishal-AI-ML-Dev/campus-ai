@@ -72,15 +72,20 @@ function Kpi({
   sub?: string;
   accent?: boolean;
 }) {
+  // UI audit H5: the accent ("Placed") card had no dark variant, so its
+  // near-white tint sat under dark-mode text and the figure vanished. The
+  // small labels move one shade darker (light) / lighter (dark) to reach 4.5:1.
   return (
     <div
       className={`rounded-lg border p-3 ${
-        accent ? "border-green-200 bg-green-50" : "border-gray-200 dark:border-white/10 bg-white dark:bg-slate-900"
+        accent
+          ? "border-green-200 bg-green-50 dark:border-emerald-500/30 dark:bg-emerald-500/10"
+          : "border-gray-200 dark:border-white/10 bg-white dark:bg-slate-900"
       }`}
     >
-      <p className="text-xs text-gray-500 dark:text-slate-400">{label}</p>
+      <p className="text-xs text-gray-600 dark:text-slate-300">{label}</p>
       <p className="text-xl font-bold text-gray-900 dark:text-slate-100">{value}</p>
-      {sub && <p className="mt-0.5 text-xs text-gray-400 dark:text-slate-500">{sub}</p>}
+      {sub && <p className="mt-0.5 text-xs text-gray-600 dark:text-slate-400">{sub}</p>}
     </div>
   );
 }

@@ -12,7 +12,7 @@
 
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useId, useState } from "react"
 import Link from "next/link"
 import { api, ApiError } from "@/lib/api"
 
@@ -59,6 +59,7 @@ const EMPTY_FORM: DriveForm = {
 }
 
 export default function DrivesPage() {
+	const fid = useId() // label/control ids (UI audit H3)
 	const [drives, setDrives] = useState<Drive[]>([])
 	const [loading, setLoading] = useState(true)
 	const [error, setError] = useState<string | null>(null)
@@ -169,8 +170,9 @@ export default function DrivesPage() {
 				>
 					<div className="grid gap-4 sm:grid-cols-2">
 						<div>
-							<label className="text-sm text-slate-600 dark:text-slate-300">Company *</label>
+							<label htmlFor={`${fid}-company`} className="text-sm text-slate-600 dark:text-slate-300">Company *</label>
 							<input
+								id={`${fid}-company`}
 								required
 								value={form.company_name}
 								onChange={(e) => setField("company_name", e.target.value)}
@@ -179,8 +181,9 @@ export default function DrivesPage() {
 							/>
 						</div>
 						<div>
-							<label className="text-sm text-slate-600 dark:text-slate-300">Role title *</label>
+							<label htmlFor={`${fid}-role-title`} className="text-sm text-slate-600 dark:text-slate-300">Role title *</label>
 							<input
+								id={`${fid}-role-title`}
 								required
 								value={form.role_title}
 								onChange={(e) => setField("role_title", e.target.value)}
@@ -189,8 +192,9 @@ export default function DrivesPage() {
 							/>
 						</div>
 						<div>
-							<label className="text-sm text-slate-600 dark:text-slate-300">Location</label>
+							<label htmlFor={`${fid}-location`} className="text-sm text-slate-600 dark:text-slate-300">Location</label>
 							<input
+								id={`${fid}-location`}
 								value={form.location}
 								onChange={(e) => setField("location", e.target.value)}
 								className={inputClass}
@@ -198,8 +202,9 @@ export default function DrivesPage() {
 							/>
 						</div>
 						<div>
-							<label className="text-sm text-slate-600 dark:text-slate-300">Package (LPA)</label>
+							<label htmlFor={`${fid}-package-lpa`} className="text-sm text-slate-600 dark:text-slate-300">Package (LPA)</label>
 							<input
+								id={`${fid}-package-lpa`}
 								type="number"
 								step="0.1"
 								value={form.package_lpa}
@@ -209,8 +214,9 @@ export default function DrivesPage() {
 							/>
 						</div>
 						<div>
-							<label className="text-sm text-slate-600 dark:text-slate-300">Min CGPA</label>
+							<label htmlFor={`${fid}-min-cgpa`} className="text-sm text-slate-600 dark:text-slate-300">Min CGPA</label>
 							<input
+								id={`${fid}-min-cgpa`}
 								type="number"
 								step="0.1"
 								value={form.min_cgpa}
@@ -219,8 +225,9 @@ export default function DrivesPage() {
 							/>
 						</div>
 						<div>
-							<label className="text-sm text-slate-600 dark:text-slate-300">Min attendance %</label>
+							<label htmlFor={`${fid}-min-attendance`} className="text-sm text-slate-600 dark:text-slate-300">Min attendance %</label>
 							<input
+								id={`${fid}-min-attendance`}
 								type="number"
 								step="1"
 								value={form.min_attendance}
@@ -229,8 +236,9 @@ export default function DrivesPage() {
 							/>
 						</div>
 						<div>
-							<label className="text-sm text-slate-600 dark:text-slate-300">Min verified projects</label>
+							<label htmlFor={`${fid}-min-verified-projects`} className="text-sm text-slate-600 dark:text-slate-300">Min verified projects</label>
 							<input
+								id={`${fid}-min-verified-projects`}
 								type="number"
 								step="1"
 								value={form.min_verified_projects}
@@ -241,8 +249,9 @@ export default function DrivesPage() {
 							/>
 						</div>
 						<div>
-							<label className="text-sm text-slate-600 dark:text-slate-300">Deadline</label>
+							<label htmlFor={`${fid}-deadline`} className="text-sm text-slate-600 dark:text-slate-300">Deadline</label>
 							<input
+								id={`${fid}-deadline`}
 								type="date"
 								value={form.deadline}
 								onChange={(e) => setField("deadline", e.target.value)}
@@ -250,10 +259,11 @@ export default function DrivesPage() {
 							/>
 						</div>
 						<div className="sm:col-span-2">
-							<label className="text-sm text-slate-600 dark:text-slate-300">
+							<label htmlFor={`${fid}-required-skills-comma`} className="text-sm text-slate-600 dark:text-slate-300">
 								Required skills (comma-separated)
 							</label>
 							<input
+								id={`${fid}-required-skills-comma`}
 								value={form.required_skills}
 								onChange={(e) => setField("required_skills", e.target.value)}
 								className={inputClass}
@@ -261,8 +271,9 @@ export default function DrivesPage() {
 							/>
 						</div>
 						<div className="sm:col-span-2">
-							<label className="text-sm text-slate-600 dark:text-slate-300">Description</label>
+							<label htmlFor={`${fid}-description`} className="text-sm text-slate-600 dark:text-slate-300">Description</label>
 							<textarea
+								id={`${fid}-description`}
 								value={form.description}
 								onChange={(e) => setField("description", e.target.value)}
 								className={inputClass}

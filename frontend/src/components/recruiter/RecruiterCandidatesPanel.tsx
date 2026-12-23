@@ -89,6 +89,7 @@ export default function RecruiterCandidatesPanel() {
         </div>
         <div className="flex flex-wrap gap-2">
           <select
+            aria-label="Filter by drive"
             value={driveId ?? ""}
             onChange={(e) =>
               setDriveId(e.target.value ? Number(e.target.value) : null)
@@ -103,6 +104,7 @@ export default function RecruiterCandidatesPanel() {
             ))}
           </select>
           <select
+            aria-label="Filter by status"
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value as Filter)}
             className="rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 px-3 py-2 text-sm"
@@ -329,6 +331,7 @@ function CandidateCard({
       {/* Decision controls */}
       <div className="mt-4 border-t border-slate-200 dark:border-white/10 pt-4">
         <input
+          aria-label={`Decision note for ${candidate.full_name} (optional)`}
           value={note}
           onChange={(e) => setNote(e.target.value)}
           placeholder="Decision note (optional)"

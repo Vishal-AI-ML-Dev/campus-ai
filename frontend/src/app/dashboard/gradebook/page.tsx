@@ -22,7 +22,7 @@
 
 "use client"
 
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useId, useState } from "react"
 import { api, ApiError } from "@/lib/api"
 
 type Department = { id: number; name: string; code: string }
@@ -146,6 +146,7 @@ function SubjectsTab({
 	subjects: Subject[]
 	onCreated: () => void
 }) {
+	const fid = useId() // label/control ids (UI audit H3)
 	const [deptId, setDeptId] = useState<string>("")
 	const [name, setName] = useState("")
 	const [code, setCode] = useState("")
@@ -195,8 +196,9 @@ function SubjectsTab({
 				<h3 className="text-lg font-semibold">Add a subject</h3>
 				<div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
 					<div className="lg:col-span-1">
-						<label className="text-sm text-slate-500 dark:text-slate-400">Department</label>
+						<label htmlFor={`${fid}-department`} className="text-sm text-slate-500 dark:text-slate-400">Department</label>
 						<select
+							id={`${fid}-department`}
 							value={deptId}
 							onChange={(e) => setDeptId(e.target.value)}
 							className={inputClass}
@@ -210,8 +212,9 @@ function SubjectsTab({
 						</select>
 					</div>
 					<div>
-						<label className="text-sm text-slate-500 dark:text-slate-400">Subject name</label>
+						<label htmlFor={`${fid}-subject-name`} className="text-sm text-slate-500 dark:text-slate-400">Subject name</label>
 						<input
+							id={`${fid}-subject-name`}
 							value={name}
 							onChange={(e) => setName(e.target.value)}
 							className={inputClass}
@@ -219,8 +222,9 @@ function SubjectsTab({
 						/>
 					</div>
 					<div>
-						<label className="text-sm text-slate-500 dark:text-slate-400">Code</label>
+						<label htmlFor={`${fid}-code`} className="text-sm text-slate-500 dark:text-slate-400">Code</label>
 						<input
+							id={`${fid}-code`}
 							value={code}
 							onChange={(e) => setCode(e.target.value)}
 							className={inputClass}
@@ -228,8 +232,9 @@ function SubjectsTab({
 						/>
 					</div>
 					<div>
-						<label className="text-sm text-slate-500 dark:text-slate-400">Credits (1-10)</label>
+						<label htmlFor={`${fid}-credits-1-10`} className="text-sm text-slate-500 dark:text-slate-400">Credits (1-10)</label>
 						<input
+							id={`${fid}-credits-1-10`}
 							type="number"
 							min={1}
 							max={10}
@@ -239,8 +244,9 @@ function SubjectsTab({
 						/>
 					</div>
 					<div>
-						<label className="text-sm text-slate-500 dark:text-slate-400">Semester (1-12)</label>
+						<label htmlFor={`${fid}-semester-1-12`} className="text-sm text-slate-500 dark:text-slate-400">Semester (1-12)</label>
 						<input
+							id={`${fid}-semester-1-12`}
 							type="number"
 							min={1}
 							max={12}
@@ -315,6 +321,7 @@ function MarksTab({
 	studentNames: Record<number, string>
 	rememberNames: (students: Student[]) => void
 }) {
+	const fid = useId() // label/control ids (UI audit H3)
 	const [subjectId, setSubjectId] = useState<string>("")
 	const [deptId, setDeptId] = useState<string>("")
 	const [sectionId, setSectionId] = useState<string>("")
@@ -413,8 +420,9 @@ function MarksTab({
 
 				<div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
 					<div>
-						<label className="text-sm text-slate-500 dark:text-slate-400">Subject</label>
+						<label htmlFor={`${fid}-subject`} className="text-sm text-slate-500 dark:text-slate-400">Subject</label>
 						<select
+							id={`${fid}-subject`}
 							value={subjectId}
 							onChange={(e) => setSubjectId(e.target.value)}
 							className={inputClass}
@@ -428,8 +436,9 @@ function MarksTab({
 						</select>
 					</div>
 					<div>
-						<label className="text-sm text-slate-500 dark:text-slate-400">Department</label>
+						<label htmlFor={`${fid}-department-2`} className="text-sm text-slate-500 dark:text-slate-400">Department</label>
 						<select
+							id={`${fid}-department-2`}
 							value={deptId}
 							onChange={(e) => setDeptId(e.target.value)}
 							className={inputClass}
@@ -443,8 +452,9 @@ function MarksTab({
 						</select>
 					</div>
 					<div>
-						<label className="text-sm text-slate-500 dark:text-slate-400">Section</label>
+						<label htmlFor={`${fid}-section`} className="text-sm text-slate-500 dark:text-slate-400">Section</label>
 						<select
+							id={`${fid}-section`}
 							value={sectionId}
 							onChange={(e) => setSectionId(e.target.value)}
 							disabled={!deptId}
@@ -460,8 +470,9 @@ function MarksTab({
 						</select>
 					</div>
 					<div>
-						<label className="text-sm text-slate-500 dark:text-slate-400">Student</label>
+						<label htmlFor={`${fid}-student`} className="text-sm text-slate-500 dark:text-slate-400">Student</label>
 						<select
+							id={`${fid}-student`}
 							value={studentId}
 							onChange={(e) => setStudentId(e.target.value)}
 							disabled={!sectionId}
@@ -476,8 +487,9 @@ function MarksTab({
 						</select>
 					</div>
 					<div>
-						<label className="text-sm text-slate-500 dark:text-slate-400">Marks obtained</label>
+						<label htmlFor={`${fid}-marks-obtained`} className="text-sm text-slate-500 dark:text-slate-400">Marks obtained</label>
 						<input
+							id={`${fid}-marks-obtained`}
 							type="number"
 							value={marks}
 							onChange={(e) => setMarks(e.target.value)}
@@ -486,8 +498,9 @@ function MarksTab({
 						/>
 					</div>
 					<div>
-						<label className="text-sm text-slate-500 dark:text-slate-400">Max marks</label>
+						<label htmlFor={`${fid}-max-marks`} className="text-sm text-slate-500 dark:text-slate-400">Max marks</label>
 						<input
+							id={`${fid}-max-marks`}
 							type="number"
 							value={maxMarks}
 							onChange={(e) => setMaxMarks(e.target.value)}

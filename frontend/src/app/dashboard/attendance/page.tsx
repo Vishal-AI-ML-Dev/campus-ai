@@ -21,7 +21,7 @@
 
 "use client"
 
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useId, useState } from "react"
 import { api, ApiError } from "@/lib/api"
 import { useCurrentUser } from "@/lib/auth"
 
@@ -71,6 +71,7 @@ function todayIso(): string {
 }
 
 function TeacherAttendance() {
+	const fid = useId() // label/control ids (UI audit H3)
 	const [departments, setDepartments] = useState<Department[]>([])
 	const [sections, setSections] = useState<Section[]>([])
 	const [roster, setRoster] = useState<Student[]>([])
@@ -205,8 +206,9 @@ function TeacherAttendance() {
 			{/* Selectors */}
 			<div className="mt-6 grid gap-4 sm:grid-cols-3">
 				<div>
-					<label className="text-sm text-slate-500 dark:text-slate-400">Department</label>
+					<label htmlFor={`${fid}-department`} className="text-sm text-slate-500 dark:text-slate-400">Department</label>
 					<select
+						id={`${fid}-department`}
 						value={deptId ?? ""}
 						onChange={(e) =>
 							setDeptId(e.target.value ? Number(e.target.value) : null)
@@ -222,8 +224,9 @@ function TeacherAttendance() {
 					</select>
 				</div>
 				<div>
-					<label className="text-sm text-slate-500 dark:text-slate-400">Section</label>
+					<label htmlFor={`${fid}-section`} className="text-sm text-slate-500 dark:text-slate-400">Section</label>
 					<select
+						id={`${fid}-section`}
 						value={sectionId ?? ""}
 						onChange={(e) =>
 							setSectionId(e.target.value ? Number(e.target.value) : null)
@@ -241,8 +244,9 @@ function TeacherAttendance() {
 					</select>
 				</div>
 				<div>
-					<label className="text-sm text-slate-500 dark:text-slate-400">Date</label>
+					<label htmlFor={`${fid}-date`} className="text-sm text-slate-500 dark:text-slate-400">Date</label>
 					<input
+						id={`${fid}-date`}
 						type="date"
 						value={date}
 						onChange={(e) => setDate(e.target.value)}

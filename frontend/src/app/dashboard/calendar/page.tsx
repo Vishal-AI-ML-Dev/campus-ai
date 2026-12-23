@@ -15,7 +15,7 @@
 
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useId, useState } from "react"
 import { api, ApiError } from "@/lib/api"
 import { useCurrentUser } from "@/lib/auth"
 
@@ -92,6 +92,7 @@ function dateRange(ev: CalendarEvent): string {
 }
 
 export default function CalendarPage() {
+	const fid = useId() // label/control ids (UI audit H3)
 	const { user } = useCurrentUser()
 
 	const [items, setItems] = useState<CalendarEvent[]>([])
@@ -203,8 +204,9 @@ export default function CalendarPage() {
 				<h3 className="text-lg font-semibold">New calendar entry</h3>
 				<div className="mt-3 grid gap-3">
 					<div>
-						<label className="text-sm text-slate-500 dark:text-slate-400">Title</label>
+						<label htmlFor={`${fid}-title`} className="text-sm text-slate-500 dark:text-slate-400">Title</label>
 						<input
+							id={`${fid}-title`}
 							value={title}
 							onChange={(e) => setTitle(e.target.value)}
 							className={inputClass}
@@ -212,10 +214,11 @@ export default function CalendarPage() {
 						/>
 					</div>
 					<div>
-						<label className="text-sm text-slate-500 dark:text-slate-400">
+						<label htmlFor={`${fid}-description-optional`} className="text-sm text-slate-500 dark:text-slate-400">
 							Description (optional)
 						</label>
 						<textarea
+							id={`${fid}-description-optional`}
 							value={description}
 							onChange={(e) => setDescription(e.target.value)}
 							rows={2}
@@ -225,8 +228,9 @@ export default function CalendarPage() {
 					</div>
 					<div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
 						<div>
-							<label className="text-sm text-slate-500 dark:text-slate-400">Start date</label>
+							<label htmlFor={`${fid}-start-date`} className="text-sm text-slate-500 dark:text-slate-400">Start date</label>
 							<input
+								id={`${fid}-start-date`}
 								type="date"
 								value={eventDate}
 								onChange={(e) => setEventDate(e.target.value)}
@@ -234,10 +238,11 @@ export default function CalendarPage() {
 							/>
 						</div>
 						<div>
-							<label className="text-sm text-slate-500 dark:text-slate-400">
+							<label htmlFor={`${fid}-end-date-optional`} className="text-sm text-slate-500 dark:text-slate-400">
 								End date (optional)
 							</label>
 							<input
+								id={`${fid}-end-date-optional`}
 								type="date"
 								value={endDate}
 								onChange={(e) => setEndDate(e.target.value)}
@@ -245,8 +250,9 @@ export default function CalendarPage() {
 							/>
 						</div>
 						<div>
-							<label className="text-sm text-slate-500 dark:text-slate-400">Category</label>
+							<label htmlFor={`${fid}-category`} className="text-sm text-slate-500 dark:text-slate-400">Category</label>
 							<select
+								id={`${fid}-category`}
 								value={category}
 								onChange={(e) => setCategory(e.target.value as Category)}
 								className={inputClass}
@@ -259,8 +265,9 @@ export default function CalendarPage() {
 							</select>
 						</div>
 						<div>
-							<label className="text-sm text-slate-500 dark:text-slate-400">Audience</label>
+							<label htmlFor={`${fid}-audience`} className="text-sm text-slate-500 dark:text-slate-400">Audience</label>
 							<select
+								id={`${fid}-audience`}
 								value={audience}
 								onChange={(e) => setAudience(e.target.value as Audience)}
 								className={inputClass}

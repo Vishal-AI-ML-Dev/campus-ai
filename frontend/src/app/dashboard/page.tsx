@@ -263,11 +263,13 @@ const FEED_AUDIENCE_LABEL: Record<FeedAudience, string> = {
 	tpo: "TPOs",
 }
 
+// UI audit H5: chip text uses -700 on the light tints (WCAG AA 4.5:1 for the
+// 12 px labels; the -600 shades measured 2.85-3.16:1); dark mode is unchanged.
 const FEED_AUDIENCE_STYLE: Record<FeedAudience, string> = {
-	all: "bg-indigo-500/15 text-indigo-600 dark:text-indigo-300",
-	student: "bg-emerald-500/15 text-emerald-600 dark:text-emerald-300",
-	teacher: "bg-sky-500/15 text-sky-600 dark:text-sky-300",
-	tpo: "bg-violet-500/15 text-violet-600 dark:text-violet-300",
+	all: "bg-indigo-500/15 text-indigo-700 dark:text-indigo-300",
+	student: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300",
+	teacher: "bg-sky-500/15 text-sky-700 dark:text-sky-300",
+	tpo: "bg-violet-500/15 text-violet-700 dark:text-violet-300",
 }
 
 function feedWhen(iso: string): string {
@@ -343,11 +345,13 @@ const EVENT_CATEGORY_LABEL: Record<EventCategory, string> = {
 	deadline: "Deadline",
 }
 
+// UI audit H5: "Holiday" was text-rose-300 in both themes (1.53:1 in light).
+// Light-mode text is -700 (-800 for amber, the lightest hue) on the -500/15 tints.
 const EVENT_CATEGORY_STYLE: Record<EventCategory, string> = {
-	holiday: "bg-rose-500/15 text-rose-300",
-	exam: "bg-amber-500/15 text-amber-600 dark:text-amber-300",
-	event: "bg-indigo-500/15 text-indigo-600 dark:text-indigo-300",
-	deadline: "bg-pink-500/15 text-pink-600 dark:text-pink-300",
+	holiday: "bg-rose-500/15 text-rose-700 dark:text-rose-300",
+	exam: "bg-amber-500/15 text-amber-800 dark:text-amber-300", // amber-700 measured 4.48:1 on this tint
+	event: "bg-indigo-500/15 text-indigo-700 dark:text-indigo-300",
+	deadline: "bg-pink-500/15 text-pink-700 dark:text-pink-300",
 }
 
 function eventDay(iso: string): string {

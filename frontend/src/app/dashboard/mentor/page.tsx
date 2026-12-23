@@ -327,6 +327,7 @@ export default function MentorPage() {
 				{/* Composer */}
 				<form onSubmit={onSubmit} className="mt-3 flex gap-2">
 					<input
+						aria-label="Your question for the AI mentor"
 						value={input}
 						onChange={(e) => setInput(e.target.value)}
 						placeholder="Apna sawaal type karo..."

@@ -15,7 +15,7 @@
 
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useId, useState } from "react"
 import { api, ApiError } from "@/lib/api"
 
 type EcaStatus = "pending" | "verified" | "flagged"
@@ -74,6 +74,7 @@ const CATEGORY_STYLES: Record<Category, string> = {
 }
 
 export default function EcaPage() {
+	const fid = useId() // label/control ids (UI audit H3)
 	const [items, setItems] = useState<Eca[]>([])
 	const [loading, setLoading] = useState(true)
 	const [submitting, setSubmitting] = useState(false)
@@ -171,8 +172,9 @@ export default function EcaPage() {
 			>
 				<div className="grid gap-4 sm:grid-cols-2">
 					<div>
-						<label className="text-sm text-slate-600 dark:text-slate-300">Title *</label>
+						<label htmlFor={`${fid}-title`} className="text-sm text-slate-600 dark:text-slate-300">Title *</label>
 						<input
+							id={`${fid}-title`}
 							required
 							value={form.title}
 							onChange={(e) => setField("title", e.target.value)}
@@ -181,8 +183,9 @@ export default function EcaPage() {
 						/>
 					</div>
 					<div>
-						<label className="text-sm text-slate-600 dark:text-slate-300">Category *</label>
+						<label htmlFor={`${fid}-category`} className="text-sm text-slate-600 dark:text-slate-300">Category *</label>
 						<select
+							id={`${fid}-category`}
 							value={form.category}
 							onChange={(e) => setField("category", e.target.value)}
 							className={`${inputClass} capitalize`}
@@ -195,8 +198,9 @@ export default function EcaPage() {
 						</select>
 					</div>
 					<div>
-						<label className="text-sm text-slate-600 dark:text-slate-300">Organization</label>
+						<label htmlFor={`${fid}-organization`} className="text-sm text-slate-600 dark:text-slate-300">Organization</label>
 						<input
+							id={`${fid}-organization`}
 							value={form.organization}
 							onChange={(e) => setField("organization", e.target.value)}
 							className={inputClass}
@@ -204,8 +208,9 @@ export default function EcaPage() {
 						/>
 					</div>
 					<div>
-						<label className="text-sm text-slate-600 dark:text-slate-300">Evidence URL</label>
+						<label htmlFor={`${fid}-evidence-url`} className="text-sm text-slate-600 dark:text-slate-300">Evidence URL</label>
 						<input
+							id={`${fid}-evidence-url`}
 							value={form.evidence_url}
 							onChange={(e) => setField("evidence_url", e.target.value)}
 							className={inputClass}
@@ -213,8 +218,9 @@ export default function EcaPage() {
 						/>
 					</div>
 					<div className="sm:col-span-2">
-						<label className="text-sm text-slate-600 dark:text-slate-300">Description</label>
+						<label htmlFor={`${fid}-description`} className="text-sm text-slate-600 dark:text-slate-300">Description</label>
 						<textarea
+							id={`${fid}-description`}
 							value={form.description}
 							onChange={(e) => setField("description", e.target.value)}
 							className={inputClass}

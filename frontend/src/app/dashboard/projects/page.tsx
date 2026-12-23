@@ -18,7 +18,7 @@
 
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useId, useState } from "react"
 import { api, ApiError } from "@/lib/api"
 
 type MemberStatus = "pending" | "verified" | "flagged"
@@ -72,6 +72,7 @@ const STATUS_STYLES: Record<MemberStatus, string> = {
 }
 
 export default function ProjectsPage() {
+	const fid = useId() // label/control ids (UI audit H3)
 	const [projects, setProjects] = useState<Project[]>([])
 	const [loading, setLoading] = useState(true)
 	const [submitting, setSubmitting] = useState(false)
@@ -193,8 +194,9 @@ export default function ProjectsPage() {
 			>
 				<div className="grid gap-4 sm:grid-cols-2">
 					<div className="sm:col-span-2">
-						<label className="text-sm text-slate-600 dark:text-slate-300">Title *</label>
+						<label htmlFor={`${fid}-title`} className="text-sm text-slate-600 dark:text-slate-300">Title *</label>
 						<input
+							id={`${fid}-title`}
 							required
 							value={form.title}
 							onChange={(e) => setField("title", e.target.value)}
@@ -203,8 +205,9 @@ export default function ProjectsPage() {
 						/>
 					</div>
 					<div className="sm:col-span-2">
-						<label className="text-sm text-slate-600 dark:text-slate-300">Description</label>
+						<label htmlFor={`${fid}-description`} className="text-sm text-slate-600 dark:text-slate-300">Description</label>
 						<textarea
+							id={`${fid}-description`}
 							value={form.description}
 							onChange={(e) => setField("description", e.target.value)}
 							className={inputClass}
@@ -213,8 +216,9 @@ export default function ProjectsPage() {
 						/>
 					</div>
 					<div>
-						<label className="text-sm text-slate-600 dark:text-slate-300">Tech stack</label>
+						<label htmlFor={`${fid}-tech-stack`} className="text-sm text-slate-600 dark:text-slate-300">Tech stack</label>
 						<input
+							id={`${fid}-tech-stack`}
 							value={form.tech_stack}
 							onChange={(e) => setField("tech_stack", e.target.value)}
 							className={inputClass}
@@ -222,8 +226,9 @@ export default function ProjectsPage() {
 						/>
 					</div>
 					<div>
-						<label className="text-sm text-slate-600 dark:text-slate-300">Repo URL</label>
+						<label htmlFor={`${fid}-repo-url`} className="text-sm text-slate-600 dark:text-slate-300">Repo URL</label>
 						<input
+							id={`${fid}-repo-url`}
 							value={form.repo_url}
 							onChange={(e) => setField("repo_url", e.target.value)}
 							className={inputClass}
@@ -231,8 +236,9 @@ export default function ProjectsPage() {
 						/>
 					</div>
 					<div>
-						<label className="text-sm text-slate-600 dark:text-slate-300">Demo URL</label>
+						<label htmlFor={`${fid}-demo-url`} className="text-sm text-slate-600 dark:text-slate-300">Demo URL</label>
 						<input
+							id={`${fid}-demo-url`}
 							value={form.demo_url}
 							onChange={(e) => setField("demo_url", e.target.value)}
 							className={inputClass}
@@ -281,6 +287,7 @@ export default function ProjectsPage() {
 								{team.map((mate, index) => (
 									<div key={index} className="flex flex-wrap gap-2">
 										<input
+											aria-label={`Teammate ${index + 1} student id`}
 											value={mate.student_id}
 											onChange={(e) =>
 												setMate(index, "student_id", e.target.value)
@@ -289,6 +296,7 @@ export default function ProjectsPage() {
 											placeholder="Student id"
 										/>
 										<input
+											aria-label={`Teammate ${index + 1} contribution`}
 											value={mate.contribution}
 											onChange={(e) =>
 												setMate(index, "contribution", e.target.value)

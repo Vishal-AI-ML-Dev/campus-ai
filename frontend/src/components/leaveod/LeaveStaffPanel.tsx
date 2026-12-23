@@ -150,6 +150,7 @@ export default function LeaveStaffPanel() {
             Approval inbox
           </h2>
           <select
+            aria-label="Filter requests by status"
             value={statusFilter}
             onChange={(e) =>
               setStatusFilter(e.target.value as LeaveStatus | "all")

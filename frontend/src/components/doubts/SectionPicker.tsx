@@ -4,7 +4,7 @@
 // Self-contained copy; reads /admin/departments + /admin/departments/{id}/sections
 // (both readable by any logged-in user) and reports the chosen section up.
 
-import { useEffect, useState } from "react"
+import { useEffect, useId, useState } from "react"
 import { api, ApiError } from "@/lib/api"
 import type { Department, Section } from "./doubtsApi"
 
@@ -18,6 +18,7 @@ export default function SectionPicker({ onSectionChange }: Props) {
 	const [departmentId, setDepartmentId] = useState<number | null>(null)
 	const [sectionId, setSectionId] = useState<number | null>(null)
 	const [error, setError] = useState<string | null>(null)
+	const id = useId()
 
 	useEffect(() => {
 		api
@@ -60,8 +61,9 @@ export default function SectionPicker({ onSectionChange }: Props) {
 	return (
 		<div className="flex flex-wrap gap-3">
 			<div className="flex flex-col">
-				<label className="text-xs font-medium text-gray-500 dark:text-slate-400">Department</label>
+				<label htmlFor={`${id}-department`} className="text-xs font-medium text-gray-500 dark:text-slate-400">Department</label>
 				<select
+					id={`${id}-department`}
 					className="rounded-md border border-gray-300 dark:border-white/15 px-3 py-2 text-sm"
 					value={departmentId ?? ""}
 					onChange={(e) => handleDepartment(e.target.value)}
@@ -75,8 +77,9 @@ export default function SectionPicker({ onSectionChange }: Props) {
 				</select>
 			</div>
 			<div className="flex flex-col">
-				<label className="text-xs font-medium text-gray-500 dark:text-slate-400">Section</label>
+				<label htmlFor={`${id}-section`} className="text-xs font-medium text-gray-500 dark:text-slate-400">Section</label>
 				<select
+					id={`${id}-section`}
 					className="rounded-md border border-gray-300 dark:border-white/15 px-3 py-2 text-sm"
 					value={sectionId ?? ""}
 					onChange={(e) => handleSection(e.target.value)}

@@ -17,8 +17,11 @@
 
 "use client"
 
-import { useEffect, useState } from "react"
-import { api, ApiError } from "@/lib/api"
+import { useState } from "react"
+import { api } from "@/lib/api"
+import { describeApiError, isRetryableStatus, logApiError } from "@/lib/apiErrors"
+import { useApiResource } from "@/lib/useApiResource"
+import { ErrorState } from "@/components/ui/states"
 
 type Drive = {
 	id: number
@@ -72,36 +75,30 @@ const STATUS_STYLES: Record<AppStatus, string> = {
 
 export default function PlacementsPage() {
 	const [tab, setTab] = useState<"open" | "mine">("open")
-	const [openDrives, setOpenDrives] = useState<Drive[]>([])
-	const [myApps, setMyApps] = useState<MyApplication[]>([])
+	// Both lists feed both tabs (the "Applied" state on open drives comes from
+	// my applications), so a failure in either replaces the tab content with
+	// the error: never "No open drives right now" for data that did not load.
+	// Action errors (eligibility, apply) are separate and keep the lists.
+	const opts = { fallbackMessage: "We couldn't load placements.", friendlyErrors: true }
+	const drivesRes = useApiResource<Drive[]>("/drives/open", opts)
+	const appsRes = useApiResource<MyApplication[]>("/drives/me/applications", opts)
+	const failed = [drivesRes, appsRes].filter((r) => r.error)
+	const loadFailure = failed[0]
+	const loading =
+		(drivesRes.loading && !drivesRes.data) || (appsRes.loading && !appsRes.data)
+	const openDrives = drivesRes.data ?? []
+	const myApps = appsRes.data ?? []
 	const [elig, setElig] = useState<Record<number, MyEligibility>>({})
-	const [loading, setLoading] = useState(true)
 	const [busyId, setBusyId] = useState<number | null>(null)
+	// Drives applied to in this visit, so "Apply" stays disabled while the
+	// lists refresh after a successful application.
+	const [appliedNow, setAppliedNow] = useState<number[]>([])
 	const [error, setError] = useState<string | null>(null)
 	const [notice, setNotice] = useState<string | null>(null)
 
-	async function loadAll() {
-		setLoading(true)
-		setError(null)
-		try {
-			const [drives, apps] = await Promise.all([
-				api.get<Drive[]>("/drives/open"),
-				api.get<MyApplication[]>("/drives/me/applications"),
-			])
-			setOpenDrives(drives)
-			setMyApps(apps)
-		} catch (err) {
-			setError(
-				err instanceof ApiError ? err.message : "Could not load placements.",
-			)
-		} finally {
-			setLoading(false)
-		}
+	function retryFailed() {
+		for (const r of failed) r.reload()
 	}
-
-	useEffect(() => {
-		loadAll()
-	}, [])
 
 	async function checkEligibility(driveId: number) {
 		setError(null)
@@ -113,9 +110,8 @@ export default function PlacementsPage() {
 			)
 			setElig((prev) => ({ ...prev, [driveId]: result }))
 		} catch (err) {
-			setError(
-				err instanceof ApiError ? err.message : "Could not check eligibility.",
-			)
+			logApiError("GET /drives/{id}/my-eligibility", err)
+			setError(describeApiError(err, "Could not check eligibility.").message)
 		} finally {
 			setBusyId(null)
 		}
@@ -128,17 +124,18 @@ export default function PlacementsPage() {
 		try {
 			await api.post(`/drives/${driveId}/apply`, {})
 			setNotice("Application submitted.")
-			await loadAll()
+			setAppliedNow((prev) => [...prev, driveId])
+			drivesRes.reload()
+			appsRes.reload()
 		} catch (err) {
-			setError(
-				err instanceof ApiError ? err.message : "Could not apply to this drive.",
-			)
+			logApiError("POST /drives/{id}/apply", err)
+			setError(describeApiError(err, "Could not apply to this drive.").message)
 		} finally {
 			setBusyId(null)
 		}
 	}
 
-	const appliedDriveIds = new Set(myApps.map((a) => a.drive.id))
+	const appliedDriveIds = new Set([...myApps.map((a) => a.drive.id), ...appliedNow])
 
 	const tabClass = (active: boolean) =>
 		`rounded-lg px-4 py-2 text-sm transition ${
@@ -162,7 +159,7 @@ export default function PlacementsPage() {
 			</div>
 
 			{error && (
-				<p className="mt-4 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-700 dark:text-red-300">
+				<p role="alert" className="mt-4 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-700 dark:text-red-300">
 					{error}
 				</p>
 			)}
@@ -172,8 +169,22 @@ export default function PlacementsPage() {
 				</p>
 			)}
 
+			{loadFailure && (
+				<div className="mt-6">
+					<ErrorState
+						message={loadFailure.error ?? "We couldn't load placements."}
+						requestId={loadFailure.requestId}
+						onRetry={
+							failed.some((r) => isRetryableStatus(r.status))
+								? retryFailed
+								: undefined
+						}
+					/>
+				</div>
+			)}
+
 			{/* Open drives tab */}
-			{tab === "open" && (
+			{!loadFailure && tab === "open" && (
 				<div className="mt-6">
 					{loading ? (
 						<p className="text-slate-500 dark:text-slate-400">Loading drives...</p>
@@ -287,7 +298,7 @@ export default function PlacementsPage() {
 			)}
 
 			{/* My applications tab */}
-			{tab === "mine" && (
+			{!loadFailure && tab === "mine" && (
 				<div className="mt-6">
 					{loading ? (
 						<p className="text-slate-500 dark:text-slate-400">Loading...</p>

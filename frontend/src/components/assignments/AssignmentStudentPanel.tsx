@@ -1,8 +1,11 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useState } from "react"
 
-import { api, ApiError } from "@/lib/api"
+import { api } from "@/lib/api"
+import { describeApiError, isRetryableStatus, logApiError } from "@/lib/apiErrors"
+import { useApiResource } from "@/lib/useApiResource"
+import { ErrorState } from "@/components/ui/states"
 
 import { formatDateTime } from "./assignmentsApi"
 import { classroomEnabled } from "@/components/classroom/classroomCore"
@@ -16,8 +19,14 @@ import type { AssignmentWithStatus, SubmissionOut } from "./assignmentsApi"
 const CLASSROOM_UI = classroomEnabled()
 
 export default function AssignmentStudentPanel() {
-	const [items, setItems] = useState<AssignmentWithStatus[]>([])
-	const [loading, setLoading] = useState(true)
+	// A failed load shows the error only, never "No assignments for your
+	// section yet". A reload of the same list keeps it on screen (so an open
+	// classroom card and its confirmation stay visible after submitting).
+	const list = useApiResource<AssignmentWithStatus[]>("/assignments/me", {
+		fallbackMessage: "We couldn't load your assignments.",
+		friendlyErrors: true,
+	})
+	const items = list.data ?? []
 	const [error, setError] = useState<string | null>(null)
 	const [forms, setForms] = useState<
 		Record<number, { content: string; link: string }>
@@ -25,25 +34,6 @@ export default function AssignmentStudentPanel() {
 	const [savingId, setSavingId] = useState<number | null>(null)
 	const [feedbacks, setFeedbacks] = useState<Record<number, SubmissionOut>>({})
 	const [openId, setOpenId] = useState<number | null>(null)
-
-	// `silent` keeps the list on screen (used after a classroom submission so the
-	// open card and its confirmation stay visible).
-	async function load(silent = false) {
-		if (!silent) setLoading(true)
-		setError(null)
-		try {
-			const data = await api.get("/assignments/me")
-			setItems(data as AssignmentWithStatus[])
-		} catch (e) {
-			setError(e instanceof ApiError ? e.message : "Failed to load assignments")
-		} finally {
-			setLoading(false)
-		}
-	}
-
-	useEffect(() => {
-		void load()
-	}, [])
 
 	async function handleSubmit(assignmentId: number) {
 		const form = forms[assignmentId] ?? { content: "", link: "" }
@@ -58,9 +48,10 @@ export default function AssignmentStudentPanel() {
 				content: form.content || null,
 				link: form.link || null,
 			})
-			await load()
+			list.reload()
 		} catch (e) {
-			setError(e instanceof ApiError ? e.message : "Failed to submit")
+			logApiError("POST /assignments/{id}/submit", e)
+			setError(describeApiError(e, "Failed to submit.").message)
 		} finally {
 			setSavingId(null)
 		}
@@ -71,7 +62,8 @@ export default function AssignmentStudentPanel() {
 			const data = await api.get(`/assignments/${assignmentId}/my-submission`)
 			setFeedbacks((prev) => ({ ...prev, [assignmentId]: data as SubmissionOut }))
 		} catch (e) {
-			setError(e instanceof ApiError ? e.message : "Failed to load feedback")
+			logApiError("GET /assignments/{id}/my-submission", e)
+			setError(describeApiError(e, "Failed to load feedback.").message)
 		}
 	}
 
@@ -82,12 +74,21 @@ export default function AssignmentStudentPanel() {
 	const pendingBadge =
 		"rounded-full bg-slate-100 dark:bg-slate-800 px-2 py-0.5 text-xs text-slate-500 dark:text-slate-400"
 
-	if (loading) return <p className="text-sm text-slate-500 dark:text-slate-400">Loading…</p>
+	if (list.error)
+		return (
+			<ErrorState
+				message={list.error}
+				requestId={list.requestId}
+				onRetry={isRetryableStatus(list.status) ? list.reload : undefined}
+			/>
+		)
+	if (list.loading && !list.data)
+		return <p className="text-sm text-slate-500 dark:text-slate-400">Loading…</p>
 
 	return (
 		<div className="space-y-4">
 			{error ? (
-				<p className="rounded-md bg-red-500/10 px-3 py-2 text-sm text-red-600 dark:text-red-400">
+				<p role="alert" className="rounded-md bg-red-500/10 px-3 py-2 text-sm text-red-600 dark:text-red-400">
 					{error}
 				</p>
 			) : null}
@@ -141,7 +142,7 @@ export default function AssignmentStudentPanel() {
 								</button>
 							) : null}
 							{CLASSROOM_UI && openId !== a.id ? null : CLASSROOM_UI ? (
-								<StudentSubmitBox assignmentId={a.id} onSubmitted={() => void load(true)} legacy={legacyBody(a, form, fb)} />
+								<StudentSubmitBox assignmentId={a.id} onSubmitted={list.reload} legacy={legacyBody(a, form, fb)} />
 							) : (
 								legacyBody(a, form, fb)
 							)}

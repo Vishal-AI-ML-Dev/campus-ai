@@ -15,8 +15,9 @@
 
 "use client"
 
-import { useEffect, useState } from "react"
-import { api, ApiError } from "@/lib/api"
+import { isRetryableStatus } from "@/lib/apiErrors"
+import { useApiResource } from "@/lib/useApiResource"
+import { ErrorState } from "@/components/ui/states"
 
 type SemesterGPA = {
 	semester: number
@@ -48,44 +49,36 @@ type Subject = {
 	department_id: number
 }
 
+// UI audit H5: the -700 shades keep CGPA/SGPA and the small "GP" figures at
+// WCAG AA (4.5:1) on white and on the CGPA card's indigo tint; the old
+// text-amber-400 measured 1.44-1.72:1. Dark mode keeps the light -300 shades.
 function gpaColor(value: number): string {
-	if (value >= 8) return "text-emerald-600 dark:text-emerald-300"
-	if (value >= 6.5) return "text-amber-400"
-	return "text-red-600 dark:text-red-400"
+	if (value >= 8) return "text-emerald-700 dark:text-emerald-300"
+	if (value >= 6.5) return "text-amber-700 dark:text-amber-300"
+	return "text-red-700 dark:text-red-400"
 }
 
-export default function AcademicsPage() {
-	const [summary, setSummary] = useState<Summary | null>(null)
-	const [results, setResults] = useState<ResultItem[]>([])
-	const [subjects, setSubjects] = useState<Subject[]>([])
-	const [loading, setLoading] = useState(true)
-	const [error, setError] = useState<string | null>(null)
+const LOAD_ERROR = "We couldn't load your academic results."
 
-	useEffect(() => {
-		async function load() {
-			setLoading(true)
-			setError(null)
-			try {
-				const [s, r, subs] = await Promise.all([
-					api.get<Summary>("/academics/me/summary"),
-					api.get<ResultItem[]>("/academics/me/results"),
-					api.get<Subject[]>("/academics/subjects"),
-				])
-				setSummary(s)
-				setResults(r)
-				setSubjects(subs)
-			} catch (err) {
-				setError(
-					err instanceof ApiError
-						? err.message
-						: "Could not load academics.",
-				)
-			} finally {
-				setLoading(false)
-			}
-		}
-		load()
-	}, [])
+export default function AcademicsPage() {
+	// The page needs all three; if any fails, only the error is shown (never a
+	// partial or "No results published yet" view) and "Try again" re-requests
+	// the ones that failed.
+	const opts = { fallbackMessage: LOAD_ERROR, friendlyErrors: true }
+	const summaryRes = useApiResource<Summary>("/academics/me/summary", opts)
+	const resultsRes = useApiResource<ResultItem[]>("/academics/me/results", opts)
+	const subjectsRes = useApiResource<Subject[]>("/academics/subjects", opts)
+	const resources = [summaryRes, resultsRes, subjectsRes]
+	const failed = resources.filter((r) => r.error)
+	const firstFailure = failed[0]
+	const loading = resources.some((r) => r.loading)
+	const summary = summaryRes.data
+	const results = resultsRes.data ?? []
+	const subjects = subjectsRes.data ?? []
+
+	function retryFailed() {
+		for (const r of failed) r.reload()
+	}
 
 	// Lookup map so each result row can show its subject name + code.
 	const subjectById: Record<number, Subject> = {}
@@ -100,13 +93,19 @@ export default function AcademicsPage() {
 				Your CGPA, per-semester SGPA, and subject results.
 			</p>
 
-			{error && (
-				<p className="mt-4 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-700 dark:text-red-300">
-					{error}
-				</p>
-			)}
-
-			{loading ? (
+			{firstFailure ? (
+				<div className="mt-4">
+					<ErrorState
+						message={firstFailure.error ?? LOAD_ERROR}
+						requestId={firstFailure.requestId}
+						onRetry={
+							failed.some((r) => isRetryableStatus(r.status))
+								? retryFailed
+								: undefined
+						}
+					/>
+				</div>
+			) : loading ? (
 				<p className="mt-6 text-slate-500 dark:text-slate-400">Loading your academics...</p>
 			) : summary && summary.total_credits === 0 ? (
 				<p className="mt-6 text-slate-500 dark:text-slate-400">No results published yet.</p>
@@ -124,7 +123,7 @@ export default function AcademicsPage() {
 								>
 									{summary.cgpa.toFixed(2)}
 								</p>
-								<p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+								<p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
 									{summary.total_credits} total credits
 								</p>
 							</div>
