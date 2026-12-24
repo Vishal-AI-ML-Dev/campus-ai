@@ -183,3 +183,114 @@ uv export --frozen --no-dev --no-hashes --no-emit-project -o "$env:TEMP\campusai
 | 5 Render API | PARTIAL | `/health` 200; `/health/ready` and `/version` 403 from the staging gate | `STAGING_GATE_TOKEN` |
 
 Serial 6 and later were not started.
+
+### Second run, Serials 2–5
+
+Serial 1 and the Render `/health` check were not repeated. Code at `1f9d061`; the check scripts, settings and Qdrant code are
+unchanged since the first run. Presence of settings was checked by name only in the session, user and machine
+variables and in `.env`, `backend/.env` and `ai-worker/.env` (none of these files exists).
+
+#### Serial 2, second run
+
+| Field | Result |
+|---|---|
+| Status | BLOCKED |
+| Timestamp | 2026-12-24 05:49 +0530 |
+| Command | `python -m scripts.check_database` from `backend/`, Python 3.14 environment |
+| Result | Stopped before connecting: `DATABASE_URL` and `SECRET_KEY` missing. Connection, migration, the three Milestone 2 revisions, tables, row security and role are unverified |
+| Exit code | 1 |
+| Evidence | Settings validation: 2 required fields missing. Script re-read: selects only, READ ONLY transaction, rolled back |
+| Remaining issue | `DATABASE_URL` (restricted app role) and `SECRET_KEY` |
+| Next action | Owner sets both, then runs this command once |
+
+#### Serial 3, second run
+
+| Field | Result |
+|---|---|
+| Status | BLOCKED |
+| Timestamp | 2026-12-24 05:49 +0530 |
+| Command | `python -m scripts.check_storage_bucket` from `backend/`, Python 3.14 environment |
+| Result | Stopped before any request. Bucket existence, privacy, size limit, file types and isolation between institutes are unverified |
+| Exit code | 1 |
+| Evidence | Settings validation: `DATABASE_URL` and `SECRET_KEY` missing. `SUPABASE_URL` and `SUPABASE_SERVICE_KEY` are also not set. Script re-read: one GET of the bucket settings |
+| Remaining issue | Those four settings; `SUPABASE_STORAGE_BUCKET` only if the name is not `campus-uploads`. The earlier "Bucket not found" answer is not proof of privacy |
+| Next action | Owner sets them, then runs this command once |
+
+#### Serial 4, second run
+
+| Field | Result |
+|---|---|
+| Status | BLOCKED |
+| Timestamp | 2026-12-24 05:49 +0530 |
+| Command | Presence check of `QDRANT_URL` and `QDRANT_API_KEY`; no request sent, because an authenticated one is impossible without the key |
+| Result | Both missing. Collections and their metadata are unverified. The endpoint is known, the key is not |
+| Exit code or HTTP status | None in this run; the first run got HTTP 403 without a key |
+| Evidence | Neither name is set anywhere checked. Tenant filters: the first run's code reading still applies, the code is unchanged |
+| Remaining issue | `QDRANT_API_KEY`, and `QDRANT_URL` set to the staging endpoint |
+| Next action | Owner sets both, then `GET /collections` is sent once with the key |
+
+#### Serial 5, second run
+
+| Field | Result |
+|---|---|
+| Status | PARTIAL (`/health` passed in the first run; the gated checks are BLOCKED) |
+| Timestamp | 2026-12-24 05:51 +0530 |
+| Command | Presence check of `STAGING_GATE_TOKEN`; no request sent, because without the token the answer is already known (403) |
+| Result | Token missing. Readiness, version and the deployed commit are unverified |
+| Exit code or HTTP status | None in this run; first run: `/health` 200, `/health/ready` 403, `/version` 403 |
+| Evidence | `core/staging_gate.py`: the token goes in the `X-Staging-Gate` header; normally `frontend/src/proxy.ts` adds it on the server |
+| Application API request | `GET /v1/auth/me` is read-only and suitable. Success also needs an existing staging test user's sign-in; none is available here |
+| Remaining issue | `STAGING_GATE_TOKEN`, and an authorized staging test user. `/version` shows the commit only if `BUILD_COMMIT` is set on Render; otherwise read it in the dashboard |
+| Next action | Owner runs the block below, then signs in to the staging site with an existing test user and opens the dashboard |
+
+### Current summary of Serials 1–5 (after the second run, 2026-12-24)
+
+| Serial | Status | Still needed |
+|---|---|---|
+| 1 Python environment | COMPLETE (first run) | Nothing for these checks |
+| 2 Staging database | BLOCKED | `DATABASE_URL`, `SECRET_KEY` |
+| 3 Staging Storage | BLOCKED | `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`, and the two above |
+| 4 Qdrant | BLOCKED | `QDRANT_URL`, `QDRANT_API_KEY` |
+| 5 Render API | PARTIAL | `STAGING_GATE_TOKEN`, an existing staging test user |
+
+### Owner block: run the outstanding checks privately
+
+Only four values are secret: `DATABASE_URL`, `SUPABASE_SERVICE_KEY`, `QDRANT_API_KEY` and `STAGING_GATE_TOKEN`. The scripts need
+`SECRET_KEY` to load but never use it, so a placeholder is enough. Do not put staging values in `backend/.env`: local tests and
+Alembic read that file. Save the block outside the repository as a `.ps1` file and run it in a private terminal. It
+prompts for the four values without showing them, only reads, and clears them at the end. Tested against a local dummy
+server only. It does not cover individual table grants, isolation between institutes, or a signed-in API request.
+
+```powershell
+Set-Location D:\Campus_Ai\backend
+$py = "$env:LOCALAPPDATA\campusai-venv314\Scripts\python.exe"   # see Serial 1
+$qdrant = "https://fb3ecdf5-75ed-48e5-95df-ff758a450299.sa-east-1-0.aws.cloud.qdrant.io"
+$api = "https://campus-ai-staging-api.onrender.com"
+function Read-Secret($n) { [Net.NetworkCredential]::new('', (Read-Host $n -AsSecureString)).Password }
+function Get-Safe($url, $h) {
+  try { Invoke-RestMethod $url -Headers $h -TimeoutSec 90 }
+  catch { "failed: HTTP $($_.Exception.Response.StatusCode.value__) for $(([uri]$url).AbsolutePath)" }
+}
+try {
+  $env:SECRET_KEY = "placeholder-not-used-by-these-checks"
+  $env:SUPABASE_URL = "https://gzaxpunvzufzwigpdnid.supabase.co"
+  $env:DATABASE_URL = Read-Secret "DATABASE_URL (restricted app role)"
+  $env:SUPABASE_SERVICE_KEY = Read-Secret "SUPABASE_SERVICE_KEY"
+  $q = @{ "api-key" = Read-Secret "QDRANT_API_KEY" }
+  $g = @{ "X-Staging-Gate" = Read-Secret "STAGING_GATE_TOKEN" }
+  "== Serial 2"; & $py -m scripts.check_database; "exit $LASTEXITCODE"
+  "== Serial 3"; & $py -m scripts.check_storage_bucket; "exit $LASTEXITCODE"
+  "== Serial 4"
+  $c = Get-Safe "$qdrant/collections" $q
+  if ($c -is [string]) { $c } else {
+    foreach ($n in $c.result.collections.name) {
+      $i = Get-Safe "$qdrant/collections/$n" $q
+      if ($i -is [string]) { $i } else { "$n status=$($i.result.status) points=$($i.result.points_count) indexes=$($i.result.payload_schema.PSObject.Properties.Name -join ',')" }
+    }
+  }
+  "== Serial 5"
+  foreach ($p in "/health/ready", "/version") { "$p"; $r = Get-Safe "$api$p" $g; if ($r -is [string]) { $r } else { $r | ConvertTo-Json -Depth 5 -Compress } }
+} finally {
+  Remove-Item Env:DATABASE_URL, Env:SUPABASE_SERVICE_KEY, Env:SUPABASE_URL, Env:SECRET_KEY -ErrorAction SilentlyContinue
+}
+```
