@@ -12,9 +12,12 @@
 
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useId, useState } from "react"
 import Link from "next/link"
 import { api, ApiError } from "@/lib/api"
+import { describeApiError, type DescribedApiError } from "@/lib/apiErrors"
+import { useCurrentUser } from "@/lib/auth"
+import { LoadFailure } from "@/components/ui/states"
 
 type Drive = {
 	id: number
@@ -59,8 +62,13 @@ const EMPTY_FORM: DriveForm = {
 }
 
 export default function DrivesPage() {
+	const fid = useId() // label/control ids (UI audit H3)
+	// Only the TPO may post, open / close or screen drives (backend tpo_only);
+	// an admin gets the read-only list.
+	const canWrite = useCurrentUser().user?.role === "tpo"
 	const [drives, setDrives] = useState<Drive[]>([])
 	const [loading, setLoading] = useState(true)
+	const [loadError, setLoadError] = useState<DescribedApiError | null>(null)
 	const [error, setError] = useState<string | null>(null)
 	const [showForm, setShowForm] = useState(false)
 	const [submitting, setSubmitting] = useState(false)
@@ -68,13 +76,11 @@ export default function DrivesPage() {
 
 	async function load() {
 		setLoading(true)
-		setError(null)
+		setLoadError(null)
 		try {
 			setDrives(await api.get<Drive[]>("/drives"))
 		} catch (err) {
-			setError(
-				err instanceof ApiError ? err.message : "Could not load drives.",
-			)
+			setLoadError(describeApiError(err, "We couldn't load the drives."))
 		} finally {
 			setLoading(false)
 		}
@@ -142,35 +148,38 @@ export default function DrivesPage() {
 		<div>
 			<div className="flex items-center justify-between">
 				<div>
-					<h2 className="text-2xl font-bold">Placement Drives</h2>
+					<h1 className="text-2xl font-bold">Placement Drives</h1>
 					<p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
 						Post drives and check who qualifies on verified data.
 					</p>
 				</div>
-				<button
-					onClick={() => setShowForm((v) => !v)}
-					className="rounded-lg bg-gradient-to-r from-indigo-500 to-violet-500 px-4 py-2 text-sm font-medium text-white transition hover:opacity-90"
-				>
-					{showForm ? "Close" : "+ New Drive"}
-				</button>
+				{canWrite && (
+					<button
+						onClick={() => setShowForm((v) => !v)}
+						className="rounded-lg bg-gradient-to-r from-indigo-500 to-violet-500 px-4 py-2 text-sm font-medium text-white transition hover:opacity-90"
+					>
+						{showForm ? "Close" : "+ New Drive"}
+					</button>
+				)}
 			</div>
 
 			{error && (
-				<p className="mt-4 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-700 dark:text-red-300">
+				<p role="alert" className="mt-4 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-700 dark:text-red-300">
 					{error}
 				</p>
 			)}
 
 			{/* Create form */}
-			{showForm && (
+			{canWrite && showForm && (
 				<form
 					onSubmit={handleSubmit}
 					className="mt-6 rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 p-6"
 				>
 					<div className="grid gap-4 sm:grid-cols-2">
 						<div>
-							<label className="text-sm text-slate-600 dark:text-slate-300">Company *</label>
+							<label htmlFor={`${fid}-company`} className="text-sm text-slate-600 dark:text-slate-300">Company *</label>
 							<input
+								id={`${fid}-company`}
 								required
 								value={form.company_name}
 								onChange={(e) => setField("company_name", e.target.value)}
@@ -179,8 +188,9 @@ export default function DrivesPage() {
 							/>
 						</div>
 						<div>
-							<label className="text-sm text-slate-600 dark:text-slate-300">Role title *</label>
+							<label htmlFor={`${fid}-role-title`} className="text-sm text-slate-600 dark:text-slate-300">Role title *</label>
 							<input
+								id={`${fid}-role-title`}
 								required
 								value={form.role_title}
 								onChange={(e) => setField("role_title", e.target.value)}
@@ -189,8 +199,9 @@ export default function DrivesPage() {
 							/>
 						</div>
 						<div>
-							<label className="text-sm text-slate-600 dark:text-slate-300">Location</label>
+							<label htmlFor={`${fid}-location`} className="text-sm text-slate-600 dark:text-slate-300">Location</label>
 							<input
+								id={`${fid}-location`}
 								value={form.location}
 								onChange={(e) => setField("location", e.target.value)}
 								className={inputClass}
@@ -198,8 +209,9 @@ export default function DrivesPage() {
 							/>
 						</div>
 						<div>
-							<label className="text-sm text-slate-600 dark:text-slate-300">Package (LPA)</label>
+							<label htmlFor={`${fid}-package-lpa`} className="text-sm text-slate-600 dark:text-slate-300">Package (LPA)</label>
 							<input
+								id={`${fid}-package-lpa`}
 								type="number"
 								step="0.1"
 								value={form.package_lpa}
@@ -209,8 +221,9 @@ export default function DrivesPage() {
 							/>
 						</div>
 						<div>
-							<label className="text-sm text-slate-600 dark:text-slate-300">Min CGPA</label>
+							<label htmlFor={`${fid}-min-cgpa`} className="text-sm text-slate-600 dark:text-slate-300">Min CGPA</label>
 							<input
+								id={`${fid}-min-cgpa`}
 								type="number"
 								step="0.1"
 								value={form.min_cgpa}
@@ -219,8 +232,9 @@ export default function DrivesPage() {
 							/>
 						</div>
 						<div>
-							<label className="text-sm text-slate-600 dark:text-slate-300">Min attendance %</label>
+							<label htmlFor={`${fid}-min-attendance`} className="text-sm text-slate-600 dark:text-slate-300">Min attendance %</label>
 							<input
+								id={`${fid}-min-attendance`}
 								type="number"
 								step="1"
 								value={form.min_attendance}
@@ -229,8 +243,9 @@ export default function DrivesPage() {
 							/>
 						</div>
 						<div>
-							<label className="text-sm text-slate-600 dark:text-slate-300">Min verified projects</label>
+							<label htmlFor={`${fid}-min-verified-projects`} className="text-sm text-slate-600 dark:text-slate-300">Min verified projects</label>
 							<input
+								id={`${fid}-min-verified-projects`}
 								type="number"
 								step="1"
 								value={form.min_verified_projects}
@@ -241,8 +256,9 @@ export default function DrivesPage() {
 							/>
 						</div>
 						<div>
-							<label className="text-sm text-slate-600 dark:text-slate-300">Deadline</label>
+							<label htmlFor={`${fid}-deadline`} className="text-sm text-slate-600 dark:text-slate-300">Deadline</label>
 							<input
+								id={`${fid}-deadline`}
 								type="date"
 								value={form.deadline}
 								onChange={(e) => setField("deadline", e.target.value)}
@@ -250,10 +266,11 @@ export default function DrivesPage() {
 							/>
 						</div>
 						<div className="sm:col-span-2">
-							<label className="text-sm text-slate-600 dark:text-slate-300">
+							<label htmlFor={`${fid}-required-skills-comma`} className="text-sm text-slate-600 dark:text-slate-300">
 								Required skills (comma-separated)
 							</label>
 							<input
+								id={`${fid}-required-skills-comma`}
 								value={form.required_skills}
 								onChange={(e) => setField("required_skills", e.target.value)}
 								className={inputClass}
@@ -261,8 +278,9 @@ export default function DrivesPage() {
 							/>
 						</div>
 						<div className="sm:col-span-2">
-							<label className="text-sm text-slate-600 dark:text-slate-300">Description</label>
+							<label htmlFor={`${fid}-description`} className="text-sm text-slate-600 dark:text-slate-300">Description</label>
 							<textarea
+								id={`${fid}-description`}
 								value={form.description}
 								onChange={(e) => setField("description", e.target.value)}
 								className={inputClass}
@@ -282,10 +300,12 @@ export default function DrivesPage() {
 
 			{/* Drives list */}
 			<div className="mt-8">
-				{loading ? (
+				{loadError ? (
+					<LoadFailure failure={loadError} onRetry={load} />
+				) : loading ? (
 					<p className="text-slate-500 dark:text-slate-400">Loading drives...</p>
 				) : drives.length === 0 ? (
-					<p className="text-slate-500 dark:text-slate-400">No drives yet. Post your first one.</p>
+					<p className="text-slate-500 dark:text-slate-400">{canWrite ? "No drives yet. Post your first one." : "No drives yet."}</p>
 				) : (
 					<div className="space-y-4">
 						{drives.map((drive) => (
@@ -296,14 +316,14 @@ export default function DrivesPage() {
 								<div className="flex flex-wrap items-start justify-between gap-3">
 									<div>
 										<div className="flex items-center gap-2">
-											<h3 className="text-lg font-semibold">
+											<h2 className="text-lg font-semibold">
 												{drive.company_name}
-											</h3>
+											</h2>
 											<span
 												className={`rounded-full px-2 py-0.5 text-xs ${
 													drive.is_open
-													? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-300"
-													: "bg-slate-500/15 text-slate-500 dark:text-slate-400"
+													? "bg-emerald-500/15 text-emerald-800 dark:text-emerald-300"
+													: "bg-slate-500/15 text-slate-600 dark:text-slate-400"
 												}`}
 											>
 												{drive.is_open ? "Open" : "Closed"}
@@ -317,20 +337,22 @@ export default function DrivesPage() {
 												: ""}
 										</p>
 									</div>
-									<div className="flex gap-2">
-										<button
-											onClick={() => toggleOpen(drive)}
-											className="rounded-lg border border-slate-300 dark:border-white/15 px-3 py-1.5 text-sm transition hover:bg-slate-100 dark:hover:bg-white/10"
-										>
-											{drive.is_open ? "Close" : "Open"}
-										</button>
-										<Link
-											href={`/dashboard/drives/${drive.id}`}
-											className="rounded-lg bg-slate-100 dark:bg-slate-800 px-3 py-1.5 text-sm transition hover:bg-white/15"
-										>
-											Eligibility &amp; applicants →
-										</Link>
-									</div>
+									{canWrite && (
+										<div className="flex gap-2">
+											<button
+												onClick={() => toggleOpen(drive)}
+												className="rounded-lg border border-slate-300 dark:border-white/15 px-3 py-1.5 text-sm transition hover:bg-slate-100 dark:hover:bg-white/10"
+											>
+												{drive.is_open ? "Close" : "Open"}
+											</button>
+											<Link
+												href={`/dashboard/drives/${drive.id}`}
+												className="rounded-lg bg-slate-100 dark:bg-slate-800 px-3 py-1.5 text-sm transition hover:bg-white/15"
+											>
+												Eligibility &amp; applicants →
+											</Link>
+										</div>
+									)}
 								</div>
 
 								<div className="mt-4 flex flex-wrap gap-2 text-xs text-slate-600 dark:text-slate-300">

@@ -1,5 +1,5 @@
 /**
- * Campus AI - public Contact / demo-request page.
+ * Campus AI - public Contact page.
  *
  * Place this file at: src/app/contact/page.tsx
  *
@@ -13,7 +13,7 @@ import ContactForm from "@/components/ContactForm"
 export const metadata: Metadata = {
 	title: "Contact — Campus AI",
 	description:
-		"Request a demo or talk to our team about bringing Campus AI to your institute.",
+		"Send the Campus AI team a message about your institute.",
 }
 
 export default function ContactPage() {
@@ -24,21 +24,21 @@ export default function ContactPage() {
 					<div>
 						<h1 className="text-4xl font-bold sm:text-5xl">Let's talk</h1>
 						<p className="mt-4 text-lg text-slate-600 dark:text-slate-300">
-							Want to see Campus AI on your campus? Tell us a little about your
-							institute and we'll set up a walkthrough.
+							Tell us a little about your institute and what you would like to
+							know. Messages are stored for the Campus AI team to review.
 						</p>
 						<ul className="mt-8 space-y-3 text-sm text-slate-600 dark:text-slate-300">
 							<li className="flex gap-2">
-								<span className="text-indigo-600 dark:text-indigo-300">→</span>
-								Personalized demo with seeded data
+								<span aria-hidden="true" className="text-indigo-600 dark:text-indigo-300">→</span>
+								Which modules fit your institute
 							</li>
 							<li className="flex gap-2">
-								<span className="text-indigo-600 dark:text-indigo-300">→</span>
-								Rollout & migration guidance
+								<span aria-hidden="true" className="text-indigo-600 dark:text-indigo-300">→</span>
+								How Pilot modules are switched on
 							</li>
 							<li className="flex gap-2">
-								<span className="text-indigo-600 dark:text-indigo-300">→</span>
-								Pricing tailored to your size
+								<span aria-hidden="true" className="text-indigo-600 dark:text-indigo-300">→</span>
+								How accounts are set up for staff and students
 							</li>
 						</ul>
 					</div>

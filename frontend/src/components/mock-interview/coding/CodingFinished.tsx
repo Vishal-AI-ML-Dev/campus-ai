@@ -10,6 +10,7 @@
 import { useEffect, useRef } from "react"
 import type { InterviewSession } from "../mockInterviewApi"
 import CodingFeedback from "./CodingFeedback"
+import { codingEnd } from "./codingFlow"
 
 export default function CodingFinished({
 	session,
@@ -25,14 +26,15 @@ export default function CodingFinished({
 		headingRef.current?.focus()
 	}, [])
 	const summary = session.coding_summary
-	const cancelled = session.status === "abandoned"
+	const end = codingEnd(session)
+	const cancelled = end !== "complete" // expired rounds were never started either: no code, no feedback
 	return (
 		<section
 			aria-labelledby="coding-finished-title"
 			className="space-y-4 rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 dark:border-white/10 dark:bg-slate-900"
 		>
 			<h2 id="coding-finished-title" ref={headingRef} tabIndex={-1} className="text-lg font-semibold focus:outline-none">
-				{cancelled ? "Coding round cancelled" : "Coding round complete"}
+				{end === "expired" ? "Coding round expired" : cancelled ? "Coding round cancelled" : "Coding round complete"}
 			</h2>
 			{session.closing_message && !cancelled ? (
 				<p className="text-sm text-slate-700 dark:text-slate-200">{session.closing_message}</p>
@@ -58,7 +60,12 @@ export default function CodingFinished({
 					</div>
 				</dl>
 			) : null}
-			{cancelled ? (
+			{end === "expired" ? (
+				<p className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600 dark:border-white/10 dark:bg-slate-800/50 dark:text-slate-300">
+					This coding round was not started within 30 minutes of being set up, so it expired and no longer
+					counts toward your limits. Set up a new interview to continue.
+				</p>
+			) : cancelled ? (
 				<p className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600 dark:border-white/10 dark:bg-slate-800/50 dark:text-slate-300">
 					Your code was saved but not run, so there is no score.
 				</p>

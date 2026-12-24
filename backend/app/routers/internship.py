@@ -24,6 +24,7 @@ from pagination import Pagination, paginate, pagination_params
 from app.schemas import InternshipCreate, InternshipDecision, InternshipOut
 from app.core.security import get_current_tenant_id, get_current_user, require_roles
 from app.routers.audit import record_audit
+from app.services import oversight
 
 router = APIRouter(prefix="/internships", tags=["internships"])
 
@@ -192,17 +193,23 @@ def decide_internship(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Decision must be 'verified' or 'flagged'",
         )
-    internship = db.get(Internship, internship_id)
+    internship = oversight.load_for_decision(db, Internship, internship_id, reviewer)
     # Tenant guard: a reviewer can only act on claims from their own institute.
     # Treating a cross-tenant row as 404 also avoids leaking that the id exists.
     if internship is None or internship.tenant_id != reviewer.tenant_id:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Internship not found"
         )
+    previous = internship.status
     internship.status = payload.status
     internship.review_note = payload.review_note
     internship.reviewed_by_id = reviewer.id
     internship.reviewed_at = datetime.now(timezone.utc)
+    oversight.notify_verification_decision(  # CA-10 (flag-gated)
+        db, reviewer, student_id=internship.student_id, kind="internship",
+        item=f"{internship.role_title} at {internship.organization}",
+        previous_status=previous, new_status=internship.status, note=payload.review_note,
+    )
     db.commit()
     db.refresh(internship)
     return internship

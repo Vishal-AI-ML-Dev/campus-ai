@@ -21,14 +21,32 @@ import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
 import { api, clearToken } from "@/lib/api"
 import { useCurrentUser, NAV_BY_ROLE, type NavItem } from "@/lib/auth"
+import { canAccessRoute } from "@/lib/routeAccess"
 import ThemeToggle from "@/components/ThemeToggle"
 import NotificationBell from "@/components/notifications/NotificationBell"
 import { useMockInterviewNavItem } from "@/components/mock-interview/mockInterviewFlags"
 import { useInterviewOpsNavItem } from "@/components/interview-operations/opsApi"
 import { useCompanyProfilesNavItem } from "@/components/interview-company-profiles/companyProfilesApi"
 import { usePlacementHubNavItem } from "@/components/placement-hub/placementApi"
-import { Skeleton } from "@/components/ui/states"
+import { useRecruitmentNavItem } from "@/components/placement-recruitment/useRecruitmentAccess"
+import { LoadFailure, Skeleton } from "@/components/ui/states"
 import { FACE_ENABLED } from "@/components/face/FaceUnavailableNotice"
+import { ACCOUNT_PASSWORD_PATH, passwordManagementEnabled } from "@/components/account/passwordPolicy"
+import { INSTITUTE_ADMIN_PATH, instituteAdminEnabled } from "@/components/institute-admin/instituteAdminCore"
+import { CLASSROOM_PATH, classroomEnabled } from "@/components/classroom/classroomCore"
+import { STUDENT_PATH, studentExperienceEnabled } from "@/components/student/studentCore"
+import { useCareerNavItems } from "@/components/career/useCareerAccess"
+import { useOversightNav } from "@/components/oversight/useOversightAccess"
+import { filterLegacyNav } from "@/components/oversight/oversightCore"
+
+// CA-03 build flag (NEXT_PUBLIC_PASSWORD_MANAGEMENT_ENABLED, default off).
+const PASSWORD_MANAGEMENT_UI = passwordManagementEnabled()
+// CA-04 build flag (NEXT_PUBLIC_INSTITUTE_ADMIN_ENABLED, default off).
+const INSTITUTE_ADMIN_UI = instituteAdminEnabled()
+// CA-05 build flag (NEXT_PUBLIC_TEACHING_CLASSROOM_ENABLED, default off).
+const CLASSROOM_UI = classroomEnabled()
+// CA-06 build flag (NEXT_PUBLIC_STUDENT_EXPERIENCE_ENABLED, default off).
+const STUDENT_HUB_UI = studentExperienceEnabled()
 
 const FACE_NAV_HREFS = new Set(["/dashboard/face-enroll", "/dashboard/face-attendance"])
 
@@ -92,10 +110,29 @@ function ShellSkeleton() {
 	)
 }
 
+/** Shown instead of a page that is not for the signed-in role (H6). */
+function NotForYourRole({ roleLabel }: { roleLabel: string }) {
+	return (
+		<div>
+			<h1 className="text-2xl font-bold">This page isn&apos;t available for your role</h1>
+			<p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
+				You are signed in as {roleLabel}. Use the menu to open the pages for your role. If you think you should have
+				access, ask your institute admin.
+			</p>
+			<Link
+				href="/dashboard"
+				className="mt-4 inline-block rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium transition hover:bg-slate-100 dark:border-white/15 dark:hover:bg-white/10"
+			>
+				Go to your dashboard
+			</Link>
+		</div>
+	)
+}
+
 export default function AppShell({ children }: { children: React.ReactNode }) {
 	const router = useRouter()
 	const pathname = usePathname()
-	const { user, loading } = useCurrentUser()
+	const { user, loading, failure, retry } = useCurrentUser()
 	// AI Mock Interview nav entry: null (and no request) unless its build flag is on.
 	const mockInterviewNavItem = useMockInterviewNavItem(user?.role)
 	// Phase 7.8: Interview Ops for admins/TPOs; null (no request) unless its build flag is on.
@@ -104,6 +141,13 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 	const companyProfilesNavItem = useCompanyProfilesNavItem(user?.role)
 	// Phase 9.2: Placement Hub; null (no request) unless its build flag is on.
 	const placementHubNavItem = usePlacementHubNavItem(user?.role)
+	// CA-07: Placements & Recruitment; null (no request) unless its build flag is on.
+	const recruitmentNavItem = useRecruitmentNavItem(user?.role)
+	// CA-08: Career Intelligence (students) / Knowledge Base (admin, TPO); no request unless its build flag is on.
+	const careerNavItems = useCareerNavItems(user?.role)
+	// CA-10: Oversight & Reports (admins, HODs, principals) + legacy-nav cleanup;
+	// no request unless its build flag is on.
+	const oversightNav = useOversightNav(user?.role)
 
 	// L8: mobile navigation drawer (only reachable below the `md` breakpoint).
 	const [navOpen, setNavOpen] = useState(false)
@@ -165,17 +209,55 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 		}
 	}, [navOpen, closeNav])
 
+	// The session could not be checked (server down / offline): offer a retry
+	// instead of signing the user out.
+	if (failure && !user) {
+		return (
+			<main className="mx-auto w-full max-w-lg px-6 py-24">
+				<h1 className="mb-4 text-2xl font-bold">Campus AI is not reachable right now</h1>
+				<LoadFailure failure={failure} onRetry={retry} />
+			</main>
+		)
+	}
+
 	// While the provider is loading (or redirecting), show the shell's outline.
 	if (loading || !user) return <ShellSkeleton />
 
 	// Face pages only show an "unavailable" notice while the face build flag is
 	// off, so they are not advertised in the navigation (direct URLs still work).
-	const baseNav = (NAV_BY_ROLE[user.role] ?? []).filter(
-		(item) => FACE_ENABLED || !FACE_NAV_HREFS.has(item.href),
+	// CA-10 (owner decision Q2): with CA-10 on for the institute, a legacy page
+	// whose replacement the server has confirmed for this user is hidden from the
+	// sidebar (still reachable by URL; nothing is deleted).
+	const baseNav = filterLegacyNav(
+		(NAV_BY_ROLE[user.role] ?? []).filter((item) => FACE_ENABLED || !FACE_NAV_HREFS.has(item.href)),
+		{ cleanup: oversightNav.cleanup, placementHub: placementHubNavItem !== null },
 	)
-	const nav = [...baseNav, placementHubNavItem, mockInterviewNavItem, interviewOpsNavItem, companyProfilesNavItem].filter(
-		(item): item is NonNullable<typeof item> => item !== null,
-	)
+	// CA-03: "Change password" for every role, only in builds with the flag on.
+	// While a forced change is pending it is the ONLY entry (the backend refuses
+	// every other API with 403 until the password is changed).
+	const passwordNavItem: NavItem | null = PASSWORD_MANAGEMENT_UI
+		? { label: "Change password", href: ACCOUNT_PASSWORD_PATH, icon: "\u{1F511}" }
+		: null
+	// CA-04: Institute Control Center for admins, only in builds with the flag on.
+	const instituteAdminNavItem: NavItem | null =
+		INSTITUTE_ADMIN_UI && user.role === "admin"
+			? { label: "Institute Control Center", href: INSTITUTE_ADMIN_PATH, icon: "\u{1F3DB}️" }
+			: null
+	// CA-05: teacher workspace for teachers (and admins), only with the flag on.
+	const classroomNavItem: NavItem | null =
+		CLASSROOM_UI && (user.role === "teacher" || user.role === "admin")
+			? { label: "Classroom", href: CLASSROOM_PATH, icon: "\u{1F4DA}" }
+			: null
+	// CA-06: the student hub for students, only with the flag on.
+	const studentHubNavItem: NavItem | null =
+		STUDENT_HUB_UI && user.role === "student"
+			? { label: "My Student Hub", href: STUDENT_PATH, icon: "\u{1F393}" }
+			: null
+	const nav = (
+		passwordNavItem && user.must_change_password
+			? [passwordNavItem]
+			: [...baseNav, studentHubNavItem, classroomNavItem, instituteAdminNavItem, placementHubNavItem, recruitmentNavItem, oversightNav.item, ...careerNavItems, mockInterviewNavItem, interviewOpsNavItem, companyProfilesNavItem, passwordNavItem]
+	).filter((item): item is NonNullable<typeof item> => item !== null)
 
 	const isActive = (href: string) => isNavItemActive(href, pathname)
 
@@ -222,7 +304,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 						type="button"
 						onClick={() => closeNav(true)}
 						aria-label="Close navigation"
-						className="ml-auto rounded-lg px-2 py-1 text-lg leading-none text-slate-500 dark:text-slate-400 transition hover:bg-slate-100 dark:hover:bg-white/10 md:hidden"
+						className="ml-auto rounded-lg px-2 py-1 text-lg leading-none text-slate-600 dark:text-slate-400 transition hover:bg-slate-100 dark:hover:bg-white/10 md:hidden"
 					>
 						<span aria-hidden="true">×</span>
 					</button>
@@ -274,10 +356,12 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 						>
 							<span aria-hidden="true">☰</span>
 						</button>
-						<h1 className="truncate text-lg font-semibold">{ROLE_LABEL[user.role] ?? user.role} Dashboard</h1>
+						{/* Not a heading: every page renders its own h1 (UI audit H4). */}
+						<p className="truncate text-lg font-semibold">{ROLE_LABEL[user.role] ?? user.role} Dashboard</p>
 					</div>
 					<div className="flex shrink-0 items-center gap-2 sm:gap-3">
-						<NotificationBell />
+						{/* CA-03: no notification polling while a forced change is pending (it would 403). */}
+						{!(passwordNavItem && user.must_change_password) && <NotificationBell />}
 						<ThemeToggle />
 						<span className="hidden rounded-full border border-slate-300 dark:border-white/15 bg-white dark:bg-slate-900 px-3 py-1 text-xs text-slate-600 dark:text-slate-300 sm:inline">
 							{ROLE_LABEL[user.role] ?? user.role}
@@ -285,7 +369,9 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 					</div>
 				</header>
 				<main className="min-w-0 flex-1 px-4 py-6 md:px-8 md:py-8">
-					<DashboardNavContext.Provider value={nav}>{children}</DashboardNavContext.Provider>
+					<DashboardNavContext.Provider value={nav}>
+						{canAccessRoute(pathname, user.role) ? children : <NotForYourRole roleLabel={ROLE_LABEL[user.role] ?? user.role} />}
+					</DashboardNavContext.Provider>
 				</main>
 			</div>
 		</div>

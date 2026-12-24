@@ -32,7 +32,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 
 from fastapi import HTTPException, status
-from sqlalchemy import case, func, select
+from sqlalchemy import and_, case, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
@@ -131,7 +131,7 @@ def effective(db: Session, tenant_id: int) -> Effective:
 
 
 def month_start(now: datetime | None = None) -> datetime:
-    now = now or datetime.now(timezone.utc)
+    now = now or _utcnow()
     return now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
 
 
@@ -139,24 +139,112 @@ def _aware(dt: datetime) -> datetime:
     return dt if dt.tzinfo is not None else dt.replace(tzinfo=timezone.utc)
 
 
-def student_sessions_last_day(db: Session, user: User) -> int:
-    since = datetime.now(timezone.utc) - timedelta(hours=24)
-    created = db.scalars(
-        select(MockInterviewSession.created_at).where(
+# CA-09 M7 (owner decision 2026-12-02): a pending (``setup``) interview expires 30
+# minutes after it was created if it has not started. Logically expired pending
+# sessions stop reserving quota at once (below), even before they are physically
+# marked expired on the next access (``mock_interview.expire_if_pending_timed_out``).
+PENDING_TTL = timedelta(minutes=30)
+
+
+def _utcnow() -> datetime:
+    """The quota clock (UTC, app server); one function so tests can pin it."""
+    return datetime.now(timezone.utc)
+
+
+def pending_cutoff(now: datetime | None = None) -> datetime:
+    """Pending sessions created at or before this instant have expired (UTC, app clock)."""
+    return (now or _utcnow()) - PENDING_TTL
+
+
+def student_sessions_last_day(db: Session, user: User, *, exclude_session_id: int | None = None) -> int:
+    """The student's daily-quota usage (CA-09 M5 owner decision 2026-12-02).
+
+    = interviews actually STARTED in the last 24 h (``started_at``; consent was
+    given and the start succeeded) + interviews still PENDING (``setup``: a
+    reservation, at most one because only one interview can be active).
+    Anything that ended before it started - consent declined, cancelled, failed -
+    has no ``started_at`` and is no longer ``setup``, so it releases its
+    reservation automatically (idempotent by construction). Previously every
+    CREATED session counted for 24 h, so a declined one used up quota.
+    ``exclude_session_id``: the session being started (its own reservation).
+    """
+    now = _utcnow()
+    since, cutoff = now - timedelta(hours=24), pending_cutoff(now)
+    rows = db.execute(
+        select(MockInterviewSession.id, MockInterviewSession.status, MockInterviewSession.started_at,
+               MockInterviewSession.created_at).where(
             MockInterviewSession.tenant_id == user.tenant_id,
             MockInterviewSession.student_id == user.id,
-        ).order_by(MockInterviewSession.id.desc()).limit(STUDENT_DAILY_CEILING + 1)
+            or_(MockInterviewSession.status == "setup", MockInterviewSession.started_at.is_not(None)),
+        ).order_by(MockInterviewSession.id.desc()).limit(STUDENT_DAILY_CEILING + 2)
     ).all()
-    return sum(1 for c in created if c is not None and _aware(c) > since)
+    return sum(
+        1 for sid, st, started, created in rows
+        if sid != exclude_session_id
+        and ((st == "setup" and created is not None and _aware(created) > cutoff)  # live reservation (M7)
+             or (started is not None and _aware(started) > since))
+    )
 
 
-def tenant_sessions_this_month(db: Session, tenant_id: int) -> int:
-    return int(db.scalar(
-        select(func.count(MockInterviewSession.id)).where(
-            MockInterviewSession.tenant_id == tenant_id,
-            MockInterviewSession.created_at >= month_start(),
+def student_daily_limit(db: Session, user: User) -> int:
+    """The built-in ceiling, or the institute's lower limit when operations are on."""
+    if not ops_enabled_for(user.tenant_id):
+        return STUDENT_DAILY_CEILING
+    daily = effective(db, user.tenant_id).limits.get("student_sessions_per_day")
+    return min(daily, STUDENT_DAILY_CEILING) if daily is not None else STUDENT_DAILY_CEILING
+
+
+def enforce_start_quota(db: Session, user: User, s: MockInterviewSession) -> None:
+    """CA-09 M5: both quotas are consumed when an interview STARTS (after consent).
+
+    Same lock order as ``create_session`` + ``enforce_create`` (student row, then
+    institute row; Postgres row locks, no-ops on SQLite), so parallel creates and
+    starts of a student / an institute are serialized. Refuses with 429 if this
+    start would exceed the student's daily limit or the institute's monthly
+    session cap. The session's own pending reservation is never counted twice:
+    usage is counted per session ROW (pending OR started), and the start turns
+    the row from pending into started in one UPDATE, so a duplicate start cannot
+    charge again.
+    """
+    db.execute(select(User.id).where(User.id == user.id).with_for_update())
+    limit = student_daily_limit(db, user)
+    if student_sessions_last_day(db, user, exclude_session_id=s.id) >= limit:
+        db.rollback()  # release the row lock
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=f"You can start up to {limit} practice interviews per day.",
         )
-    ) or 0)
+    if not ops_enabled_for(user.tenant_id):
+        return
+    month_sessions = effective(db, user.tenant_id).limits.get("tenant_sessions_per_month")
+    if month_sessions is None:
+        return
+    db.execute(select(Tenant.id).where(Tenant.id == user.tenant_id).with_for_update(key_share=True))
+    if tenant_sessions_this_month(db, user.tenant_id, exclude_session_id=s.id) >= month_sessions:
+        db.rollback()  # release the row locks
+        raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=MSG_TENANT_SESSIONS)
+
+
+def tenant_sessions_this_month(db: Session, tenant_id: int, *, exclude_session_id: int | None = None) -> int:
+    """The institute's monthly session usage (CA-09 owner decision 2026-12-02).
+
+    = interviews STARTED this calendar month (UTC, ``started_at``) + interviews
+    still PENDING (``setup``: reservations, at most one per student). A session
+    that ended before it started (consent declined, cancelled, failed) has no
+    ``started_at`` and is no longer ``setup``, so its reservation is released
+    automatically and idempotently. Previously every CREATED session counted for
+    the month, so a declined interview used institute capacity.
+    """
+    conditions = [
+        MockInterviewSession.tenant_id == tenant_id,
+        or_(
+            and_(MockInterviewSession.status == "setup", MockInterviewSession.created_at > pending_cutoff()),  # M7
+            MockInterviewSession.started_at >= month_start(),
+        ),
+    ]
+    if exclude_session_id is not None:
+        conditions.append(MockInterviewSession.id != exclude_session_id)
+    return int(db.scalar(select(func.count(MockInterviewSession.id)).where(*conditions)) or 0)
 
 
 def tenant_tokens_this_month(db: Session, tenant_id: int) -> int:

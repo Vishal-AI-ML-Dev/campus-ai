@@ -208,7 +208,7 @@ export default function DriveForm({
 						Departments (none selected = all departments)
 					</p>
 					{departments.length === 0 ? (
-						<p className="mt-1 text-xs text-slate-500">No departments are set up for your institute.</p>
+						<p className="mt-1 text-xs text-slate-500 dark:text-slate-400">No departments are set up for your institute.</p>
 					) : (
 						<div role="group" aria-labelledby="df-depts-label" className="mt-2 flex flex-wrap gap-3">
 							{departments.map((d) => (

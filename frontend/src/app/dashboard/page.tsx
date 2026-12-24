@@ -12,10 +12,15 @@
 "use client"
 
 import Link from "next/link"
-import { useEffect, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 import { api } from "@/lib/api"
+import { describeApiError, isRetryableStatus, type DescribedApiError } from "@/lib/apiErrors"
 import { useCurrentUser, type Role } from "@/lib/auth"
+import { useApiResource } from "@/lib/useApiResource"
 import { useDashboardNav } from "@/components/AppShell"
+import { ErrorState, LoadFailure } from "@/components/ui/states"
+import HomePanel from "@/components/student/HomePanel"
+import { studentExperienceEnabled } from "@/components/student/studentCore"
 
 // Short blurb per quick-link, keyed by destination href.
 const BLURBS: Record<string, string> = {
@@ -28,6 +33,7 @@ const BLURBS: Record<string, string> = {
 	"/dashboard/offers": "View placement offers and accept or decline them.",
 	"/dashboard/mentor": "Ask the AI mentor, grounded on your verified profile.",
 	"/dashboard/verify": "Review and verify student skill & project claims.",
+	"/dashboard/student": "Your classes, work, results, portfolio and placement in one place.",
 	"/dashboard/gradebook": "Manage subjects and enter student marks.",
 	"/dashboard/drives": "Post placement drives and check eligibility.",
 	"/dashboard/applications": "Review applicants and shortlist candidates.",
@@ -59,6 +65,8 @@ const BLURBS: Record<string, string> = {
 	"/dashboard/interview-company-profiles": "Company profiles that focus practice interviews.",
 }
 
+const STUDENT_HUB_UI = studentExperienceEnabled()
+
 const ROLE_TAGLINE: Record<Role, string> = {
 	student: "Build a verified profile and stay placement-ready.",
 	teacher: "Verify student claims and manage your classes.",
@@ -78,10 +86,17 @@ export default function DashboardHome() {
 
 	return (
 		<div>
-			<h2 className="text-3xl font-bold">Welcome, {user.full_name}</h2>
+			<h1 className="text-3xl font-bold">Welcome, {user.full_name}</h1>
 			<p className="mt-2 text-slate-500 dark:text-slate-400">{ROLE_TAGLINE[user.role]}</p>
 
 			{user.role === "admin" && <AdminStats />}
+
+			{/* CA-06: the student's own summary (build flag on; hidden if the server has it off). */}
+			{user.role === "student" && STUDENT_HUB_UI ? (
+				<div className="mt-6">
+					<HomePanel hideWhenOff />
+				</div>
+			) : null}
 
 			{/* Internal college feeds are hidden from external recruiters. */}
 			{user.role !== "recruiter" && (
@@ -124,65 +139,70 @@ type Stats = {
 	tpos: number
 	admins: number
 	departments: number
-	sections: number
-	drivesOpen: number
-	drivesTotal: number
+	/** null = could not be loaded (shown as a dash, never as 0). */
+	sections: number | null
+	drives: { open: number; total: number } | null
 }
 
 function AdminStats() {
 	const [stats, setStats] = useState<Stats | null>(null)
 	const [loading, setLoading] = useState(true)
+	const [failure, setFailure] = useState<DescribedApiError | null>(null)
+
+	const load = useCallback(async () => {
+		setLoading(true)
+		setFailure(null)
+		try {
+			const [users, departments] = await Promise.all([
+				api.get<UserLite[]>("/admin/users"),
+				api.get<DepartmentLite[]>("/admin/departments"),
+			])
+
+			// Secondary counts: a failure here must not hide the rest.
+			const [sections, drives] = await Promise.all([
+				Promise.all(departments.map((d) => api.get<SectionLite[]>(`/admin/departments/${d.id}/sections`)))
+					.then((lists) => lists.reduce((sum, list) => sum + list.length, 0))
+					.catch(() => null),
+				api
+					.get<DriveLite[]>("/drives")
+					.then((list) => ({ open: list.filter((d) => d.is_open).length, total: list.length }))
+					.catch(() => null),
+			])
+
+			const next: Stats = {
+				users: users.length,
+				students: users.filter((u) => u.role === "student").length,
+				teachers: users.filter((u) => u.role === "teacher").length,
+				tpos: users.filter((u) => u.role === "tpo").length,
+				admins: users.filter((u) => u.role === "admin").length,
+				departments: departments.length,
+				sections,
+				drives,
+			}
+			setStats(next)
+		} catch (err) {
+			setStats(null)
+			setFailure(describeApiError(err, "We couldn't load the institute stats."))
+		} finally {
+			setLoading(false)
+		}
+	}, [])
 
 	useEffect(() => {
-		async function load() {
-			setLoading(true)
-			try {
-				const [users, departments] = await Promise.all([
-					api.get<UserLite[]>("/admin/users"),
-					api.get<DepartmentLite[]>("/admin/departments"),
-				])
-
-				// Sections need a per-department fetch; tolerate partial failures.
-				const sectionLists = await Promise.all(
-					departments.map((d) =>
-						api
-							.get<SectionLite[]>(`/admin/departments/${d.id}/sections`)
-							.catch(() => [] as SectionLite[]),
-					),
-				)
-				const sections = sectionLists.reduce((sum, list) => sum + list.length, 0)
-
-				// Drives are optional (endpoint may be empty / restricted).
-				const drives = await api
-					.get<DriveLite[]>("/drives")
-					.catch(() => [] as DriveLite[])
-
-				const next: Stats = {
-					users: users.length,
-					students: users.filter((u) => u.role === "student").length,
-					teachers: users.filter((u) => u.role === "teacher").length,
-					tpos: users.filter((u) => u.role === "tpo").length,
-					admins: users.filter((u) => u.role === "admin").length,
-					departments: departments.length,
-					sections,
-					drivesOpen: drives.filter((d) => d.is_open).length,
-					drivesTotal: drives.length,
-				}
-				setStats(next)
-			} catch {
-				setStats(null)
-			} finally {
-				setLoading(false)
-			}
-		}
 		load()
-	}, [])
+	}, [load])
 
 	if (loading) {
 		return (
 			<p className="mt-6 text-sm text-slate-500 dark:text-slate-400">Loading institute stats...</p>
 		)
 	}
+	if (failure)
+		return (
+			<div className="mt-6">
+				<LoadFailure failure={failure} onRetry={load} />
+			</div>
+		)
 	if (!stats) return null
 
 	const items: { label: string; value: string; accent: string }[] = [
@@ -190,7 +210,7 @@ function AdminStats() {
 		{
 			label: "Students",
 			value: String(stats.students),
-			accent: "text-emerald-600 dark:text-emerald-300",
+			accent: "text-emerald-700 dark:text-emerald-300",
 		},
 		{
 			label: "Teachers",
@@ -201,17 +221,17 @@ function AdminStats() {
 		{
 			label: "Departments",
 			value: String(stats.departments),
-			accent: "text-amber-600 dark:text-amber-300",
+			accent: "text-amber-700 dark:text-amber-300",
 		},
 		{
 			label: "Sections",
-			value: String(stats.sections),
-			accent: "text-sky-600 dark:text-sky-300",
+			value: stats.sections === null ? "—" : String(stats.sections),
+			accent: "text-sky-700 dark:text-sky-300",
 		},
 		{
 			label: "Drives (open/total)",
-			value: `${stats.drivesOpen}/${stats.drivesTotal}`,
-			accent: "text-pink-600 dark:text-pink-300",
+			value: stats.drives ? `${stats.drives.open}/${stats.drives.total}` : "—",
+			accent: "text-pink-700 dark:text-pink-300",
 		},
 	]
 
@@ -251,11 +271,13 @@ const FEED_AUDIENCE_LABEL: Record<FeedAudience, string> = {
 	tpo: "TPOs",
 }
 
+// UI audit H5: chip text uses -700 on the light tints (WCAG AA 4.5:1 for the
+// 12 px labels; the -600 shades measured 2.85-3.16:1); dark mode is unchanged.
 const FEED_AUDIENCE_STYLE: Record<FeedAudience, string> = {
-	all: "bg-indigo-500/15 text-indigo-600 dark:text-indigo-300",
-	student: "bg-emerald-500/15 text-emerald-600 dark:text-emerald-300",
-	teacher: "bg-sky-500/15 text-sky-600 dark:text-sky-300",
-	tpo: "bg-violet-500/15 text-violet-600 dark:text-violet-300",
+	all: "bg-indigo-500/15 text-indigo-700 dark:text-indigo-300",
+	student: "bg-emerald-500/15 text-emerald-800 dark:text-emerald-300",
+	teacher: "bg-sky-500/15 text-sky-700 dark:text-sky-300",
+	tpo: "bg-violet-500/15 text-violet-700 dark:text-violet-300",
 }
 
 function feedWhen(iso: string): string {
@@ -268,24 +290,28 @@ function feedWhen(iso: string): string {
 // announcements meant for the caller (audience "all" or their own role), so
 // this is a simple read-only feed of the latest few.
 function AnnouncementsFeed() {
-	const [items, setItems] = useState<FeedAnnouncement[]>([])
-	const [loading, setLoading] = useState(true)
-
-	useEffect(() => {
-		api
-			.get<FeedAnnouncement[]>("/announcements")
-			.then(setItems)
-			.catch(() => setItems([]))
-			.finally(() => setLoading(false))
-	}, [])
-
-	if (loading || items.length === 0) return null
+	const feed = useApiResource<FeedAnnouncement[]>("/announcements", {
+		fallbackMessage: "We couldn't load the latest announcements.",
+		friendlyErrors: true,
+	})
+	if (feed.error)
+		return (
+			<div className="mt-8">
+				<ErrorState
+					message={feed.error}
+					requestId={feed.requestId}
+					onRetry={isRetryableStatus(feed.status) ? feed.reload : undefined}
+				/>
+			</div>
+		)
+	const items = feed.data ?? []
+	if (items.length === 0) return null
 
 	const top = items.slice(0, 5)
 
 	return (
 		<div className="mt-8">
-			<h3 className="text-lg font-semibold">📣 Latest announcements</h3>
+			<h2 className="text-lg font-semibold">📣 Latest announcements</h2>
 			<div className="mt-3 space-y-3">
 				{top.map((a) => (
 					<div
@@ -331,11 +357,13 @@ const EVENT_CATEGORY_LABEL: Record<EventCategory, string> = {
 	deadline: "Deadline",
 }
 
+// UI audit H5: "Holiday" was text-rose-300 in both themes (1.53:1 in light).
+// Light-mode text is -700 (-800 for amber, the lightest hue) on the -500/15 tints.
 const EVENT_CATEGORY_STYLE: Record<EventCategory, string> = {
-	holiday: "bg-rose-500/15 text-rose-300",
-	exam: "bg-amber-500/15 text-amber-600 dark:text-amber-300",
-	event: "bg-indigo-500/15 text-indigo-600 dark:text-indigo-300",
-	deadline: "bg-pink-500/15 text-pink-600 dark:text-pink-300",
+	holiday: "bg-rose-500/15 text-rose-700 dark:text-rose-300",
+	exam: "bg-amber-500/15 text-amber-800 dark:text-amber-300", // amber-700 measured 4.48:1 on this tint
+	event: "bg-indigo-500/15 text-indigo-700 dark:text-indigo-300",
+	deadline: "bg-pink-500/15 text-pink-700 dark:text-pink-300",
 }
 
 function eventDay(iso: string): string {
@@ -347,24 +375,28 @@ function eventDay(iso: string): string {
 // Shown to every role on the Overview. The backend returns only the entries
 // meant for the caller; ?upcoming=true hides anything already in the past.
 function UpcomingEvents() {
-	const [items, setItems] = useState<UpcomingEvent[]>([])
-	const [loading, setLoading] = useState(true)
-
-	useEffect(() => {
-		api
-			.get<UpcomingEvent[]>("/calendar?upcoming=true")
-			.then(setItems)
-			.catch(() => setItems([]))
-			.finally(() => setLoading(false))
-	}, [])
-
-	if (loading || items.length === 0) return null
+	const feed = useApiResource<UpcomingEvent[]>("/calendar?upcoming=true", {
+		fallbackMessage: "We couldn't load the upcoming events.",
+		friendlyErrors: true,
+	})
+	if (feed.error)
+		return (
+			<div className="mt-8">
+				<ErrorState
+					message={feed.error}
+					requestId={feed.requestId}
+					onRetry={isRetryableStatus(feed.status) ? feed.reload : undefined}
+				/>
+			</div>
+		)
+	const items = feed.data ?? []
+	if (items.length === 0) return null
 
 	const top = items.slice(0, 6)
 
 	return (
 		<div className="mt-8">
-			<h3 className="text-lg font-semibold">🗓️ Upcoming events</h3>
+			<h2 className="text-lg font-semibold">🗓️ Upcoming events</h2>
 			<div className="mt-3 space-y-2">
 				{top.map((ev) => (
 					<div

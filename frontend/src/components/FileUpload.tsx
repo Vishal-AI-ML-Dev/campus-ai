@@ -86,11 +86,11 @@ export default function FileUpload({
 				/>
 			</label>
 			{uploaded && !error && (
-				<span className="ml-2 text-xs text-emerald-300">
+				<span className="ml-2 text-xs text-emerald-700 dark:text-emerald-300">
 					Attached: {uploaded}
 				</span>
 			)}
-			{error && <p className="mt-1 text-xs text-red-700 dark:text-red-300">{error}</p>}
+			{error && <p role="alert" className="mt-1 text-xs text-red-700 dark:text-red-300">{error}</p>}
 		</div>
 	)
 }
@@ -141,7 +141,7 @@ export function StoredFileLink({
 			>
 				{busy ? "Opening..." : (children ?? "View file")}
 			</button>
-			{error && <span className="ml-2 text-xs text-red-700 dark:text-red-300">{error}</span>}
+			{error && <span role="alert" className="ml-2 text-xs text-red-700 dark:text-red-300">{error}</span>}
 		</>
 	)
 }

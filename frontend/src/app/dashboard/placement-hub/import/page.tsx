@@ -95,7 +95,7 @@ function Importer() {
 	return (
 		<div className="space-y-6">
 			<div>
-				<h2 className="text-2xl font-bold">Import academic records</h2>
+				<h1 className="text-2xl font-bold">Import academic records</h1>
 				<p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
 					Upload roll numbers, graduation years, 10th/12th/diploma percentages and active backlogs for many students at
 					once. Nothing is saved until you confirm the preview.
@@ -103,9 +103,9 @@ function Importer() {
 			</div>
 
 			<section className={cardClass} aria-labelledby="step1">
-				<h3 id="step1" className="font-semibold">
+				<h2 id="step1" className="font-semibold">
 					1. Prepare the file
-				</h3>
+				</h2>
 				<p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
 					Columns: <code className="text-xs">{IMPORT_COLUMNS.join(", ")}</code>. Students are matched by email (or by an
 					existing roll number). Leave a cell blank to keep the stored value. Placement status and verified data (CGPA,
@@ -117,9 +117,9 @@ function Importer() {
 			</section>
 
 			<section className={cardClass} aria-labelledby="step2">
-				<h3 id="step2" className="font-semibold">
+				<h2 id="step2" className="font-semibold">
 					2. Upload and preview
-				</h3>
+				</h2>
 				<label htmlFor="imp-file" className="mt-2 block text-sm">
 					Spreadsheet (.csv or .xlsx, up to 2 MB)
 				</label>
@@ -145,9 +145,9 @@ function Importer() {
 
 			{summary ? (
 				<section className={cardClass} aria-live="polite" aria-labelledby="sum-h">
-					<h3 id="sum-h" className="font-semibold">
+					<h2 id="sum-h" className="font-semibold">
 						Import complete
-					</h3>
+					</h2>
 					<p className="mt-2 text-sm">
 						{summary.created} new, {summary.updated} updated, {summary.unchanged} unchanged, {summary.invalid} rows with
 						errors were skipped (of {summary.total_rows}). Reference: <code className="text-xs">{summary.file_sha256.slice(0, 12)}</code>
@@ -157,9 +157,9 @@ function Importer() {
 
 			{preview ? (
 				<section className={cardClass} aria-labelledby="step3">
-					<h3 id="step3" className="font-semibold">
+					<h2 id="step3" className="font-semibold">
 						3. Review and confirm
-					</h3>
+					</h2>
 					<ul className="mt-2 flex flex-wrap gap-x-6 gap-y-1 text-sm" aria-live="polite">
 						<li>Rows: {preview.total_rows}</li>
 						<li className="text-emerald-700 dark:text-emerald-300">Valid: {preview.valid_rows}</li>

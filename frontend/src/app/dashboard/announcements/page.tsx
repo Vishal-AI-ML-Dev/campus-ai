@@ -15,9 +15,12 @@
 
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useId, useState } from "react"
 import { api, ApiError } from "@/lib/api"
+import { describeApiError, type DescribedApiError } from "@/lib/apiErrors"
 import { useCurrentUser } from "@/lib/auth"
+import { LoadFailure } from "@/components/ui/states"
+import { ConfirmButton } from "@/components/institute-admin/ui"
 
 type Audience = "all" | "student" | "teacher" | "tpo"
 
@@ -45,10 +48,10 @@ const AUDIENCE_LABEL: Record<Audience, string> = {
 }
 
 const AUDIENCE_STYLE: Record<Audience, string> = {
-	all: "bg-indigo-500/15 text-indigo-600 dark:text-indigo-300",
-	student: "bg-emerald-500/15 text-emerald-600 dark:text-emerald-300",
-	teacher: "bg-sky-500/15 text-sky-600 dark:text-sky-300",
-	tpo: "bg-violet-500/15 text-violet-600 dark:text-violet-300",
+	all: "bg-indigo-500/15 text-indigo-700 dark:text-indigo-300",
+	student: "bg-emerald-500/15 text-emerald-800 dark:text-emerald-300",
+	teacher: "bg-sky-500/15 text-sky-700 dark:text-sky-300",
+	tpo: "bg-violet-500/15 text-violet-700 dark:text-violet-300",
 }
 
 const inputClass =
@@ -61,10 +64,12 @@ function formatWhen(iso: string): string {
 }
 
 export default function AnnouncementsPage() {
+	const fid = useId() // label/control ids (UI audit H3)
 	const { user } = useCurrentUser()
 
 	const [items, setItems] = useState<Announcement[]>([])
 	const [loading, setLoading] = useState(true)
+	const [loadError, setLoadError] = useState<DescribedApiError | null>(null)
 	const [error, setError] = useState<string | null>(null)
 
 	const [title, setTitle] = useState("")
@@ -76,15 +81,11 @@ export default function AnnouncementsPage() {
 
 	async function load() {
 		setLoading(true)
-		setError(null)
+		setLoadError(null)
 		try {
 			setItems(await api.get<Announcement[]>("/announcements"))
 		} catch (err) {
-			setError(
-				err instanceof ApiError
-					? err.message
-					: "Could not load announcements.",
-			)
+			setLoadError(describeApiError(err, "We couldn't load the announcements."))
 		} finally {
 			setLoading(false)
 		}
@@ -141,7 +142,7 @@ export default function AnnouncementsPage() {
 	if (user && user.role !== "admin") {
 		return (
 			<div>
-				<h2 className="text-2xl font-bold">Announcements</h2>
+				<h1 className="text-2xl font-bold">Announcements</h1>
 				<p className="mt-2 text-slate-500 dark:text-slate-400">
 					Only admins can post announcements. Your announcements appear on your
 					Overview.
@@ -152,18 +153,19 @@ export default function AnnouncementsPage() {
 
 	return (
 		<div>
-			<h2 className="text-2xl font-bold">Announcements</h2>
+			<h1 className="text-2xl font-bold">Announcements</h1>
 			<p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
 				Broadcast a message to the whole institute or to a single role.
 			</p>
 
 			{/* Composer */}
 			<div className="mt-6 rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 p-6">
-				<h3 className="text-lg font-semibold">New announcement</h3>
+				<h2 className="text-lg font-semibold">New announcement</h2>
 				<div className="mt-3 grid gap-3">
 					<div>
-						<label className="text-sm text-slate-500 dark:text-slate-400">Title</label>
+						<label htmlFor={`${fid}-title`} className="text-sm text-slate-500 dark:text-slate-400">Title</label>
 						<input
+							id={`${fid}-title`}
 							value={title}
 							onChange={(e) => setTitle(e.target.value)}
 							className={inputClass}
@@ -171,8 +173,9 @@ export default function AnnouncementsPage() {
 						/>
 					</div>
 					<div>
-						<label className="text-sm text-slate-500 dark:text-slate-400">Message</label>
+						<label htmlFor={`${fid}-message`} className="text-sm text-slate-500 dark:text-slate-400">Message</label>
 						<textarea
+							id={`${fid}-message`}
 							value={body}
 							onChange={(e) => setBody(e.target.value)}
 							rows={4}
@@ -181,8 +184,9 @@ export default function AnnouncementsPage() {
 						/>
 					</div>
 					<div className="max-w-xs">
-						<label className="text-sm text-slate-500 dark:text-slate-400">Audience</label>
+						<label htmlFor={`${fid}-audience`} className="text-sm text-slate-500 dark:text-slate-400">Audience</label>
 						<select
+							id={`${fid}-audience`}
 							value={audience}
 							onChange={(e) => setAudience(e.target.value as Audience)}
 							className={inputClass}
@@ -196,7 +200,7 @@ export default function AnnouncementsPage() {
 					</div>
 				</div>
 				{postError && (
-					<p className="mt-3 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-700 dark:text-red-300">
+					<p role="alert" className="mt-3 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-700 dark:text-red-300">
 						{postError}
 					</p>
 				)}
@@ -210,15 +214,19 @@ export default function AnnouncementsPage() {
 			</div>
 
 			{error && (
-				<p className="mt-4 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-700 dark:text-red-300">
+				<p role="alert" className="mt-4 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-700 dark:text-red-300">
 					{error}
 				</p>
 			)}
 
 			{/* List */}
 			<div className="mt-6">
-				<h3 className="text-lg font-semibold">All announcements</h3>
-				{loading ? (
+				<h2 className="text-lg font-semibold">All announcements</h2>
+				{loadError ? (
+					<div className="mt-3">
+						<LoadFailure failure={loadError} onRetry={load} />
+					</div>
+				) : loading ? (
 					<p className="mt-3 text-slate-500 dark:text-slate-400">Loading...</p>
 				) : items.length === 0 ? (
 					<p className="mt-3 text-slate-500 dark:text-slate-400">No announcements yet.</p>
@@ -229,7 +237,7 @@ export default function AnnouncementsPage() {
 								key={a.id}
 								className="rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 p-5"
 							>
-								<div className="flex items-start justify-between gap-3">
+								<div className="flex flex-wrap items-start justify-between gap-3">
 									<div>
 										<div className="flex items-center gap-2">
 											<span className="font-semibold">{a.title}</span>
@@ -243,13 +251,15 @@ export default function AnnouncementsPage() {
 											{formatWhen(a.created_at)}
 										</p>
 									</div>
-									<button
-										onClick={() => remove(a.id)}
-										disabled={deletingId === a.id}
-										className="rounded-lg border border-red-400/30 px-3 py-1 text-xs text-red-700 dark:text-red-300 transition hover:bg-red-400/10 disabled:opacity-40"
-									>
-										{deletingId === a.id ? "Deleting..." : "Delete"}
-									</button>
+									<ConfirmButton
+										label="Delete"
+										ariaLabel={`Delete ${a.title}`}
+										prompt={`Delete the announcement "${a.title}"? People it was sent to will no longer see it. This cannot be undone.`}
+										confirmLabel="Yes, delete"
+										busy={deletingId === a.id}
+										busyLabel="Deleting..."
+										onConfirm={() => remove(a.id)}
+									/>
 								</div>
 								<p className="mt-2 whitespace-pre-wrap text-sm text-slate-600 dark:text-slate-300">
 									{a.body}

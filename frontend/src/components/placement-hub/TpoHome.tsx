@@ -43,7 +43,7 @@ export default function TpoHome({ role }: { role: Role }) {
 		<div className="space-y-6">
 			<div className="flex flex-wrap items-end justify-between gap-3">
 				<div>
-					<h2 className="text-2xl font-bold">Placement overview</h2>
+					<h1 className="text-2xl font-bold">Placement overview</h1>
 					<p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
 						{role === "admin" ? "Read-only view of your institute's placement work." : "Everything that needs your attention."}
 					</p>
@@ -87,9 +87,9 @@ export default function TpoHome({ role }: { role: Role }) {
 
 					<div className="grid gap-6 lg:grid-cols-2">
 						<section className={cardClass} aria-labelledby="actions-h">
-							<h3 id="actions-h" className="font-semibold">
+							<h2 id="actions-h" className="font-semibold">
 								Pending actions
-							</h3>
+							</h2>
 							{d.pending_actions.length === 0 ? (
 								<p className="mt-2 text-sm text-slate-600 dark:text-slate-400">Nothing needs attention right now.</p>
 							) : (
@@ -107,9 +107,9 @@ export default function TpoHome({ role }: { role: Role }) {
 						</section>
 
 						<section className={cardClass} aria-labelledby="deadlines-h">
-							<h3 id="deadlines-h" className="font-semibold">
+							<h2 id="deadlines-h" className="font-semibold">
 								Deadlines in the next 14 days
-							</h3>
+							</h2>
 							{d.upcoming_deadlines.length === 0 ? (
 								<div className="mt-2">
 									<EmptyState title="No upcoming deadlines" />
@@ -131,9 +131,9 @@ export default function TpoHome({ role }: { role: Role }) {
 
 					<div className="grid gap-6 lg:grid-cols-2">
 						<section className={cardClass} aria-labelledby="lc-h">
-							<h3 id="lc-h" className="font-semibold">
+							<h2 id="lc-h" className="font-semibold">
 								Drives by status
-							</h3>
+							</h2>
 							<table className="mt-2 w-full text-sm">
 								<caption className="sr-only">Number of drives in each status</caption>
 								<tbody>
@@ -147,9 +147,9 @@ export default function TpoHome({ role }: { role: Role }) {
 							</table>
 						</section>
 						<section className={cardClass} aria-labelledby="st-h">
-							<h3 id="st-h" className="font-semibold">
+							<h2 id="st-h" className="font-semibold">
 								Applications by status
-							</h3>
+							</h2>
 							<table className="mt-2 w-full text-sm">
 								<caption className="sr-only">Number of applications in each status</caption>
 								<tbody>

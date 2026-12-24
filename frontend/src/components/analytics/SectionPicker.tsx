@@ -3,7 +3,8 @@
 // Department -> Section picker, shared by the analytics staff panel.
 import { useEffect, useState } from "react";
 
-import { ApiError } from "@/lib/api";
+import { describeApiError, type DescribedApiError } from "@/lib/apiErrors";
+import { LoadFailure } from "@/components/ui/states";
 import {
   Department,
   Section,
@@ -20,17 +21,16 @@ export default function SectionPicker({ onSection }: Props) {
   const [sections, setSections] = useState<Section[]>([]);
   const [deptId, setDeptId] = useState<number | "">("");
   const [sectionId, setSectionId] = useState<number | "">("");
-  const [error, setError] = useState<string | null>(null);
+  const [failure, setFailure] = useState<DescribedApiError | null>(null);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     listDepartments()
       .then(setDepartments)
       .catch((e) =>
-        setError(
-          e instanceof ApiError ? e.message : "Failed to load departments",
-        ),
+        setFailure(describeApiError(e, "We couldn't load the departments.")),
       );
-  }, []);
+  }, [attempt]);
 
   useEffect(() => {
     if (deptId === "") {
@@ -42,10 +42,10 @@ export default function SectionPicker({ onSection }: Props) {
     listSections(Number(deptId))
       .then(setSections)
       .catch((e) =>
-        setError(e instanceof ApiError ? e.message : "Failed to load sections"),
+        setFailure(describeApiError(e, "We couldn't load the sections.")),
       );
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [deptId]);
+  }, [deptId, attempt]);
 
   function onSectionChange(value: string) {
     const id = value === "" ? "" : Number(value);
@@ -54,36 +54,50 @@ export default function SectionPicker({ onSection }: Props) {
   }
 
   return (
-    <div className="flex flex-wrap gap-3">
-      <select
-        value={deptId}
-        onChange={(e) =>
-          setDeptId(e.target.value === "" ? "" : Number(e.target.value))
-        }
-        className="rounded border border-gray-300 dark:border-white/15 px-2 py-1 text-sm"
-      >
-        <option value="">Select department</option>
-        {departments.map((d) => (
-          <option key={d.id} value={d.id}>
-            {d.name} ({d.code})
-          </option>
-        ))}
-      </select>
-      <select
-        value={sectionId}
-        onChange={(e) => onSectionChange(e.target.value)}
-        disabled={deptId === ""}
-        className="rounded border border-gray-300 dark:border-white/15 px-2 py-1 text-sm disabled:opacity-50"
-      >
-        <option value="">Select section</option>
-        {sections.map((s) => (
-          <option key={s.id} value={s.id}>
-            {s.name}
-            {s.year ? ` - Year ${s.year}` : ""}
-          </option>
-        ))}
-      </select>
-      {error && <span className="text-sm text-red-600">{error}</span>}
+    <div className="flex flex-wrap items-end gap-3">
+      <label className="flex flex-col text-xs font-medium text-gray-500 dark:text-slate-400">
+        Department
+        <select
+          value={deptId}
+          onChange={(e) =>
+            setDeptId(e.target.value === "" ? "" : Number(e.target.value))
+          }
+          className="mt-1 rounded border border-gray-300 dark:border-white/15 px-2 py-1 text-sm font-normal text-slate-900 dark:text-slate-100"
+        >
+          <option value="">Select department</option>
+          {departments.map((d) => (
+            <option key={d.id} value={d.id}>
+              {d.name} ({d.code})
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="flex flex-col text-xs font-medium text-gray-500 dark:text-slate-400">
+        Section
+        <select
+          value={sectionId}
+          onChange={(e) => onSectionChange(e.target.value)}
+          disabled={deptId === ""}
+          className="mt-1 rounded border border-gray-300 dark:border-white/15 px-2 py-1 text-sm font-normal text-slate-900 dark:text-slate-100 disabled:opacity-50"
+        >
+          <option value="">Select section</option>
+          {sections.map((s) => (
+            <option key={s.id} value={s.id}>
+              {s.name}
+              {s.year ? ` - Year ${s.year}` : ""}
+            </option>
+          ))}
+        </select>
+      </label>
+      {failure ? (
+        <LoadFailure
+          failure={failure}
+          onRetry={() => {
+            setFailure(null);
+            setAttempt((n) => n + 1);
+          }}
+        />
+      ) : null}
     </div>
   );
 }

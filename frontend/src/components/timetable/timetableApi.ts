@@ -4,14 +4,6 @@ import { api } from "@/lib/api"
 
 export type Role = "student" | "teacher" | "tpo" | "admin"
 
-export type MeUser = {
-  id: number
-  email: string
-  full_name: string
-  role: Role
-  section_id: number | null
-}
-
 export type Department = { id: number; name: string; code: string }
 export type Section = {
   id: number
@@ -59,10 +51,6 @@ export const DAYS = [
 export function formatTime(t: string): string {
   if (!t) return ""
   return t.slice(0, 5)
-}
-
-export function getMe(): Promise<MeUser> {
-  return api.get("/auth/me") as Promise<MeUser>
 }
 
 export function listDepartments(): Promise<Department[]> {

@@ -53,6 +53,21 @@ from app.schemas import (
 )
 from app.core.security import get_current_user, get_scoped_user, require_roles
 from app.routers.audit import record_audit
+from app.models import NotificationType
+from app.services import classroom
+from app.services.notifications import notify
+from app.services import oversight
+
+
+def _ca05_teacher_sections(db: Session, user: User) -> set[int] | None:
+    """CA-05.14: the sections whose requests a teacher may see/decide.
+
+    None = no CA-05 restriction (feature off for the institute, or the caller
+    is an admin / TPO, whose existing access is unchanged).
+    """
+    if user.role != UserRole.teacher or not classroom.enabled_for(user):
+        return None
+    return classroom.scope_for(db, user).section_ids
 
 router = APIRouter(prefix="/leave", tags=["leave-od"])
 
@@ -166,6 +181,7 @@ def apply_leave(
         applied_by_id=current_user.id,
     )
     db.add(req)
+    oversight.notify_leave_submitted(db, current_user, req)  # CA-10 (flag-gated)
     db.commit()
     db.refresh(req)
     return _out(db, req)
@@ -191,6 +207,8 @@ def create_bulk_od(
     category = _validate_category(LeaveRequestType.od, payload.category)
     bulk_group_id = str(uuid.uuid4())
     now = datetime.now(timezone.utc)
+    # CA-05.14: a teacher raises OD only for students of their sections.
+    teacher_sections = _ca05_teacher_sections(db, staff)
     created: list[LeaveRequest] = []
     skipped: list[int] = []
     seen: set[int] = set()
@@ -205,6 +223,9 @@ def create_bulk_od(
         # Cross-tenant guard: a staff coordinator can only raise OD for
         # students of their OWN institute. Foreign students are skipped.
         if student.tenant_id != staff.tenant_id:
+            skipped.append(sid)
+            continue
+        if teacher_sections is not None and student.section_id not in teacher_sections:
             skipped.append(sid)
             continue
         req = LeaveRequest(
@@ -274,6 +295,10 @@ def list_requests(
     """Staff approval inbox: list/filter requests (pending first, then newest)."""
     # Tenant scope: a staff member only ever sees their own institute's queue.
     stmt = select(LeaveRequest).where(LeaveRequest.tenant_id == staff.tenant_id)
+    teacher_sections = _ca05_teacher_sections(db, staff)
+    if teacher_sections is not None:
+        # CA-05.14: only requests of the teacher's assigned sections.
+        stmt = stmt.where(LeaveRequest.section_id.in_(teacher_sections or {0}))
     if section_id is not None:
         stmt = stmt.where(LeaveRequest.section_id == section_id)
     if student_id is not None:
@@ -309,6 +334,11 @@ def get_request(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Not allowed to view this request",
         )
+    teacher_sections = _ca05_teacher_sections(db, current_user)
+    if teacher_sections is not None and req.section_id not in teacher_sections:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Request not found"
+        )
     return _out(db, req)
 
 
@@ -320,8 +350,18 @@ def decide_request(
     staff: User = Depends(staff_only),
 ) -> LeaveRequestOut:
     """Approve or reject a PENDING request (teacher/admin)."""
-    req = db.get(LeaveRequest, request_id)
+    ca05 = classroom.enabled_for(staff)
+    stmt = select(LeaveRequest).where(LeaveRequest.id == request_id)
+    if ca05:
+        stmt = stmt.with_for_update()  # one decision, even under concurrency
+    req = db.scalar(stmt)
     if req is None or req.tenant_id != staff.tenant_id:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Request not found"
+        )
+    teacher_sections = _ca05_teacher_sections(db, staff)
+    if teacher_sections is not None and req.section_id not in teacher_sections:
+        # CA-05.14: not this teacher's section - same answer as unknown id.
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Request not found"
         )
@@ -329,6 +369,11 @@ def decide_request(
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail=f"Request is already {req.status.value}",
+        )
+    if ca05 and payload.status == "rejected" and not (payload.review_note or "").strip():
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="A rejection needs a reason (review_note)",
         )
     req.status = (
         LeaveStatus.approved
@@ -338,6 +383,29 @@ def decide_request(
     req.reviewed_by_id = staff.id
     req.review_note = payload.review_note
     req.reviewed_at = datetime.now(timezone.utc)
+    if ca05:
+        # CA-05.14: decision history (audit) + tell the student.
+        record_audit(
+            db,
+            staff,
+            action=f"leave.{req.status.value}",
+            summary=(
+                f"{req.status.value.capitalize()} {req.request_type.value} request "
+                f"#{req.id} ({req.start_date}..{req.end_date}) of student #{req.student_id}"
+            ),
+            target_type="leave_request",
+            target_id=req.id,
+        )
+        notify(
+            db,
+            tenant_id=staff.tenant_id,
+            user_id=req.student_id,
+            type=NotificationType.leave_decision.value,
+            title=f"Your {req.request_type.value.upper()} request was {req.status.value}",
+            body=payload.review_note or None,
+            link="/leave",
+            actor_id=staff.id,
+        )
     db.commit()
     db.refresh(req)
     return _out(db, req)
@@ -356,7 +424,8 @@ def cancel_request(
     have approved it, the decision stands (403) - the row is left untouched.
     Staff paths are unchanged: an admin, or the staff member who raised a bulk
     OD, may still cancel an approved request."""
-    req = db.get(LeaveRequest, request_id)
+    # CA-10: with the feature on, lock + re-read so a double cancel notifies once.
+    req = oversight.load_for_decision(db, LeaveRequest, request_id, current_user)
     if req is None or req.tenant_id != current_user.tenant_id:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Request not found"
@@ -381,6 +450,7 @@ def cancel_request(
             detail="Only pending requests can be cancelled once staff have decided",
         )
     req.status = LeaveStatus.cancelled
+    oversight.notify_leave_cancelled(db, current_user, req)  # CA-10 (flag-gated)
     db.commit()
     db.refresh(req)
     return _out(db, req)

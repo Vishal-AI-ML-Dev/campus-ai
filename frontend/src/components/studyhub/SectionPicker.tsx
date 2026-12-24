@@ -5,8 +5,10 @@
 // Reads the structure from /admin/departments and /admin/departments/{id}/sections
 // (both readable by any logged-in user) and reports the chosen section up.
 
-import { useEffect, useState } from "react"
-import { api, ApiError } from "@/lib/api"
+import { useEffect, useId, useState } from "react"
+import { api } from "@/lib/api"
+import { describeApiError, type DescribedApiError } from "@/lib/apiErrors"
+import { LoadFailure } from "@/components/ui/states"
 import type { Department, Section } from "./studyHubApi"
 
 type Props = {
@@ -18,18 +20,18 @@ export default function SectionPicker({ onSectionChange }: Props) {
 	const [sections, setSections] = useState<Section[]>([])
 	const [departmentId, setDepartmentId] = useState<number | null>(null)
 	const [sectionId, setSectionId] = useState<number | null>(null)
-	const [error, setError] = useState<string | null>(null)
+	const [failure, setFailure] = useState<DescribedApiError | null>(null)
+	const [attempt, setAttempt] = useState(0)
+	const id = useId()
 
 	useEffect(() => {
 		api
 			.get("/admin/departments")
 			.then((data) => setDepartments(data as Department[]))
 			.catch((e) =>
-				setError(
-					e instanceof ApiError ? e.message : "Failed to load departments"
-				)
+				setFailure(describeApiError(e, "We couldn't load the departments."))
 			)
-	}, [])
+	}, [attempt])
 
 	useEffect(() => {
 		if (departmentId === null) {
@@ -40,9 +42,9 @@ export default function SectionPicker({ onSectionChange }: Props) {
 			.get(`/admin/departments/${departmentId}/sections`)
 			.then((data) => setSections(data as Section[]))
 			.catch((e) =>
-				setError(e instanceof ApiError ? e.message : "Failed to load sections")
+				setFailure(describeApiError(e, "We couldn't load the sections."))
 			)
-	}, [departmentId])
+	}, [departmentId, attempt])
 
 	function handleDepartment(value: string) {
 		const id = value ? Number(value) : null
@@ -61,8 +63,9 @@ export default function SectionPicker({ onSectionChange }: Props) {
 	return (
 		<div className="flex flex-wrap gap-3">
 			<div className="flex flex-col">
-				<label className="text-xs font-medium text-gray-500 dark:text-slate-400">Department</label>
+				<label htmlFor={`${id}-department`} className="text-xs font-medium text-gray-500 dark:text-slate-400">Department</label>
 				<select
+					id={`${id}-department`}
 					className="rounded-md border border-gray-300 dark:border-white/15 px-3 py-2 text-sm"
 					value={departmentId ?? ""}
 					onChange={(e) => handleDepartment(e.target.value)}
@@ -76,8 +79,9 @@ export default function SectionPicker({ onSectionChange }: Props) {
 				</select>
 			</div>
 			<div className="flex flex-col">
-				<label className="text-xs font-medium text-gray-500 dark:text-slate-400">Section</label>
+				<label htmlFor={`${id}-section`} className="text-xs font-medium text-gray-500 dark:text-slate-400">Section</label>
 				<select
+					id={`${id}-section`}
 					className="rounded-md border border-gray-300 dark:border-white/15 px-3 py-2 text-sm"
 					value={sectionId ?? ""}
 					onChange={(e) => handleSection(e.target.value)}
@@ -92,7 +96,15 @@ export default function SectionPicker({ onSectionChange }: Props) {
 					))}
 				</select>
 			</div>
-			{error ? <p className="w-full text-sm text-red-600">{error}</p> : null}
+			{failure ? (
+				<LoadFailure
+					failure={failure}
+					onRetry={() => {
+						setFailure(null)
+						setAttempt((n) => n + 1)
+					}}
+				/>
+			) : null}
 		</div>
 	)
 }

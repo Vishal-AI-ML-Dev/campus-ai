@@ -44,7 +44,7 @@ function History({ applicationId }: { applicationId: number }) {
 	if (res.error) return <ErrorState message={res.error} onRetry={res.reload} />
 	if (!res.data?.length)
 		return (
-			<p className="text-xs text-slate-500">
+			<p className="text-xs text-slate-500 dark:text-slate-400">
 				No recorded history. Applications made before placement management was enabled start their history at
 				their next change.
 			</p>
@@ -359,7 +359,7 @@ export default function ApplicantsPanel({ driveId, canWrite }: { driveId: number
 				) : rows.length === 0 ? (
 					<EmptyState title="No applicants match" description="Try a different filter or wait for students to apply." />
 				) : (
-					<div className="overflow-x-auto relative [contain:inline-size] rounded-xl border border-slate-200 dark:border-white/10">
+					<div role="region" aria-label="Table, scrolls sideways" tabIndex={0} className="overflow-x-auto relative [contain:inline-size] rounded-xl border border-slate-200 dark:border-white/10">
 						<table className="min-w-full text-left text-sm">
 							<caption className="sr-only">Applicants for this drive</caption>
 							<thead className="bg-slate-50 text-xs uppercase text-slate-600 dark:bg-white/5 dark:text-slate-300">

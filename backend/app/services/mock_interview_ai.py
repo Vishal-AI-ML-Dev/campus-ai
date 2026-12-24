@@ -114,6 +114,12 @@ def _post(
     data and recorded in the ledger instead. ``step`` (Phase 8.3) names the
     ledger/breaker step; default = the last path segment, as before.
     """
+    # CA-09 M5: fail closed before anything else (no admission, breaker,
+    # ledger or worker call) unless this call runs inside the consent scope
+    # of its own session. Lazy import: the consent module imports this one's users.
+    from app.services import mock_interview_consent
+
+    mock_interview_consent.assert_transport_allowed(path)
     step = step or path.rsplit("/", 1)[-1]
     # Assigned BEFORE the call and outside the retry loop (Phase 7.1).
     invocation_id = new_correlation_id()

@@ -23,6 +23,7 @@ from app.services import mock_interview_policy as policy
 from app.services import mock_interview_usage as usage_service
 from tests.test_mock_interview_reports import FakeReporter
 from tests.test_mock_interview_sessions import BASE, FakeEngine
+from tests import mi_consent
 
 BODY = {"interview_type": "hr", "target_role": "Engineer", "duration_minutes": 15}
 
@@ -112,6 +113,7 @@ def test_pause_blocks_new_sessions_and_is_recorded(client, make_user, token_head
 def test_pause_never_interrupts_an_interview_in_progress(client, make_user, token_header, ops, fake):
     user, h = student(make_user, token_header, "r8@x.edu")
     sid = create(client, h).json()["id"]
+    mi_consent.grant(client.post, BASE, sid, headers=h)  # CA-09 M5
     assert client.post(f"{BASE}/sessions/{sid}/start", headers=h).status_code == 200
     set_controls(user.tenant_id, paused=True, tenant_sessions_per_month=1, tenant_tokens_per_month=1)
     r = client.post(f"{BASE}/sessions/{sid}/answer", json={"turn_seq": 1, "answer": "I built an API."}, headers=h)
@@ -146,11 +148,14 @@ def test_institute_can_turn_video_off(client, make_user, token_header, ops, monk
 
 
 # --- Quotas --------------------------------------------------------------------------
-def test_lower_student_daily_limit(client, make_user, token_header, ops):
+def test_lower_student_daily_limit(client, make_user, token_header, ops, fake):
     user, h = student(make_user, token_header, "daily@x.edu")
     set_controls(user.tenant_id, student_sessions_per_day=2)
     for _ in range(2):
+        # CA-09 M5 (owner decision): only STARTED interviews consume the daily quota.
         sid = create(client, h).json()["id"]
+        mi_consent.grant(client.post, BASE, sid, headers=h)
+        assert client.post(f"{BASE}/sessions/{sid}/start", headers=h).status_code == 200
         finish(client, h, sid)
     r = create(client, h)
     assert r.status_code == 429 and "up to 2" in r.json()["detail"]
@@ -158,14 +163,19 @@ def test_lower_student_daily_limit(client, make_user, token_header, ops):
     assert me["available"] is False and me["reason"] == "daily_limit" and me["remaining_today"] == 0
 
 
-def test_institute_monthly_session_cap_counts_every_student(client, make_user, token_header, ops, make_tenant):
+def test_institute_monthly_session_cap_counts_every_student(client, make_user, token_header, ops, make_tenant,
+                                                            fake):
     a, ha = student(make_user, token_header, "a@x.edu")
     _, hb = student(make_user, token_header, "b@x.edu")
     other_tenant = make_tenant("other")
     _, hc = student(make_user, token_header, "c@other.edu", tenant=other_tenant)
     set_controls(a.tenant_id, tenant_sessions_per_month=2)
-    finish(client, ha, create(client, ha).json()["id"])
-    finish(client, hb, create(client, hb).json()["id"])
+    for h in (ha, hb):
+        # CA-09 (owner decision): only STARTED interviews consume the institute's monthly cap.
+        sid = create(client, h).json()["id"]
+        mi_consent.grant(client.post, BASE, sid, headers=h)
+        assert client.post(f"{BASE}/sessions/{sid}/start", headers=h).status_code == 200
+        finish(client, h, sid)
     r = create(client, hb)
     assert r.status_code == 429 and "institute" in r.json()["detail"]
     me = client.get(f"{BASE}/usage/me", headers=ha).json()

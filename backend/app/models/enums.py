@@ -79,12 +79,21 @@ class OfferStatus(str, enum.Enum):
       accepted  -> student accepted the offer
       declined  -> student declined the offer
       withdrawn -> recruiter pulled the offer back (only while still extended)
+      expired   -> CA-07 (decision D6): the response deadline (`expires_on`,
+                   inclusive, a calendar date in the institute's time zone)
+                   passed while still extended. Only set while CA-07 is on; final.
+      revoked   -> CA-07 correction round (Policy A/C): an ACCEPTED offer was
+                   revoked by the TPO/admin (company revocation, student
+                   reneging, or superseded by an approved upgrade). Final; the
+                   placement record is cancelled, never deleted.
     """
 
     extended = "extended"
     accepted = "accepted"
     declined = "declined"
     withdrawn = "withdrawn"
+    expired = "expired"
+    revoked = "revoked"
 
 
 class ECACategory(str, enum.Enum):
@@ -111,7 +120,8 @@ class InternshipType(str, enum.Enum):
 class SubmissionStatus(str, enum.Enum):
     """Lifecycle of a student's submission to an assignment.
 
-      submitted -> student turned it in (re-submitting resets grading)
+      submitted -> student turned it in (CA-05: a graded one is locked; see
+                   submissions.resubmission_allowed / submission_revisions)
       graded    -> teacher assigned marks + (optional) feedback
     """
 
@@ -196,4 +206,27 @@ class NotificationType(str, enum.Enum):
     campaign_assigned = "campaign_assigned"
     doubt_answer = "doubt_answer"
     submission_graded = "submission_graded"
+    # CA-05 (plain strings, no migration).
+    leave_decision = "leave_decision"
+    results_published = "results_published"
+    # CA-06 (plain strings, no migration; emitted only while CA-06 is on).
+    assignment_published = "assignment_published"
+    offer_extended = "offer_extended"
+    # CA-07 (plain strings, no migration; emitted only while CA-07 is on).
+    interview_scheduled = "interview_scheduled"
+    interview_rescheduled = "interview_rescheduled"
+    interview_cancelled = "interview_cancelled"
+    round_result = "round_result"
+    offer_expiring = "offer_expiring"
+    offer_expired = "offer_expired"
+    offer_response = "offer_response"
+    placement_confirmed = "placement_confirmed"
+    offer_revoked = "offer_revoked"
+    offer_revocation_requested = "offer_revocation_requested"
+    offer_upgrade_approved = "offer_upgrade_approved"
+    # CA-10 (plain strings, no migration; emitted only while CA-10 is on).
+    verification_decision = "verification_decision"
+    leave_submitted = "leave_submitted"
+    leave_cancelled = "leave_cancelled"
+    registration_approved = "registration_approved"
     generic = "generic"

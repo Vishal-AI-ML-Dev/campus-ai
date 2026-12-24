@@ -22,6 +22,7 @@ import pytest
 import ai_client
 import app.services.mock_interview_ai as engine
 from app.core.config import settings
+from tests import mi_consent
 from app.observability.observability import (
     _JsonFormatter,
     invocation_id_ctx,
@@ -51,6 +52,13 @@ class Transport:
 
 @pytest.fixture
 def transport(monkeypatch):
+    # CA-09 M5: these tests cover correlation ids of the transport itself, not
+    # consent; the consent gate is bypassed HERE ONLY and is covered by
+    # test_mock_interview_consent.py (the API tests below use real consent).
+    from app.services import mock_interview_consent
+
+    monkeypatch.setattr(mock_interview_consent, "assert_transport_allowed", lambda path: None)
+
     def install(*outcomes):
         t = Transport(*outcomes)
         monkeypatch.setattr(ai_client.httpx, "request", t)
@@ -193,6 +201,7 @@ def test_api_request_id_reaches_the_worker_for_every_step(client, make_user, tok
     h = _student_header(make_user, token_header)
     sid = _create(client, h)
     t = transport(PLAN_OK, TURN_OK)
+    mi_consent.grant(client.post, BASE, sid, headers={**h, "X-Request-ID": "e2e-req-1"})  # CA-09 M5
     r = client.post(f"{BASE}/sessions/{sid}/start", headers={**h, "X-Request-ID": "e2e-req-1"})
     assert r.status_code == 200, r.text
     assert r.headers["x-request-id"] == "e2e-req-1"
@@ -208,6 +217,7 @@ def test_api_replaces_a_malformed_client_request_id(client, make_user, token_hea
     sid = _create(client, h)
     t = transport(PLAN_OK, TURN_OK)
     bad = "x" * 65
+    mi_consent.grant(client.post, BASE, sid, headers={**h, "X-Request-ID": bad})  # CA-09 M5
     r = client.post(f"{BASE}/sessions/{sid}/start", headers={**h, "X-Request-ID": bad})
     assert r.status_code == 200, r.text
     rid = r.headers["x-request-id"]

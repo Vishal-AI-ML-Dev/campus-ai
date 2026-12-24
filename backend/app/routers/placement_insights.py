@@ -15,6 +15,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy.orm import Session
 
 from app.core.db import get_db
+from app.core.quota import heavy_request
 from app.core.security import apply_tenant_guc, require_roles
 from app.models import ApplicationStatus, User, UserRole
 from app.routers.audit import record_audit
@@ -87,6 +88,7 @@ def placement_export(
     f: svc.Filters = Depends(_filters),
     db: Session = Depends(get_db),
     staff: User = Depends(staff_only),
+    _quota: User = Depends(heavy_request),  # CA-10 quota (no-op while CA-10 is off)
 ) -> Response:
     _check_refs(db, staff, f)
     header, rows = svc.export_rows(db, staff.tenant_id, f, kind)

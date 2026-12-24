@@ -59,7 +59,7 @@ function Drives({ role }: { role: Role }) {
 		<div>
 			<div className="flex flex-wrap items-center justify-between gap-3">
 				<div>
-					<h2 className="text-2xl font-bold">Placement drives</h2>
+					<h1 className="text-2xl font-bold">Placement drives</h1>
 					<p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
 						Drafts are hidden from students until you publish them.
 					</p>
@@ -171,10 +171,10 @@ function Drives({ role }: { role: Role }) {
 									<div className="flex flex-wrap items-start justify-between gap-3">
 										<div className="min-w-0">
 											<div className="flex flex-wrap items-center gap-2">
-												<h3 className="text-lg font-semibold">{d.company_name}</h3>
+												<h2 className="text-lg font-semibold">{d.company_name}</h2>
 												<LifecyclePill lifecycle={d.lifecycle} />
 												{!d.configured ? (
-													<span className="text-xs text-slate-500" title="Created before placement management was enabled">
+													<span className="text-xs text-slate-500 dark:text-slate-400" title="Created before placement management was enabled">
 														legacy
 													</span>
 												) : null}

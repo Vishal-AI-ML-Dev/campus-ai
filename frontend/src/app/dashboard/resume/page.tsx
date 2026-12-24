@@ -25,6 +25,9 @@
 
 import { useCallback, useEffect, useState } from "react"
 import { api, ApiError } from "@/lib/api"
+import { describeApiError, type DescribedApiError } from "@/lib/apiErrors"
+import { LoadFailure } from "@/components/ui/states"
+import AiConsentCard from "@/components/ai-consent/AiConsentCard"
 import { useCurrentUser } from "@/lib/auth"
 import { getDownloadUrl, uploadFile } from "@/lib/uploadsApi"
 
@@ -60,8 +63,8 @@ const chipBtn =
 	"rounded-md border border-slate-200 dark:border-white/10 px-2.5 py-1 text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/10 disabled:opacity-50"
 
 function scoreColor(score: number): string {
-	if (score >= 75) return "text-emerald-600 dark:text-emerald-300"
-	if (score >= 50) return "text-amber-600 dark:text-amber-300"
+	if (score >= 75) return "text-emerald-700 dark:text-emerald-300"
+	if (score >= 50) return "text-amber-700 dark:text-amber-300"
 	return "text-red-700 dark:text-red-300"
 }
 
@@ -196,7 +199,7 @@ function ResumeFileControls({
 					</>
 				)}
 			</div>
-			<p role="status" className="mt-2 text-xs text-emerald-600 dark:text-emerald-300">
+			<p role="status" className="mt-2 text-xs text-emerald-700 dark:text-emerald-300">
 				{busy === "upload" ? "Uploading..." : (message ?? "")}
 			</p>
 			{error && (
@@ -234,6 +237,7 @@ export default function ResumePage() {
 	// --- Version history state ---
 	const [versions, setVersions] = useState<ResumeVersionSummary[]>([])
 	const [versionsLoading, setVersionsLoading] = useState(true)
+	const [versionsLoadError, setVersionsLoadError] = useState<DescribedApiError | null>(null)
 	const [versionError, setVersionError] = useState<string | null>(null)
 	const [busyVersionId, setBusyVersionId] = useState<number | null>(null)
 
@@ -248,16 +252,12 @@ export default function ResumePage() {
 	// status messages - e.g. "PDF attached" - stay visible).
 	const loadVersions = useCallback(async (showSpinner = true) => {
 		if (showSpinner) setVersionsLoading(true)
-		setVersionError(null)
+		setVersionsLoadError(null)
 		try {
 			const res = await api.get<ResumeVersionSummary[]>("/resume/versions")
 			setVersions(res)
 		} catch (err) {
-			setVersionError(
-				err instanceof ApiError
-					? err.message
-					: "Could not load your saved versions.",
-			)
+			setVersionsLoadError(describeApiError(err, "We couldn't load your saved versions."))
 		} finally {
 			setVersionsLoading(false)
 		}
@@ -404,17 +404,18 @@ export default function ResumePage() {
 	return (
 		<div className="space-y-8">
 			<div>
-				<h2 className="text-2xl font-bold">AI Resume + ATS</h2>
+				<h1 className="text-2xl font-bold">AI Resume + ATS</h1>
 				<p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
 					Build a resume from your{" "}
 					<span className="text-slate-700 dark:text-slate-200">verified</span> skills & projects,
 					keep a version history, then check it against any job description.
 				</p>
 			</div>
+			<AiConsentCard feature="The AI resume builder" needsProfile />
 
 			{/* --- Resume builder --- */}
 			<section className="rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 p-6">
-				<h3 className="text-lg font-semibold">📄 Resume builder</h3>
+				<h2 className="text-lg font-semibold">📄 Resume builder</h2>
 				<p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
 					Only verified data is used — no invented experience. Each generation
 					is saved to your version history below.
@@ -455,7 +456,7 @@ export default function ResumePage() {
 					)}
 				</div>
 				{genError && (
-					<p className="mt-3 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-700 dark:text-red-300">
+					<p role="alert" className="mt-3 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-700 dark:text-red-300">
 						{genError}
 					</p>
 				)}
@@ -469,7 +470,7 @@ export default function ResumePage() {
 			{/* --- Version history --- */}
 			<section className="rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 p-6">
 				<div className="flex items-center justify-between">
-					<h3 className="text-lg font-semibold">🕓 Version history</h3>
+					<h2 className="text-lg font-semibold">🕓 Version history</h2>
 					<button
 						className={chipBtn}
 						onClick={() => void loadVersions()}
@@ -484,12 +485,16 @@ export default function ResumePage() {
 				</p>
 
 				{versionError && (
-					<p className="mt-3 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-700 dark:text-red-300">
+					<p role="alert" className="mt-3 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-700 dark:text-red-300">
 						{versionError}
 					</p>
 				)}
 
-				{versionsLoading ? (
+				{versionsLoadError ? (
+					<div className="mt-4">
+						<LoadFailure failure={versionsLoadError} onRetry={() => void loadVersions()} />
+					</div>
+				) : versionsLoading ? (
 					<p className="mt-4 text-sm text-slate-500 dark:text-slate-400">Loading versions...</p>
 				) : versions.length === 0 ? (
 					<p className="mt-4 text-sm text-slate-500 dark:text-slate-400">
@@ -515,12 +520,12 @@ export default function ResumePage() {
 											{v.title}
 										</span>
 										{v.is_primary && (
-											<span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-xs text-amber-600 dark:text-amber-300">
+											<span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-xs text-amber-800 dark:text-amber-300">
 												★ Primary
 											</span>
 										)}
 										{isActive && (
-											<span className="rounded-full bg-indigo-500/15 px-2 py-0.5 text-xs text-indigo-600 dark:text-indigo-300">
+											<span className="rounded-full bg-indigo-500/15 px-2 py-0.5 text-xs text-indigo-700 dark:text-indigo-300">
 												Shown above
 											</span>
 										)}
@@ -575,7 +580,7 @@ export default function ResumePage() {
 
 			{/* --- ATS checker --- */}
 			<section className="rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 p-6">
-				<h3 className="text-lg font-semibold">🎯 ATS checker</h3>
+				<h2 className="text-lg font-semibold">🎯 ATS checker</h2>
 				<p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
 					Paste a resume + the job description to see how well they match.
 				</p>
@@ -611,7 +616,7 @@ export default function ResumePage() {
 					</button>
 				</div>
 				{atsError && (
-					<p className="mt-3 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-700 dark:text-red-300">
+					<p role="alert" className="mt-3 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-700 dark:text-red-300">
 						{atsError}
 					</p>
 				)}
@@ -637,15 +642,15 @@ export default function ResumePage() {
 
 						<div className="grid gap-4 md:grid-cols-2">
 							<div>
-								<h4 className="text-sm font-semibold text-emerald-600 dark:text-emerald-300">
+								<h3 className="text-sm font-semibold text-emerald-700 dark:text-emerald-300">
 									Matched keywords
-								</h4>
+								</h3>
 								<div className="mt-2 flex flex-wrap gap-2">
 									{ats.matched_keywords.length ? (
 										ats.matched_keywords.map((k) => (
 											<span
 												key={k}
-												className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-xs text-emerald-600 dark:text-emerald-300"
+												className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-xs text-emerald-800 dark:text-emerald-300"
 											>
 												{k}
 											</span>
@@ -656,9 +661,9 @@ export default function ResumePage() {
 								</div>
 							</div>
 							<div>
-								<h4 className="text-sm font-semibold text-red-700 dark:text-red-300">
+								<h3 className="text-sm font-semibold text-red-700 dark:text-red-300">
 									Missing keywords
-								</h4>
+								</h3>
 								<div className="mt-2 flex flex-wrap gap-2">
 									{ats.missing_keywords.length ? (
 										ats.missing_keywords.map((k) => (
@@ -680,9 +685,9 @@ export default function ResumePage() {
 
 						{ats.suggestions.length > 0 && (
 							<div>
-								<h4 className="text-sm font-semibold text-slate-700 dark:text-slate-200">
+								<h3 className="text-sm font-semibold text-slate-700 dark:text-slate-200">
 									Suggestions
-								</h4>
+								</h3>
 								<ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-slate-600 dark:text-slate-300">
 									{ats.suggestions.map((s, i) => (
 										<li key={i}>{s}</li>

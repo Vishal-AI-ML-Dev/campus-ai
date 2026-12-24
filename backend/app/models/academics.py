@@ -40,6 +40,12 @@ class Department(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
+    # CA-04.7: set when an admin archives the department (history kept; no new
+    # sections/subjects/batches while archived). NULL = active (every
+    # pre-existing row). Migration c4a7e1d2b3f5.
+    archived_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
 
     sections: Mapped[list["Section"]] = relationship(
         back_populates="department", cascade="all, delete-orphan"
@@ -70,6 +76,26 @@ class Section(Base):
     )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    # CA-04.8: optional links to the admission batch and the academic year
+    # this section runs in (NULL for every pre-existing row), and archival.
+    # NO ACTION: a batch/year that still has sections cannot be deleted.
+    batch_id: Mapped[int | None] = mapped_column(
+        ForeignKey("batches.id", ondelete="NO ACTION", name="fk_sections_batch"),
+        nullable=True,
+        index=True,
+    )
+    academic_year_id: Mapped[int | None] = mapped_column(
+        ForeignKey(
+            "academic_years.id",
+            ondelete="NO ACTION",
+            name="fk_sections_academic_year",
+        ),
+        nullable=True,
+        index=True,
+    )
+    archived_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
     )
 
     department: Mapped["Department"] = relationship(back_populates="sections")
@@ -111,6 +137,10 @@ class AttendanceRecord(Base):
     )
     marked_by_id: Mapped[int | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    # Set when an accepted substitute marked it: links to who taught in place of whom.
+    lecture_adjustment_id: Mapped[int | None] = mapped_column(
+        ForeignKey("lecture_adjustments.id", ondelete="SET NULL"), nullable=True, index=True
     )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
@@ -186,6 +216,10 @@ class Subject(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
+    # CA-04.9: set when an admin archives the subject (results kept).
+    archived_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
 
     def __repr__(self) -> str:
         return f"<Subject id={self.id} code={self.code!r} sem={self.semester}>"
@@ -222,6 +256,17 @@ class Result(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
+    # CA-05.12 (migration d5e8f2a4c6b7): draft | published. Every existing row
+    # is published (students keep seeing it); students only ever see
+    # published rows. Changes are logged in result_events.
+    status: Mapped[str] = mapped_column(
+        String(20), nullable=False, default="published", server_default="published", index=True
+    )
+    published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    published_by_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL", name="fk_results_published_by"), nullable=True
+    )
+    updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     def __repr__(self) -> str:
         return (

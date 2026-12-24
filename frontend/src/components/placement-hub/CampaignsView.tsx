@@ -11,6 +11,7 @@
 
 import { useState } from "react"
 import type { Role } from "@/lib/auth"
+import { ConfirmButton } from "@/components/institute-admin/ui"
 import { EmptyState, ErrorState, LoadingState, SkeletonList } from "@/components/ui/states"
 import { errorText, insightsApi, placementApi, type Campaign, type CampaignInput } from "./placementApi"
 import {
@@ -181,9 +182,9 @@ function Assign({ c, staff, onDone }: { c: Campaign; staff: boolean; onDone: (ms
 
 	return (
 		<section aria-labelledby={`as-${c.id}`} className="space-y-3">
-			<h4 id={`as-${c.id}`} className="font-semibold">
+			<h3 id={`as-${c.id}`} className="font-semibold">
 				Assign students
-			</h4>
+			</h3>
 			{sections.data && sections.data.length === 0 && !staff ? (
 				<p className="text-sm text-slate-600 dark:text-slate-400">
 					You can assign students of sections you teach. No timetable classes are linked to your account yet.
@@ -279,10 +280,12 @@ function Progress({ c, editable, onChanged }: { c: Campaign; editable: boolean; 
 	const [filter, setFilter] = useState<"" | Completion>("")
 	const [offset, setOffset] = useState(0)
 	const [err, setErr] = useState<string | null>(null)
+	const [removingId, setRemovingId] = useState<number | null>(null)
 	const res = useAsync(JSON.stringify({ id: c.id, filter, offset }), () =>
 		insightsApi.progress(c.id, { completion: filter || undefined, limit: 50, offset }),
 	)
 	async function remove(studentId: number) {
+		setRemovingId(studentId)
 		setErr(null)
 		try {
 			await insightsApi.unassign(c.id, studentId)
@@ -290,14 +293,16 @@ function Progress({ c, editable, onChanged }: { c: Campaign; editable: boolean; 
 			onChanged()
 		} catch (e) {
 			setErr(errorText(e))
+		} finally {
+			setRemovingId(null)
 		}
 	}
 	return (
 		<section aria-labelledby={`pg-${c.id}`} className="space-y-3">
 			<div className="flex flex-wrap items-end justify-between gap-3">
-				<h4 id={`pg-${c.id}`} className="font-semibold">
+				<h3 id={`pg-${c.id}`} className="font-semibold">
 					Completion
-				</h4>
+				</h3>
 				<Field id={`pg-f-${c.id}`} label="Show">
 					<select id={`pg-f-${c.id}`} className={inputClass} value={filter} onChange={(e) => { setOffset(0); setFilter(e.target.value as "" | Completion) }}>
 						<option value="">Everyone</option>
@@ -321,7 +326,7 @@ function Progress({ c, editable, onChanged }: { c: Campaign; editable: boolean; 
 			) : !res.data?.items.length ? (
 				<EmptyState title="No students to show" />
 			) : (
-				<div className="overflow-x-auto relative [contain:inline-size] rounded-lg border border-slate-200 dark:border-white/10">
+				<div role="region" aria-label="Table, scrolls sideways" tabIndex={0} className="overflow-x-auto relative [contain:inline-size] rounded-lg border border-slate-200 dark:border-white/10">
 					<table className="min-w-full text-left text-sm">
 						<caption className="sr-only">Completion status per assigned student</caption>
 						<thead className="bg-slate-50 text-xs uppercase text-slate-600 dark:bg-white/5 dark:text-slate-300">
@@ -346,9 +351,15 @@ function Progress({ c, editable, onChanged }: { c: Campaign; editable: boolean; 
 									<td className="hidden px-3 py-2 sm:table-cell">{formatDateTime(r.completed_at)}</td>
 									{editable ? (
 										<td className="px-3 py-2">
-											<button type="button" className={secondaryButtonClass} onClick={() => remove(r.student_id)} aria-label={`Remove ${r.full_name}`}>
-												Remove
-											</button>
+											<ConfirmButton
+												label="Remove"
+												ariaLabel={`Remove ${r.full_name}`}
+												prompt={`Remove ${r.full_name} from this campaign?`}
+												confirmLabel="Yes, remove"
+												busy={removingId === r.student_id}
+												busyLabel="Removing..."
+												onConfirm={() => remove(r.student_id)}
+											/>
 										</td>
 									) : null}
 								</tr>
@@ -384,7 +395,7 @@ function CampaignCard({ c, staff, onChanged }: { c: Campaign; staff: boolean; on
 		<li className={cardClass}>
 			<div className="flex flex-wrap items-start justify-between gap-3">
 				<div className="min-w-0">
-					<h3 className="font-semibold">{c.title}</h3>
+					<h2 className="font-semibold">{c.title}</h2>
 					<p className="text-xs text-slate-600 dark:text-slate-400">
 						{CAMPAIGN_STATUS_LABEL[c.status]} {"·"} due {formatDateTime(c.due_at)}
 						{c.interview_type ? ` · ${c.interview_type}` : ""}
@@ -477,7 +488,7 @@ export default function CampaignsView({ role }: { role: Role }) {
 		<div className="space-y-6">
 			<div className="flex flex-wrap items-center justify-between gap-3">
 				<div>
-					<h2 className="text-2xl font-bold">Interview preparation campaigns</h2>
+					<h1 className="text-2xl font-bold">Interview preparation campaigns</h1>
 					<p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
 						Ask students to practise with the AI mock interview before a deadline and track who has completed it.
 					</p>

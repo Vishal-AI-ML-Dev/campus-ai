@@ -24,10 +24,10 @@ from sqlalchemy.orm import Session
 
 import ai_client
 from app.core.db import get_db
-from app.models import FaceEnrollment, Section, User, UserRole
+from app.models import FaceEnrollment, User, UserRole
 from pagination import Pagination, paginate, pagination_params
 from app.schemas import FaceEnrollRequest, FaceEnrollmentOut, FaceEnrollmentStatusOut
-from app.core.security import get_scoped_user, require_roles
+from app.core.security import get_scoped_section, get_scoped_user, require_roles
 from uploads import validate_base64_image
 
 router = APIRouter(prefix="/face", tags=["face"])
@@ -129,7 +129,7 @@ def list_enrollments(
         User.is_active.is_(True),  # pending / disabled students are not on rosters
     )
     if section_id is not None:
-        section = db.get(Section, section_id)
+        section = get_scoped_section(db, section_id, staff.tenant_id)
         if section is None:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND, detail="Section not found"

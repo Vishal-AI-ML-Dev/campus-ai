@@ -21,6 +21,7 @@ import { useCurrentUser } from "@/lib/auth"
 import { useApiResource } from "@/lib/useApiResource"
 import { ErrorState, LoadingState } from "@/components/ui/states"
 import InterviewFinished from "@/components/mock-interview/InterviewFinished"
+import InterviewConsentGate, { needsConsentStep } from "@/components/mock-interview/InterviewConsentGate"
 import InterviewHistory from "@/components/mock-interview/InterviewHistory"
 import InterviewInstructions from "@/components/mock-interview/InterviewInstructions"
 import InterviewRoom from "@/components/mock-interview/InterviewRoom"
@@ -109,6 +110,24 @@ function InterviewWorkspace() {
 				<InterviewHistory onOpen={setViewing} />
 			</div>
 		)
+	// CA-09 M5: every interview type in setup first asks for this session's
+	// explicit AI-processing consent; the start screens below mount only after it.
+	if (needsConsentStep(session))
+		return (
+			<InterviewConsentGate key={session.id} session={session} onNew={() => setLocal(null)}>
+				<SessionView session={session} setLocal={setLocal} />
+			</InterviewConsentGate>
+		)
+	return <SessionView session={session} setLocal={setLocal} />
+}
+
+function SessionView({
+	session,
+	setLocal,
+}: {
+	session: InterviewSession
+	setLocal: (s: InterviewSession | null | undefined) => void
+}) {
 	// Phase 8.2: a coding round (instructions -> room -> finished) has its own
 	// workspace. It is routed whatever the build flag, so a round created while
 	// coding was on can always be finished. Text, voice and video are unchanged.

@@ -24,10 +24,12 @@ from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from app.core.rate_limit import limiter
-from sqlalchemy import func, select, text
+from sqlalchemy import func, select, text, update
 from sqlalchemy.orm import Session
 
 from app.routers.audit import record_audit
+from app.services import placement_recruitment as ca07
+from app.services import student_experience
 from app.core.db import get_db, set_current_tenant
 from pagination import Pagination, paginate, paginate_list, pagination_params
 from app.models import (
@@ -67,12 +69,14 @@ from app.schemas import (
     UserOut,
 )
 from app.core.security import (
-    create_access_token,
+    access_token_for,
+    enforce_new_password_policy,
     hash_invite_token,
     get_current_user,
     get_scoped_user,
     hash_password,
     require_roles,
+    tenant_access_denied,
 )
 
 router = APIRouter(prefix="/recruiters", tags=["recruiters"])
@@ -207,8 +211,14 @@ def accept_invite(
     institute is read FROM that row - never from the client - and becomes the
     request's tenant for every following read/write; the token GUC is cleared.
     """
+    enforce_new_password_policy(payload.password)  # CA-03.4 (flag-gated)
     invite = _lookup_pending_invite(db, payload.token)
-    if invite is None or invite.status != InviteStatus.pending:
+    if (
+        invite is None
+        or invite.status != InviteStatus.pending
+        # CA-01 (flag-gated): an inactive institute takes no new members.
+        or tenant_access_denied(db, invite.tenant_id)
+    ):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Invalid or already-used invite",
@@ -254,6 +264,8 @@ def accept_invite(
     )
     invite.status = InviteStatus.accepted
     invite.accepted_at = now
+    # CA-07: link the recruiter record of this company + e-mail, if one exists.
+    ca07.link_contact_on_accept(db, invite, user)
 
     company = db.get(Recruiter, invite.recruiter_id)
     if company is not None:
@@ -261,7 +273,7 @@ def accept_invite(
 
     db.commit()
     db.refresh(user)
-    return Token(access_token=create_access_token(subject=str(user.id)))
+    return Token(access_token=access_token_for(user))
 
 
 @router.get("", response_model=list[RecruiterOut])
@@ -723,6 +735,8 @@ def extend_offer(
     application, drive = _recruiter_application(
         db, recruiter, payload.application_id
     )
+    # CA-07 (no-op while off): verified + active company, valid deadline.
+    ca07.on_recruiter_offer(db, current_user, recruiter, payload.expires_on)
     # Phase 9 (review L1): an offer competes with the student's withdrawal, so
     # take the shared per-student lock, then re-check the application: if the
     # student withdrew first it is no longer visible and no offer is created.
@@ -759,6 +773,9 @@ def extend_offer(
             ),
         )
 
+    previous_status = existing.status.value if existing is not None else None
+    # CA-07 (D11): the earlier terms are kept in the offer history on re-issue.
+    previous_terms = ca07.offer_terms(existing) if existing is not None else None
     if existing is not None:
         # Reuse the withdrawn/declined row (unique per application).
         offer = existing
@@ -794,6 +811,9 @@ def extend_offer(
         )
         db.add(offer)
 
+    ca07.record_offer_event(
+        db, current_user, offer, "issued", previous_status, previous_terms=previous_terms
+    )
     record_audit(
         db,
         current_user,
@@ -802,6 +822,8 @@ def extend_offer(
         target_type="application",
         target_id=application.id,
     )
+    # CA-06.15: tell the student (no-op unless CA-06 is on for the institute).
+    student_experience.notify_offer_extended(db, current_user, offer, drive.company_name)
     db.commit()
     db.refresh(offer)
     return _offer_out(db, offer)
@@ -816,6 +838,7 @@ def list_my_offers(
 ) -> list[OfferOut]:
     """List all offers this recruiter's company has made (newest first)."""
     _link, recruiter = _recruiter_for_user(db, current_user)
+    ca07.sweep_expiry(db, current_user.tenant_id)  # CA-07 (no-op while off)
     stmt = (
         select(Offer)
         .where(Offer.recruiter_id == recruiter.id)
@@ -831,14 +854,51 @@ def withdraw_offer(
     current_user: User = Depends(recruiter_only),
     db: Session = Depends(get_db),
 ) -> OfferOut:
-    """Withdraw a still-pending offer (recruiter). Accepted ones are locked."""
+    """Withdraw a still-pending offer (recruiter). Accepted ones are locked.
+
+    CA-07 correction round (race fix): takes the same per-student lock as the
+    student's acceptance, re-reads the offer, then writes with a
+    compare-and-set on ``status = extended`` - an accepted (or expired /
+    revoked) offer is never overwritten, even by a request that read it as
+    extended a moment earlier. Accepted offers are revoked only by the TPO.
+    """
     _link, recruiter = _recruiter_for_user(db, current_user)
     offer = db.get(Offer, offer_id)
-    if offer is None or offer.recruiter_id != recruiter.id:
+    if (
+        offer is None
+        or offer.recruiter_id != recruiter.id
+        or offer.tenant_id != current_user.tenant_id
+    ):
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Offer not found"
         )
+    from app.services.placement_management import lock_student_for_placement
+
+    lock_student_for_placement(db, offer.tenant_id, offer.student_id)
+    db.refresh(offer)
+    refused = HTTPException(
+        status_code=status.HTTP_409_CONFLICT,
+        detail=(
+            f"Only an extended offer can be withdrawn; this one is "
+            f"{offer.status.value}."
+        ),
+    )
     if offer.status != OfferStatus.extended:
+        raise refused
+    result = db.execute(
+        update(Offer)
+        .where(
+            Offer.id == offer.id,
+            Offer.tenant_id == offer.tenant_id,
+            Offer.recruiter_id == recruiter.id,
+            Offer.status == OfferStatus.extended,
+        )
+        .values(status=OfferStatus.withdrawn)
+        .execution_options(synchronize_session=False)
+    )
+    if result.rowcount != 1:
+        db.rollback()
+        db.refresh(offer)
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail=(
@@ -846,7 +906,8 @@ def withdraw_offer(
                 f"{offer.status.value}."
             ),
         )
-    offer.status = OfferStatus.withdrawn
+    db.refresh(offer)
+    ca07.record_offer_event(db, current_user, offer, "withdrawn", OfferStatus.extended.value)
     record_audit(
         db,
         current_user,
@@ -869,6 +930,7 @@ def my_student_offers(
     page: Pagination = Depends(pagination_params),
 ) -> list[OfferOut]:
     """List the offers extended to the logged-in student (newest first)."""
+    ca07.sweep_expiry(db, current_user.tenant_id)  # CA-07 (no-op while off)
     stmt = (
         select(Offer)
         .where(
@@ -894,6 +956,12 @@ def respond_to_offer(
     `extended`. The official placement status stays with the TPO - accepting
     an offer records the student's intent; the TPO finalises `selected`.
     """
+    # CA-07: expiry enforced, history and placement record (flag on only).
+    if ca07.enabled_for(current_user):
+        offer = ca07.respond_to_offer(
+            db, current_user, offer_id, payload.accept, payload.note
+        )
+        return _offer_out(db, offer)
     offer = db.get(Offer, offer_id)
     if offer is None or offer.student_id != current_user.id:
         raise HTTPException(
@@ -933,8 +1001,15 @@ def list_all_offers(
     response: Response,
     db: Session = Depends(get_db),
     page: Pagination = Depends(pagination_params),
+    current_user: User = Depends(get_current_user),
 ) -> list[OfferOut]:
-    """List every offer across all companies (TPO/admin oversight)."""
-    stmt = select(Offer).order_by(Offer.created_at.desc())
+    """List every offer across all companies of the caller's institute (TPO/admin
+    oversight). Explicit tenant filter (CA-07 correction round): isolation must
+    not rely on Postgres RLS alone."""
+    stmt = (
+        select(Offer)
+        .where(Offer.tenant_id == current_user.tenant_id)
+        .order_by(Offer.created_at.desc())
+    )
     offers = paginate(db, response, stmt, page)
     return [_offer_out(db, offer) for offer in offers]

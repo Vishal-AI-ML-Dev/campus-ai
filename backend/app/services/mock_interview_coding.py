@@ -51,6 +51,7 @@ from app.schemas.mock_interview import CODING_DURATIONS, MockInterviewSessionCre
 from app.schemas.mock_interview_coding import SOURCE_MAX_BYTES
 from app.services import coding_bank
 from app.services import mock_interview as svc
+from app.services import mock_interview_consent as consent
 
 logger = logging.getLogger("campus_ai.mock_interview.coding")
 
@@ -249,10 +250,14 @@ def select_problems(db: Session, user: User, s: MockInterviewSession) -> list[co
 
 
 def start(db: Session, user: User, s: MockInterviewSession) -> MockInterviewSession:
+    svc.refuse_if_pending_expired(s)  # CA-09 M7
     if s.status in svc.TERMINAL_STATUSES:
         raise _http(status.HTTP_409_CONFLICT, MSG_ENDED)
     if s.status == "in_progress":
         return s  # idempotent
+    consent.require(db, s)  # CA-09 M5: one consent step for every interview type
+    svc.policy.enforce_start_quota(db, user, s)  # CA-09 M5: the quota is consumed by starting
+    s = svc._reload(db, s.id)
     problems = select_problems(db, user, s)
     if not problems:
         raise _http(status.HTTP_409_CONFLICT, MSG_NO_PROBLEMS)
@@ -270,7 +275,9 @@ def start(db: Session, user: User, s: MockInterviewSession) -> MockInterviewSess
     )
     if started.rowcount != 1:
         db.rollback()
-        return svc._reload(db, s_id)  # started (or ended) concurrently
+        ended = svc._reload(db, s_id)  # started (or ended / M7 expired) concurrently
+        svc.refuse_if_pending_expired(ended)
+        return ended
     for seq, p in enumerate(problems, start=1):
         db.add(
             Attempt(

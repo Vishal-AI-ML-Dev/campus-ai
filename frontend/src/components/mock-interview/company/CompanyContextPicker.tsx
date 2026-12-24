@@ -41,6 +41,8 @@ export default function CompanyContextPicker({
 	const [detail, setDetail] = useState<CompanyProfile | null>(null)
 	const [skills, setSkills] = useState<JDSkills | null>(null)
 	const [busy, setBusy] = useState(false)
+	// CA-09: explicit, action-level acknowledgement before any JD text is sent (never pre-ticked).
+	const [jdAck, setJdAck] = useState(false)
 	const [error, setError] = useState<string | null>(null)
 	const profileId = value.profileId
 
@@ -68,7 +70,7 @@ export default function CompanyContextPicker({
 	const template = templates.data.find((t) => t.key === value.templateKey) ?? null
 
 	async function mapSkills() {
-		if (busy) return
+		if (busy || !jdAck) return
 		setBusy(true)
 		setError(null)
 		try {
@@ -95,7 +97,7 @@ export default function CompanyContextPicker({
 	return (
 		<fieldset className="space-y-3 rounded-xl border border-slate-200 p-3 dark:border-white/10">
 			<legend className="px-1 text-sm font-medium">
-				Company or role focus <span className="text-xs font-normal text-slate-400">(optional)</span>
+				Company or role focus <span className="text-xs font-normal text-slate-500 dark:text-slate-400">(optional)</span>
 			</legend>
 			<label htmlFor="mi-company-focus" className="sr-only">
 				Company or role focus
@@ -161,10 +163,27 @@ export default function CompanyContextPicker({
 
 			{value.profileId !== null || value.templateKey ? (
 				<div className="space-y-2">
+					<p className="text-xs text-slate-600 dark:text-slate-300">
+						Skill mapping sends only the job-description text to CampusAI&apos;s AI service and its AI provider
+						(Groq or Google Gemini): the text you pasted below, or the job description in the company profile
+						you chose. Your résumé and profile are not sent. The AI lists the skills the text asks for; they are
+						compared with your verified skills here, and nothing is stored.
+					</p>
+					<label htmlFor="mi-jd-ack" className="flex items-start gap-2 text-xs">
+						<input
+							id="mi-jd-ack"
+							type="checkbox"
+							checked={jdAck}
+							disabled={busy}
+							onChange={(e) => setJdAck(e.target.checked)}
+							className="mt-0.5 h-4 w-4 rounded border-slate-300 text-indigo-600 dark:text-indigo-300 focus:ring-indigo-500"
+						/>
+						<span>I understand and want the job-description text sent to the AI for skill mapping.</span>
+					</label>
 					<button
 						type="button"
 						onClick={() => void mapSkills()}
-						disabled={busy}
+						disabled={busy || !jdAck}
 						className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-white/20"
 					>
 						{busy ? <Spinner /> : null}
@@ -177,7 +196,7 @@ export default function CompanyContextPicker({
 								{skills.skills.map((s) => (
 									<li key={s.skill} className="text-xs">
 										<span className="font-medium">{s.skill}</span>{" "}
-										<span className={s.matched ? "text-emerald-700 dark:text-emerald-300" : "text-slate-500"}>
+										<span className={s.matched ? "text-emerald-700 dark:text-emerald-300" : "text-slate-500 dark:text-slate-400"}>
 											({s.matched ? "in your verified skills" : "to practise"})
 										</span>
 										<span className="block text-slate-500 dark:text-slate-400">&ldquo;{s.evidence}&rdquo;</span>

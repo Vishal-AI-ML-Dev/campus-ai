@@ -18,7 +18,7 @@ import time
 
 import pytest
 
-from flowkit import _d
+from flowkit import _d, mi_grant
 from test_mock_interview_pg import BASE, FakeEngine, _fresh_actor, _parallel, _started
 
 
@@ -147,6 +147,7 @@ def test_pg_mi_report_eligibility_retry_and_timeout(campus, sql, mi_flag, fake, 
     sid = a.student.post(f"{BASE}/sessions", json={
         "interview_type": "hr", "target_role": "Software Engineer", "duration_minutes": 15}).json()["id"]
     assert a.student.post(f"{BASE}/sessions/{sid}/report").status_code == 409  # setup
+    mi_grant(a.student, sid)  # CA-09 M5
     assert a.student.post(f"{BASE}/sessions/{sid}/start").status_code == 200
     r = a.student.post(f"{BASE}/sessions/{sid}/report")
     assert r.status_code == 409 and "Finish" in r.json()["detail"], _d(r)  # in progress

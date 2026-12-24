@@ -17,10 +17,10 @@ from sqlalchemy.orm import Session
 from app.core.db import get_db
 from pagination import Pagination, paginate, pagination_params
 from app.services.notifications import notify
+from app.services import student_experience
 from app.models import (
     Assignment,
     NotificationType,
-    Section,
     Subject,
     Submission,
     SubmissionStatus,
@@ -35,7 +35,13 @@ from app.schemas import (
     SubmissionGrade,
     SubmissionOut,
 )
-from app.core.security import get_current_tenant_id, get_current_user, require_roles
+from app.core.security import (
+    get_current_tenant_id,
+    get_current_user,
+    get_scoped_section,
+    require_roles,
+)
+from app.services import classroom
 
 router = APIRouter(prefix="/assignments", tags=["assignments"])
 
@@ -52,7 +58,17 @@ def create_assignment(
     staff: User = Depends(staff_only),
 ) -> Assignment:
     """Create an assignment for a section (optionally tied to a subject)."""
-    section = db.get(Section, payload.section_id)
+    if classroom.enabled_for(staff):
+        # CA-05.1/.5: assigned section (+ subject taught there), valid deadline.
+        sec = classroom.require_section(db, staff, payload.section_id)
+        if payload.subject_id is not None:
+            classroom.require_subject_in_section(db, staff, sec, payload.subject_id)
+        if classroom.aware(payload.due_date) <= classroom.now_utc():
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="The due date must be in the future",
+            )
+    section = get_scoped_section(db, payload.section_id, staff.tenant_id)
     if section is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Section not found"
@@ -75,6 +91,9 @@ def create_assignment(
         created_by_id=staff.id,
     )
     db.add(assignment)
+    db.flush()
+    # CA-06.14: tell the section's students (no-op unless CA-06 is on).
+    student_experience.notify_assignment_published(db, staff, assignment)
     db.commit()
     db.refresh(assignment)
     return assignment
@@ -83,7 +102,6 @@ def create_assignment(
 @router.get(
     "",
     response_model=list[AssignmentOut],
-    dependencies=[Depends(staff_only)],
 )
 def list_assignments(
     response: Response,
@@ -91,12 +109,18 @@ def list_assignments(
     db: Session = Depends(get_db),
     tenant_id: int = Depends(get_current_tenant_id),
     page: Pagination = Depends(pagination_params),
+    staff: User = Depends(staff_only),
 ) -> list[Assignment]:
     """List assignments (staff), optionally filtered to one section.
 
     Tenant-scoped: staff only see their own institute's assignments.
     """
     stmt = select(Assignment).where(Assignment.tenant_id == tenant_id)
+    if classroom.enabled_for(staff):
+        # CA-05.1: a teacher lists only their assigned sections.
+        stmt = stmt.where(
+            classroom.assignment_visible(classroom.scope_for(db, staff))
+        )
     if section_id is not None:
         stmt = stmt.where(Assignment.section_id == section_id)
     return list(
@@ -120,6 +144,9 @@ def my_assignments(
         .where(
             Assignment.section_id == current_user.section_id,
             Assignment.tenant_id == current_user.tenant_id,
+            # CA-05.5: a draft is never visible to students (no pre-CA-05
+            # row is a draft, so this changes nothing for existing data).
+            Assignment.status != "draft",
         )
         .order_by(Assignment.due_date.desc())
     )
@@ -155,57 +182,23 @@ def submit_assignment(
     current_user: User = Depends(get_current_user),
 ) -> Submission:
     """Submit (or re-submit) work. Students only, and only for an assignment in
-    their own section. Re-submitting resets the row to 'submitted'."""
-    assignment = db.get(Assignment, assignment_id)
-    # Tenant guard: a cross-institute assignment is treated as not found.
-    if assignment is None or assignment.tenant_id != current_user.tenant_id:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Assignment not found"
-        )
-    if (
-        current_user.role != UserRole.student
-        or current_user.section_id != assignment.section_id
-    ):
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Only students of this section can submit",
-        )
-    if not (payload.content or payload.link):
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Provide submission text or a link",
-        )
+    their own section. Re-submitting an UNGRADED submission replaces it (the
+    previous version is archived in submission_revisions); a GRADED submission
+    is locked (409) so marks and feedback are never erased (CA-05.11).
 
-    existing = db.scalar(
-        select(Submission).where(
-            Submission.assignment_id == assignment_id,
-            Submission.student_id == current_user.id,
+    CA-05 (feature on): deadline / late policy decided by the server, a graded
+    submission is locked unless the teacher allowed a resubmission, and every
+    earlier version is kept with its grade (submission_revisions)."""
+    if classroom.enabled_for(current_user):
+        return classroom.submit(
+            db, current_user, assignment_id, payload.content, payload.link
         )
+    # CA-05.11 (feature off as well): never erase a grade. A graded submission
+    # is locked (409, grade + feedback untouched); an ungraded resubmission
+    # archives the previous version in submission_revisions.
+    return classroom.submit(
+        db, current_user, assignment_id, payload.content, payload.link, legacy=True
     )
-    now = datetime.now(timezone.utc)
-    if existing is not None:
-        existing.content = payload.content
-        existing.link = payload.link
-        existing.status = SubmissionStatus.submitted
-        existing.marks = None
-        existing.feedback = None
-        existing.graded_by_id = None
-        existing.graded_at = None
-        existing.submitted_at = now
-        record = existing
-    else:
-        record = Submission(
-            tenant_id=current_user.tenant_id,
-            assignment_id=assignment_id,
-            student_id=current_user.id,
-            content=payload.content,
-            link=payload.link,
-        )
-        db.add(record)
-    db.commit()
-    db.refresh(record)
-    return record
-
 
 @router.get("/{assignment_id}/my-submission", response_model=SubmissionOut)
 def my_submission(
@@ -230,7 +223,6 @@ def my_submission(
 @router.get(
     "/{assignment_id}/submissions",
     response_model=list[SubmissionOut],
-    dependencies=[Depends(staff_only)],
 )
 def list_submissions(
     assignment_id: int,
@@ -238,11 +230,14 @@ def list_submissions(
     db: Session = Depends(get_db),
     tenant_id: int = Depends(get_current_tenant_id),
     page: Pagination = Depends(pagination_params),
+    staff: User = Depends(staff_only),
 ) -> list[Submission]:
     """All submissions for an assignment (teacher grading view).
 
     Tenant-scoped: staff can only open assignments from their own institute.
     """
+    if classroom.enabled_for(staff):
+        classroom.require_assignment(db, staff, assignment_id)  # CA-05.1
     assignment = db.get(Assignment, assignment_id)
     if assignment is None or assignment.tenant_id != tenant_id:
         raise HTTPException(
@@ -265,7 +260,12 @@ def grade_submission(
     db: Session = Depends(get_db),
     staff: User = Depends(staff_only),
 ) -> Submission:
-    """Assign marks + feedback to a submission (teacher/admin)."""
+    """Assign marks + feedback to a submission (teacher/admin).
+
+    CA-05 (feature on): only an assigned teacher/admin; first grade only (a
+    graded version is changed through the audited correction route)."""
+    if classroom.enabled_for(staff):
+        return classroom.grade(db, staff, submission_id, payload.marks, payload.feedback)
     sub = db.get(Submission, submission_id)
     if sub is None:
         raise HTTPException(
@@ -282,6 +282,10 @@ def grade_submission(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"Marks cannot exceed the assignment max of {assignment.max_marks}",
         )
+    # CA-05.10/.11 (feature off): the legacy route keeps working, but every
+    # grade - including an overwrite of an existing grade - is kept in
+    # grade_events with the old and new values, and audited.
+    classroom.record_legacy_grade(db, staff, sub, payload.marks, payload.feedback)
     sub.marks = payload.marks
     sub.feedback = payload.feedback
     sub.status = SubmissionStatus.graded

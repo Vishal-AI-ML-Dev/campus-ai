@@ -8,6 +8,7 @@ Mounted under the `/attendance` prefix by `main.py`.
 """
 
 from datetime import date as date_type
+from datetime import timedelta
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Response, status
@@ -26,7 +27,6 @@ from app.models import (
     LeaveRequest,
     LeaveRequestType,
     LeaveStatus,
-    Section,
     User,
     UserRole,
 )
@@ -42,8 +42,10 @@ from app.schemas import (
 from app.core.security import (
     get_current_tenant_id,
     get_current_user,
+    get_scoped_section,
     require_roles,
 )
+from app.services import classroom, lecture_adjustment
 
 router = APIRouter(prefix="/attendance", tags=["attendance"])
 
@@ -126,7 +128,27 @@ def mark_attendance(
     Re-marking the same student/section/date updates the existing row, so this
     endpoint is safe to call repeatedly (idempotent per student).
     """
-    section = db.get(Section, payload.section_id)
+    ca05 = classroom.enabled_for(staff)
+    if ca05:
+        # CA-05.3: a teacher or admin, for any section of THIS institute
+        # (owner decision C); every student must belong to the section; no duplicates or
+        # far-future dates.
+        classroom.require_attendance_section(db, staff, payload.section_id)
+        ids = [item.student_id for item in payload.records]
+        if len(ids) != len(set(ids)):
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Each student may appear only once",
+            )
+        if payload.date > classroom.today() + timedelta(days=1):
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Attendance cannot be marked for a future date",
+            )
+        classroom.validate_attendance_students(
+            db, staff, payload.section_id, set(ids)
+        )
+    section = get_scoped_section(db, payload.section_id, staff.tenant_id)
     if section is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Section not found"
@@ -156,6 +178,10 @@ def mark_attendance(
             detail="One or more student_id values are invalid",
         )
 
+    # Smart Timetable: a substitute's marks are linked to the accepted adjustment.
+    adjustment = lecture_adjustment.adjustment_for_attendance(
+        db, staff, payload.section_id, payload.date
+    )
     results: list[AttendanceRecord] = []
     for item in payload.records:
         existing = db.scalar(
@@ -166,8 +192,18 @@ def mark_attendance(
             )
         )
         if existing is not None:
-            existing.status = item.status
-            existing.marked_by_id = staff.id
+            if ca05:
+                # CA-05.4: a changed status keeps the old value + audit row.
+                classroom.record_attendance_change(
+                    db, staff, existing, item.status,
+                    "Re-marked on the attendance sheet",
+                )
+            else:
+                existing.status = item.status
+                existing.marked_by_id = staff.id
+            if adjustment is not None:
+                existing.marked_by_id = staff.id
+                existing.lecture_adjustment_id = adjustment.id
             results.append(existing)
         else:
             record = AttendanceRecord(
@@ -177,6 +213,7 @@ def mark_attendance(
                 date=payload.date,
                 status=item.status,
                 marked_by_id=staff.id,
+                lecture_adjustment_id=adjustment.id if adjustment else None,
             )
             db.add(record)
             results.append(record)
@@ -209,7 +246,9 @@ def match_class_photo(
     teacher reviews/edits the suggestions and confirms by calling
     POST /attendance/mark - keeping a human in the loop (moat-consistent).
     """
-    section = db.get(Section, payload.section_id)
+    if classroom.enabled_for(staff):
+        classroom.require_attendance_section(db, staff, payload.section_id)
+    section = get_scoped_section(db, payload.section_id, staff.tenant_id)
     if section is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Section not found"
@@ -389,7 +428,6 @@ def my_attendance_summary(
 @router.get(
     "/section/{section_id}",
     response_model=list[AttendanceRecordOut],
-    dependencies=[Depends(staff_only)],
 )
 def section_attendance(
     section_id: int,
@@ -398,13 +436,16 @@ def section_attendance(
     db: Session = Depends(get_db),
     tenant_id: int = Depends(get_current_tenant_id),
     page: Pagination = Depends(pagination_params),
+    staff: User = Depends(staff_only),
 ) -> list[AttendanceRecordOut]:
     """List a section's attendance, optionally filtered by date (?date=YYYY-MM-DD).
 
     Each record is annotated with `condoned` so staff can see at a glance which
     absences are excused by an approved leave/OD.
     """
-    section = db.get(Section, section_id)
+    if classroom.enabled_for(staff):
+        classroom.require_attendance_section(db, staff, section_id)
+    section = get_scoped_section(db, section_id, tenant_id)
     if section is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Section not found"

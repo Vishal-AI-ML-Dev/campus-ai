@@ -136,7 +136,7 @@ export default function ControlsPanel({ role }: { role: Role }) {
 							{saving ? <Spinner /> : null} Save controls
 						</button>
 						{message ? (
-							<p role="status" className={`text-sm ${message.ok ? "text-emerald-600 dark:text-emerald-300" : "text-red-600 dark:text-red-300"}`}>{message.text}</p>
+							<p role="status" className={`text-sm ${message.ok ? "text-emerald-700 dark:text-emerald-300" : "text-red-600 dark:text-red-300"}`}>{message.text}</p>
 						) : null}
 					</div>
 				</form>

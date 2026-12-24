@@ -12,7 +12,7 @@ import secrets
 
 import pytest
 
-from flowkit import EMAIL_DOMAIN, _d
+from flowkit import EMAIL_DOMAIN, _d, allow_ai
 from test_policies_5r import (  # noqa: F401  (fixtures re-used by name)
     ALIASES,
     _dl,
@@ -72,6 +72,7 @@ def mock_resume_ai(monkeypatch):
 
 
 def _version(t, student, title):
+    allow_ai(student)
     sk = student.post("/v1/skills", json={"name": f"Skill {secrets.token_hex(3)}"})
     assert sk.status_code == 201, _d(sk)
     assert t.teacher.patch(f"/v1/skills/{sk.json()['id']}/decision",

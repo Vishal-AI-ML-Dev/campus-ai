@@ -3,26 +3,14 @@
 // Route: /dashboard/analytics
 // Role-aware: staff (teacher/admin/tpo) see class analytics + at-risk;
 // students see their own risk self-assessment.
-import { useEffect, useState } from "react";
-
-import { ApiError } from "@/lib/api";
-import { MeUser, getMe } from "@/components/analytics/analyticsApi";
+import { useCurrentUser } from "@/lib/auth";
 import ClassAnalyticsPanel from "@/components/analytics/ClassAnalyticsPanel";
 import MyRiskPanel from "@/components/analytics/MyRiskPanel";
 
 const ICON = "\u{1F4C8}";
 
 export default function AnalyticsPage() {
-  const [me, setMe] = useState<MeUser | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    getMe()
-      .then(setMe)
-      .catch((e) =>
-        setError(e instanceof ApiError ? e.message : "Failed to load profile"),
-      );
-  }, []);
+  const { user: me } = useCurrentUser();
 
   const isStaff =
     me?.role === "teacher" || me?.role === "admin" || me?.role === "tpo";
@@ -37,7 +25,6 @@ export default function AnalyticsPage() {
           ? "Class health + explainable at-risk students (attendance, CGPA, submissions)."
           : "Your early-warning risk score, with a transparent breakdown."}
       </p>
-      {error && <p className="text-sm text-red-600">{error}</p>}
       {!me ? (
         <p className="text-sm text-gray-500 dark:text-slate-400">Loading...</p>
       ) : isStaff ? (

@@ -20,6 +20,7 @@ from app.core.config import settings
 from app.services import coding_bank
 from app.services import mock_interview_coding as coding
 from tests.test_mock_interview_sessions import BASE, _create, _student
+from tests import mi_consent
 
 PY = "import sys\nprint(sum(map(int, sys.stdin.read().split()[1:])))\n"
 
@@ -87,6 +88,7 @@ def started_coding(client, h, **overrides):
     r = create_coding(client, h, **overrides)
     assert r.status_code == 201, r.text
     sid = r.json()["id"]
+    mi_consent.grant(client.post, BASE, sid, headers=h)  # CA-09 M5
     r = client.post(f"{BASE}/sessions/{sid}/start", headers=h)
     assert r.status_code == 200, r.text
     return sid, r.json()
@@ -131,6 +133,7 @@ def test_create_stores_choices_and_starts_without_any_ai_call(client, gate, sess
     assert row.plan_json == {"coding": {"languages": ["python313", "cpp17"], "topics": ["graphs"],
                                         "problem_key": None, "review_only": True}}
 
+    mi_consent.grant(client.post, BASE, body['id'], headers=h)  # CA-09 M5
     started = client.post(f"{BASE}/sessions/{body['id']}/start", headers=h)
     assert started.status_code == 200, started.text
     assert started.json()["status"] == "in_progress" and started.json()["awaiting"] == "none"
@@ -143,6 +146,7 @@ def test_create_stores_choices_and_starts_without_any_ai_call(client, gate, sess
     assert sorted(keys) == ["count-islands", "tree-level-sums"]
     assert all(a["status"] == "pending" and a["submissions_remaining"] == 3 for a in st["attempts"])
     # Start is idempotent and keeps the same problems.
+    mi_consent.grant(client.post, BASE, body['id'], headers=h)  # CA-09 M5
     again = client.post(f"{BASE}/sessions/{body['id']}/start", headers=h)
     assert again.status_code == 200
     assert [a["problem"]["key"] for a in state(client, h, body["id"])["attempts"]] == keys

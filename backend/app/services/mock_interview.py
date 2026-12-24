@@ -46,6 +46,7 @@ from app.routers.mentor import _build_verified_profile
 from app.schemas.mock_interview import MockInterviewSessionCreate
 from app.services import ai_usage
 from app.services import mock_interview_ai as engine
+from app.services import mock_interview_consent as consent
 from app.services import mock_interview_policy as policy
 
 logger = logging.getLogger("campus_ai.mock_interview")
@@ -255,11 +256,13 @@ def _release(db: Session, s_id: int, tenant_id: int, token: datetime, meta: dict
         db.rollback()
 
 
-def _ai_scope(tenant_id: int, student_id: int, session_id: int):
-    """Who/what the next AI calls are for, for the usage ledger (Phase 7.3)."""
-    return ai_usage.usage_context(
-        tenant_id, student_id, subject_type="mock_interview_session", subject_id=session_id
-    )
+def _ai_scope(proof: "consent.ConsentProof", student_id: int):
+    """Who/what the next AI calls are for, for the usage ledger (Phase 7.3).
+
+    CA-09 M5: opened only with the session's consent proof (``consent.require``);
+    the worker transport refuses session calls outside such a scope.
+    """
+    return consent.session_ai_scope(proof, student_id)
 
 
 def _engine_down(session_id: int, step: str) -> HTTPException:
@@ -286,14 +289,9 @@ def create_session(
             status_code=status.HTTP_409_CONFLICT,
             detail="You already have an interview in progress. Resume or end it first.",
         )
-    recent = db.scalars(
-        select(MockInterviewSession.created_at)
-        .where(*_owned(user))
-        .order_by(MockInterviewSession.id.desc())
-        .limit(MAX_SESSIONS_PER_DAY)
-    ).all()
-    since = utcnow() - timedelta(hours=24)
-    if sum(1 for c in recent if c is not None and _aware(c) > since) >= MAX_SESSIONS_PER_DAY:
+    # CA-09 M5: started interviews (24 h) + the pending one count; declined or
+    # cancelled-before-start sessions do not (policy.student_sessions_last_day).
+    if policy.student_sessions_last_day(db, user) >= MAX_SESSIONS_PER_DAY:
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
             detail=f"You can start up to {MAX_SESSIONS_PER_DAY} practice interviews per day.",
@@ -435,11 +433,77 @@ def _commit_step(db: Session, s_id: int) -> MockInterviewSession:
 # ---------------------------------------------------------------------------
 
 
+# --- CA-09 M7: pending-interview expiry (30 minutes after creation, never once started) ---
+END_PENDING_EXPIRED = "pending_expired"
+MSG_PENDING_EXPIRED = (
+    "This interview expired because it was not started within 30 minutes of being set up. "
+    "It no longer counts toward your interview limits. Set up a new interview to continue."
+)
+
+
+def pending_expires_at(s: MockInterviewSession) -> datetime:
+    return _aware(s.created_at) + policy.PENDING_TTL
+
+
+def pending_expired(s: MockInterviewSession, now: datetime | None = None) -> bool:
+    """Logically expired: still pending (``setup``) and now >= created_at + 30 min."""
+    return s.status == "setup" and (now or utcnow()) >= pending_expires_at(s)
+
+
+def ended_by_pending_expiry(s: MockInterviewSession) -> bool:
+    return s.status == "abandoned" and _plan_meta(s).get("end_reason") == END_PENDING_EXPIRED
+
+
+def expire_if_pending_timed_out(db: Session, s: MockInterviewSession) -> MockInterviewSession:
+    """Mark a timed-out pending interview expired (lazy, on access; idempotent).
+
+    One conditional UPDATE: only a row that is still ``setup`` and unchanged since
+    it was read (``updated_at``) is moved to ``abandoned`` with end_reason
+    ``pending_expired`` - so declined / cancelled sessions keep their reason, a
+    started session is never touched, and two parallel expiries change the row
+    once. While a start holds the session's lease, the start decides (if it
+    finalizes, the interview is active; if expiry wins later, the start's own
+    compare-and-set fails). Reservations need no separate release: quota counts
+    derive from the rows and ignore logically expired pending sessions anyway.
+    """
+    now = utcnow()
+    if not pending_expired(s, now):
+        return s
+    meta = _plan_meta(s)
+    if _lease_active(meta, now):
+        return s  # a start that began before the expiry is finishing; let it decide
+    meta.pop("lease", None)
+    meta["end_reason"] = END_PENDING_EXPIRED
+    s_id = s.id
+    done = db.execute(
+        update(MockInterviewSession)
+        .where(
+            MockInterviewSession.id == s_id,
+            MockInterviewSession.tenant_id == s.tenant_id,
+            MockInterviewSession.status == "setup",
+            MockInterviewSession.updated_at == s.updated_at,
+        )
+        .values(status="abandoned", plan_json=meta, completed_at=now, updated_at=now)
+    )
+    db.commit()
+    if done.rowcount:
+        logger.info("mock interview %s: pending interview expired (not started within 30 min)", s_id)
+    return _reload(db, s_id)
+
+
+def refuse_if_pending_expired(s: MockInterviewSession) -> None:
+    """409 with a clear message for an expired pending interview (start, consent)."""
+    if ended_by_pending_expiry(s) or (pending_expired(s) and not _lease_active(_plan_meta(s), utcnow())):
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=MSG_PENDING_EXPIRED)
+
+
 def expire_if_overdue(db: Session, s: MockInterviewSession) -> MockInterviewSession:
     """Close an in-progress session that ran out of time and was left alone.
 
     Without this an abandoned tab would block new interviews forever.
+    CA-09 M7: first, a pending (``setup``) session older than 30 minutes expires.
     """
+    s = expire_if_pending_timed_out(db, s)
     if s.interview_type == "coding":
         # Phase 8.1: coding rounds have their own end rules (auto-submit drafts).
         from app.services import mock_interview_coding as coding
@@ -484,10 +548,14 @@ def expire_if_overdue(db: Session, s: MockInterviewSession) -> MockInterviewSess
 
 
 def start_session(db: Session, user: User, s: MockInterviewSession) -> MockInterviewSession:
+    refuse_if_pending_expired(s)  # CA-09 M7
     if s.status in TERMINAL_STATUSES:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="This interview has ended")
     if s.status == "in_progress":
         return s  # idempotent: already started (status + turn 1 commit together)
+    proof = consent.require(db, s)  # CA-09 M5: nothing is built or sent without it
+    policy.enforce_start_quota(db, user, s)  # CA-09 M5: the quota is consumed by starting
+    s = _reload(db, s.id)  # the quota check may have rolled back (expired the object)
 
     s_id, tenant_id = s.id, s.tenant_id
     config = _config(s)
@@ -500,7 +568,7 @@ def start_session(db: Session, user: User, s: MockInterviewSession) -> MockInter
 
     if not isinstance(plan, dict):
         try:
-            with _ai_scope(tenant_id, user.id, s_id):
+            with _ai_scope(proof, user.id):
                 planned = engine.plan_interview(
                     {"config": config, "profile": profile, "resume_text": resume_text,
                      "job_description": jd, **company_payload}
@@ -512,7 +580,7 @@ def start_session(db: Session, user: User, s: MockInterviewSession) -> MockInter
         meta = {**meta, "plan": plan, "provider": planned.get("provider")}
 
     try:
-        with _ai_scope(tenant_id, user.id, s_id):
+        with _ai_scope(proof, user.id):
             opening = engine.interview_turn(
                 {
                     "config": config,
@@ -537,7 +605,9 @@ def start_session(db: Session, user: User, s: MockInterviewSession) -> MockInter
         db, s_id, tenant_id, token, plan_json=meta, status="in_progress", started_at=utcnow()
     ):
         db.rollback()
-        return _reload(db, s_id)  # cancelled meanwhile
+        ended = _reload(db, s_id)  # cancelled (or, M7, expired) meanwhile
+        refuse_if_pending_expired(ended)
+        return ended
     db.add(_new_turn(s_id, tenant_id, question, seq=1))
     return _commit_step(db, s_id)
 
@@ -617,6 +687,7 @@ def advance(db: Session, user: User, s: MockInterviewSession) -> MockInterviewSe
     turns = _turns(db, s)
     if not turns or turns[-1].answer_text is None:
         return s
+    proof = consent.require(db, s)  # CA-09 M5
 
     s_id, tenant_id = s.id, s.tenant_id
     last_id, last_seq = turns[-1].id, turns[-1].seq
@@ -635,7 +706,7 @@ def advance(db: Session, user: User, s: MockInterviewSession) -> MockInterviewSe
     token, meta = _claim(db, s)
 
     try:
-        with _ai_scope(tenant_id, user.id, s_id):
+        with _ai_scope(proof, user.id):
             result = engine.interview_turn(payload)
     except engine.InterviewEngineUnavailable:
         _release(db, s_id, tenant_id, token, meta)
@@ -683,24 +754,37 @@ def advance(db: Session, user: User, s: MockInterviewSession) -> MockInterviewSe
 
 
 def end_session(db: Session, s: MockInterviewSession, *, abandon: bool) -> MockInterviewSession:
-    """End early. Always wins over an in-flight AI step (its result is dropped)."""
+    """End early. Always wins over an in-flight AI step (its result is dropped).
+
+    CA-09: the write is conditional on the session still being active, so the
+    first terminal transition wins (finish, abandon, natural end, time-out); a
+    request that loaded the session earlier can no longer overwrite it (same
+    rule as the coding round's ``end``).
+    """
     if s.status in TERMINAL_STATUSES:
         return s  # idempotent
+    s_id, tenant_id = s.id, s.tenant_id
     answered = any(t.answer_text is not None for t in _turns(db, s))
     meta = _plan_meta(s)
     meta.pop("lease", None)
     if abandon or not answered:
-        s.status = "abandoned"
+        final_status = "abandoned"
         meta["end_reason"] = "abandoned"
     else:
-        s.status = "completed"
+        final_status = "completed"
         meta["end_reason"] = "ended_by_candidate"
-    s.plan_json = meta
     now = utcnow()
-    s.completed_at = now
-    s.updated_at = now
-    db.commit()
-    return _reload(db, s.id)
+    db.execute(
+        update(MockInterviewSession)
+        .where(
+            MockInterviewSession.id == s_id,
+            MockInterviewSession.tenant_id == tenant_id,
+            MockInterviewSession.status.in_(ACTIVE_STATUSES),
+        )
+        .values(status=final_status, plan_json=meta, completed_at=now, updated_at=now)
+    )
+    db.commit()  # rowcount 0 = ended concurrently: keep the other result
+    return _reload(db, s_id)
 
 
 # ---------------------------------------------------------------------------

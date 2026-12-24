@@ -20,7 +20,7 @@ import time
 
 import pytest
 
-from flowkit import _d
+from flowkit import _d, mi_grant
 
 BASE = "/v1/mock-interview"
 SRC = "import sys\nnums = list(map(int, sys.stdin.read().split()))\nprint(sum(nums[1:]))\n"
@@ -86,6 +86,7 @@ def _coding_round(student):
         "interview_type": "coding", "target_role": "Engineer", "duration_minutes": 30, "difficulty": "easy"})
     assert r.status_code == 201, _d(r)
     sid = r.json()["id"]
+    mi_grant(student, sid)  # CA-09 M5
     assert student.post(f"{BASE}/sessions/{sid}/start").status_code == 200
     r = student.post(f"{BASE}/sessions/{sid}/coding/attempts/1/submissions",
                      json={"language": "python313", "source": SRC, "idempotency_key": "b2-key-0001"})
@@ -194,6 +195,7 @@ def test_pg_company_profiles_rbac_audit_and_isolation(campus, sql, flags, monkey
     assert r.status_code == 201, _d(r)
     sid = r.json()["id"]
     assert r.json()["company_context"]["profile_id"] == pid
+    mi_grant(a.student, sid)  # CA-09 M5
     assert a.student.post(f"{BASE}/sessions/{sid}/start").status_code == 200
     assert seen["plan"]["company_context"]["name"] == "Acme"
     a.admin.put(f"{BASE}/company/profiles/{pid}", json=_profile_body("Renamed"))

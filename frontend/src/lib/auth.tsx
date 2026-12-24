@@ -5,7 +5,8 @@
  *
  * Provides:
  *   - <AuthProvider>: loads the current user once (via /auth/me) and guards the
- *     route (redirects to /login when there is no valid session).
+ *     route (redirects to /login when there is no valid session; a server or
+ *     network failure offers a retry instead, since the session may be fine).
  *   - useCurrentUser(): read the loaded user + loading state from any client
  *     component inside the provider.
  *   - NAV_BY_ROLE: the sidebar navigation items shown for each role (only
@@ -16,13 +17,19 @@
 
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useState,
   type ReactNode,
 } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { api, clearToken, ApiError } from "@/lib/api";
+import { describeApiError, logApiError, type DescribedApiError } from "@/lib/apiErrors";
+import {
+  forcedChangeRedirect,
+  passwordManagementEnabled,
+} from "@/components/account/passwordPolicy";
 
 export type Role = "student" | "teacher" | "tpo" | "admin" | "recruiter";
 
@@ -34,17 +41,48 @@ export type CurrentUser = {
   is_active: boolean;
   /** A student's class/section (null for staff); part of the /auth/me response. */
   section_id?: number | null;
+  /**
+   * CA-03: true while the account must change its password before using the
+   * dashboard (only ever true when the backend flag is on).
+   */
+  must_change_password?: boolean;
 };
 
-type AuthState = { user: CurrentUser | null; loading: boolean };
+type AuthState = {
+  user: CurrentUser | null;
+  loading: boolean;
+  /** Set when the session could not be checked (server down, offline). */
+  failure: DescribedApiError | null;
+  /** Check the session again after a `failure`. */
+  retry: () => void;
+  /** Re-read /auth/me (e.g. after a password change); resolves to the new user. */
+  reload: () => Promise<CurrentUser | null>;
+};
 
-const AuthContext = createContext<AuthState>({ user: null, loading: true });
+const AuthContext = createContext<AuthState>({
+  user: null,
+  loading: true,
+  failure: null,
+  retry: () => {},
+  reload: async () => null,
+});
+
+// CA-03 build flag (NEXT_PUBLIC_PASSWORD_MANAGEMENT_ENABLED, default off).
+const PASSWORD_MANAGEMENT_ENABLED = passwordManagementEnabled();
 
 /** Loads the signed-in user once and shares it with the whole dashboard tree. */
 export function AuthProvider({ children }: { children: ReactNode }) {
   const router = useRouter();
+  const pathname = usePathname();
   const [user, setUser] = useState<CurrentUser | null>(null);
   const [loading, setLoading] = useState(true);
+  const [failure, setFailure] = useState<DescribedApiError | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const retry = useCallback(() => {
+    setFailure(null);
+    setLoading(true);
+    setAttempt((n) => n + 1);
+  }, []);
 
   useEffect(() => {
     // Cookie-based auth: no token is readable from JS. Just ask the backend who
@@ -57,9 +95,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (active) setUser(u);
       })
       .catch((err) => {
+        if (!active) return;
+        const described = describeApiError(err, "We couldn't open your dashboard.");
+        if (described.retryable) {
+          logApiError("GET /auth/me", err);
+          setFailure(described);
+          return;
+        }
         // Session truly gone -> purge any legacy token and bounce to login.
         if (err instanceof ApiError && err.status === 401) clearToken();
-        if (active) router.replace("/login");
+        router.replace("/login");
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -67,9 +112,43 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => {
       active = false;
     };
+  }, [router, attempt]);
+
+  const reload = useCallback(async () => {
+    try {
+      const u = await api.get<CurrentUser>("/auth/me");
+      setUser(u);
+      return u;
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        clearToken();
+        router.replace("/login");
+      }
+      return null;
+    }
   }, [router]);
 
-  const value: AuthState = { user, loading };
+  // CA-03.3: a pending forced password change sends every dashboard route to
+  // the password page (never loops: the password page itself is exempt). The
+  // backend refuses all other APIs with 403 password_change_required anyway.
+  const forcedTarget = forcedChangeRedirect(
+    pathname ?? "",
+    user?.must_change_password,
+    PASSWORD_MANAGEMENT_ENABLED,
+  );
+  useEffect(() => {
+    if (forcedTarget) router.replace(forcedTarget);
+  }, [forcedTarget, router]);
+
+  const value: AuthState = {
+    user,
+    // Keep the shell skeleton up while a forced redirect is on its way, so the
+    // blocked page never renders (and never fires its own API calls).
+    loading: loading || forcedTarget !== null,
+    failure,
+    retry,
+    reload,
+  };
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 

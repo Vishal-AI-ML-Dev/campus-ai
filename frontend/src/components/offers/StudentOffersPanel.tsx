@@ -99,7 +99,7 @@ export default function StudentOffersPanel() {
     <div>
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h2 className="text-2xl font-bold">My offers</h2>
+          <h1 className="text-2xl font-bold">My offers</h1>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
             Offers recruiters have extended to you. Your response is final once
             sent.
@@ -196,9 +196,9 @@ function OfferCard({
     >
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
-          <h3 id={headingId} className="break-words text-lg font-semibold">
+          <h2 id={headingId} className="break-words text-lg font-semibold">
             {offer.role_title}
-          </h3>
+          </h2>
           <p className="break-words text-sm text-slate-500 dark:text-slate-400">
             {offer.company_name}
           </p>
@@ -233,7 +233,7 @@ function OfferCard({
       {open ? (
         <div className="mt-4 border-t border-slate-200 pt-4 dark:border-white/10">
           {expired && (
-            <p className="mb-3 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300">
+            <p className="mb-3 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-300">
               The respond-by date has passed. You can still respond, but check
               with the placement office that the offer still stands.
             </p>
@@ -261,7 +261,7 @@ function OfferCard({
                 onClick={() => onAsk(true)}
                 disabled={busy}
                 aria-label={`Accept the ${offer.role_title} offer from ${offer.company_name}`}
-                className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-emerald-500 disabled:opacity-50"
+                className="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-medium text-white transition hover:bg-emerald-800 disabled:opacity-50"
               >
                 Accept
               </button>
@@ -270,7 +270,7 @@ function OfferCard({
                 onClick={() => onAsk(false)}
                 disabled={busy}
                 aria-label={`Decline the ${offer.role_title} offer from ${offer.company_name}`}
-                className="rounded-lg border border-red-500/40 px-4 py-2 text-sm font-medium text-red-600 transition hover:bg-red-500/10 disabled:opacity-50 dark:text-red-300"
+                className="rounded-lg border border-red-500/40 px-4 py-2 text-sm font-medium text-red-700 transition hover:bg-red-500/10 disabled:opacity-50 dark:text-red-300"
               >
                 Decline
               </button>
@@ -320,6 +320,10 @@ function OfferCard({
         <p className="mt-4 border-t border-slate-200 pt-4 text-sm text-slate-600 dark:border-white/10 dark:text-slate-300">
           {offer.status === "withdrawn"
             ? "The company withdrew this offer."
+            : offer.status === "expired"
+            ? "This offer expired: the response deadline passed."
+            : offer.status === "revoked"
+            ? "This accepted offer was revoked by the placement office."
             : `You ${offer.status} this offer${
                 offer.responded_at ? ` on ${fmtDate(offer.responded_at)}` : ""
               }.`}

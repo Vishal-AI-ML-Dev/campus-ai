@@ -96,13 +96,36 @@ def list_announcements(
     Admins see every announcement (a governance / management view); everyone
     else sees only posts targeted at them (audience "all" or their own role).
     """
+    return list(paginate(db, response, visible_announcements_stmt(current_user), page))
+
+
+def visible_announcements_stmt(current_user: User):
+    """The audience rules of GET /announcements as one reusable SELECT
+    (also used by the CA-06 student dashboard, so both always agree)."""
     # Tenant-scoped: everyone (admins included) only ever sees announcements
     # from their own institute.
     stmt = (
         select(Announcement)
-        .where(Announcement.tenant_id == current_user.tenant_id)
+        .where(
+            Announcement.tenant_id == current_user.tenant_id,
+            # CA-05.13: drafts/archived posts are never listed here (every
+            # pre-CA-05 row is 'published').
+            Announcement.status == "published",
+        )
         .order_by(Announcement.created_at.desc())
     )
+    # CA-05.13: a section announcement reaches only that section's students
+    # (and admins' governance view); everyone else sees institute-wide
+    # posts only. Pre-CA-05 rows have no section, so nothing changes for them.
+    if current_user.role == UserRole.student and current_user.section_id is not None:
+        stmt = stmt.where(
+            or_(
+                Announcement.section_id.is_(None),
+                Announcement.section_id == current_user.section_id,
+            )
+        )
+    elif current_user.role != UserRole.admin:
+        stmt = stmt.where(Announcement.section_id.is_(None))
     if current_user.role == UserRole.recruiter:
         # External accounts: no institute announcement is addressed to them.
         stmt = stmt.where(false())
@@ -113,7 +136,7 @@ def list_announcements(
                 Announcement.audience == current_user.role.value,
             )
         )
-    return list(paginate(db, response, stmt, page))
+    return stmt
 
 
 @router.delete("/{announcement_id}", status_code=status.HTTP_204_NO_CONTENT)

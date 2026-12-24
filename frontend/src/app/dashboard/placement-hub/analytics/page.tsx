@@ -53,7 +53,7 @@ function Num({ label, value, hint }: { label: string; value: string | number; hi
 function Table({ caption, head, rows }: { caption: string; head: string[]; rows: (string | number | null)[][] }) {
 	if (!rows.length) return <EmptyState title={`No ${caption.toLowerCase()} for these filters`} />
 	return (
-		<div className="overflow-x-auto relative [contain:inline-size] rounded-xl border border-slate-200 dark:border-white/10">
+		<div role="region" aria-label="Table, scrolls sideways" tabIndex={0} className="overflow-x-auto relative [contain:inline-size] rounded-xl border border-slate-200 dark:border-white/10">
 			<table className="min-w-full text-left text-sm">
 				<caption className="sr-only">{caption}</caption>
 				<thead className="bg-slate-50 text-xs uppercase text-slate-600 dark:bg-white/5 dark:text-slate-300">
@@ -120,7 +120,7 @@ function Analytics() {
 	return (
 		<div className="space-y-6">
 			<div>
-				<h2 className="text-2xl font-bold">Placement analytics</h2>
+				<h1 className="text-2xl font-bold">Placement analytics</h1>
 				<p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
 					Students are counted once however many applications they have. Placed = selected or accepted an offer.
 				</p>
@@ -215,9 +215,9 @@ function Analytics() {
 					</section>
 
 					<section aria-labelledby="an-co">
-						<h3 id="an-co" className="mb-2 font-semibold">
+						<h2 id="an-co" className="mb-2 font-semibold">
 							By company
-						</h3>
+						</h2>
 						<Table
 							caption="Company-wise results"
 							head={["Company", "Drives", "Applications", "Applicants", "Shortlisted", "Selected", "Offers accepted", "Placed"]}
@@ -225,9 +225,9 @@ function Analytics() {
 						/>
 					</section>
 					<section aria-labelledby="an-de">
-						<h3 id="an-de" className="mb-2 font-semibold">
+						<h2 id="an-de" className="mb-2 font-semibold">
 							By department
-						</h3>
+						</h2>
 						<Table
 							caption="Department-wise results"
 							head={["Department", "Registered", "Applicants", "Selected", "Placed", "Placement rate"]}
@@ -235,9 +235,9 @@ function Analytics() {
 						/>
 					</section>
 					<section aria-labelledby="an-dr">
-						<h3 id="an-dr" className="mb-2 font-semibold">
+						<h2 id="an-dr" className="mb-2 font-semibold">
 							By drive
-						</h3>
+						</h2>
 						<Table
 							caption="Drive-wise results"
 							head={["Drive", "Status", "Applications", ...APP_STATUSES.map((x) => STATUS_LABEL[x]), "Placed"]}
@@ -248,9 +248,9 @@ function Analytics() {
 			)}
 
 			<section className={cardClass} aria-labelledby="an-ex">
-				<h3 id="an-ex" className="font-semibold">
+				<h2 id="an-ex" className="font-semibold">
 					Export CSV
-				</h3>
+				</h2>
 				<p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
 					Uses the filters above. The student list contains names, roll numbers, departments and application statuses
 					only (no contact details or marks).

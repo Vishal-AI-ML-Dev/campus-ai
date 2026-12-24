@@ -40,6 +40,7 @@ from app.models import (
 )
 from app.services import coding_bank
 from app.services import mock_interview as svc
+from app.services import mock_interview_consent as consent
 from app.services import mock_interview_ai as engine
 from app.services import mock_interview_coding as coding
 from app.services import mock_interview_coding_guards as guards
@@ -150,8 +151,11 @@ def ai_hint(
     s_id, tenant_id, student_id, a_id = s.id, s.tenant_id, s.student_id, a.id
     hint = None
     filtered = False
+    proof = consent.proof_or_none(db, s)
     try:
-        with svc._ai_scope(tenant_id, student_id, s_id):
+        if proof is None:  # CA-09 M5: no consent -> handled like an outage, nothing sent
+            raise engine.InterviewEngineUnavailable("/interview/coding/hint")
+        with svc._ai_scope(proof, student_id):
             out = engine.coding_hint(payload)
         hint = guards.safe_text(out.get("hint"), 600)
         filtered = hint is None
@@ -208,8 +212,11 @@ def _ask(db: Session, s: MockInterviewSession, a: Attempt, asked: list[MockInter
         "explanation": [{"question": t.question, "answer": t.answer_text} for t in asked],
         "max_questions": MAX_EXPLANATION_QUESTIONS,
     }
+    proof = consent.proof_or_none(db, s)
     try:
-        with svc._ai_scope(s.tenant_id, s.student_id, s.id):
+        if proof is None:  # CA-09 M5: no consent -> fixed fallback question, nothing sent
+            raise engine.InterviewEngineUnavailable("/interview/coding/followup")
+        with svc._ai_scope(proof, s.student_id):
             out = engine.coding_followup(payload)
     except engine.InterviewEngineUnavailable:
         # First question: always ask (fixed text). Later: just close.

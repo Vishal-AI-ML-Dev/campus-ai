@@ -402,7 +402,7 @@ def drive_eligibility(
         m = metrics.get(student.id) or svc.empty_metrics()
         profile = profiles.get(student.id)
         placed = student.id in placed_ids
-        eligible, reasons = svc.evaluate(ctx, m, profile, depts[student.id], placed)
+        eligible, reasons = svc.evaluate(ctx, m, profile, depts[student.id], placed, student.id)
         if eligible_only and not eligible:
             continue
         rows.append(
@@ -647,7 +647,7 @@ def drive_applicants_v2(
         ):
             continue
         m = metrics.get(u.id) or svc.empty_metrics()
-        ok, reasons = svc.evaluate(ctx, m, profile, depts[u.id], u.id in placed_ids)
+        ok, reasons = svc.evaluate(ctx, m, profile, depts[u.id], u.id in placed_ids, u.id)
         if eligible is not None and ok != eligible:
             continue
         out.append(
@@ -757,7 +757,7 @@ def my_drives(
     out: list[StudentDriveOut] = []
     for d in visible:
         ctx = ctxs[d.id]
-        ok, reasons = svc.evaluate(ctx, metrics, profile, dept, placed)
+        ok, reasons = svc.evaluate(ctx, metrics, profile, dept, placed, student.id)
         applied = d.id in mine
         cfg = ctx.cfg
         out.append(

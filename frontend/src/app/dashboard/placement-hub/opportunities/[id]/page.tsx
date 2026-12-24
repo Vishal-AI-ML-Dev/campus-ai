@@ -55,9 +55,9 @@ function DriveView({ driveId }: { driveId: number }) {
 			<section className={cardClass} aria-labelledby="drive-h">
 				<div className="flex flex-wrap items-start justify-between gap-2">
 					<div className="min-w-0">
-						<h2 id="drive-h" className="text-2xl font-bold">
+						<h1 id="drive-h" className="text-2xl font-bold">
 							{d.company_name}
-						</h2>
+						</h1>
 						<p className="text-slate-600 dark:text-slate-300">
 							{d.role_title}
 							{d.location ? ` · ${d.location}` : ""}
@@ -85,9 +85,9 @@ function DriveView({ driveId }: { driveId: number }) {
 
 			<section className={cardClass} aria-labelledby="elig-h">
 				<div className="flex flex-wrap items-center justify-between gap-2">
-					<h3 id="elig-h" className="text-lg font-semibold">
+					<h2 id="elig-h" className="text-lg font-semibold">
 						Your eligibility
-					</h3>
+					</h2>
 					<YesNo ok={e.eligible} />
 				</div>
 				<p className="mt-1 text-xs text-slate-500 dark:text-slate-400">

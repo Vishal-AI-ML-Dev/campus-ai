@@ -10,7 +10,8 @@
 import { Suspense, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
-import { api, ApiError } from "@/lib/api";
+import { api } from "@/lib/api";
+import { describeApiError } from "@/lib/apiErrors";
 import ThemeToggle from "@/components/ThemeToggle";
 
 type TokenResponse = { access_token: string; token_type: string };
@@ -19,11 +20,11 @@ export default function AcceptInvitePage() {
   return (
     <Suspense
       fallback={
-        <div className="flex min-h-screen items-center justify-center bg-slate-50 px-6 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
+        <main className="flex min-h-screen items-center justify-center bg-slate-50 px-6 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
           <p className="text-sm text-slate-500 dark:text-slate-400">
             Loading invite...
           </p>
-        </div>
+        </main>
       }
     >
       <AcceptInviteForm />
@@ -58,18 +59,14 @@ function AcceptInviteForm() {
       });
       router.push("/dashboard");
     } catch (err) {
-      setError(
-        err instanceof ApiError
-          ? err.message
-          : "Could not accept this invite. Ask your admin for a fresh link.",
-      );
+      setError(describeApiError(err, "We couldn't accept this invite.").message);
     } finally {
       setLoading(false);
     }
   }
 
   return (
-    <div className="relative flex min-h-screen items-center justify-center bg-slate-50 px-6 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
+    <main className="relative flex min-h-screen items-center justify-center bg-slate-50 px-6 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
       <div className="absolute right-4 top-4">
         <ThemeToggle />
       </div>
@@ -91,7 +88,7 @@ function AcceptInviteForm() {
           </p>
 
           {!token && (
-            <p className="mt-4 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-600 dark:text-red-300">
+            <p role="alert" className="mt-4 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-700 dark:text-red-300">
               Invite token is missing from the link.
             </p>
           )}
@@ -135,7 +132,7 @@ function AcceptInviteForm() {
             </div>
 
             {error && (
-              <p className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-600 dark:text-red-300">
+              <p role="alert" className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-700 dark:text-red-300">
                 {error}
               </p>
             )}
@@ -160,6 +157,6 @@ function AcceptInviteForm() {
           </Link>
         </p>
       </div>
-    </div>
+    </main>
   );
 }

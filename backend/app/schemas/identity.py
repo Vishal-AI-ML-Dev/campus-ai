@@ -40,6 +40,37 @@ class UserOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
+class MeOut(UserOut):
+    """``/auth/me`` response: ``UserOut`` plus the CA-03 forced-change marker.
+
+    ``must_change_password`` is true only while PASSWORD_MANAGEMENT_ENABLED is
+    on and the account holds a password someone else chose (admin-created,
+    bulk-imported or admin reset). Always false with the flag off.
+    """
+
+    must_change_password: bool = False
+
+
+class ChangePasswordRequest(BaseModel):
+    """CA-03.1 self-service change. The policy (12 characters .. 72 UTF-8
+    bytes) is checked in the route so the error is one clear message; values
+    are never trimmed. ``current_password`` keeps the old 128-character cap
+    because existing passwords predate the policy."""
+
+    current_password: str = Field(min_length=1, max_length=128)
+    new_password: str = Field(min_length=1, max_length=128)
+
+
+class AdminPasswordResetOut(BaseModel):
+    """CA-03.2: returned ONCE by the admin reset. The temporary password is
+    never stored (only its bcrypt hash) and never audited."""
+
+    user: UserOut
+    temporary_password: str
+    must_change_password: bool = True
+    sessions_revoked: int = 0
+
+
 class Token(BaseModel):
     """JWT returned on successful login."""
 

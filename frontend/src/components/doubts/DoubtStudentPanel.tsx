@@ -3,7 +3,7 @@
 // Student doubt-forum panel: ask a doubt (auto-scoped to your own section) and
 // browse your section's feed; open one to view/answer/upvote/accept.
 
-import { useState, type FormEvent } from "react"
+import { useId, useState, type FormEvent } from "react"
 import { api, ApiError } from "@/lib/api"
 import { useApiResource } from "@/lib/useApiResource"
 import { EmptyState, ErrorState, LoadingState } from "@/components/ui/states"
@@ -11,6 +11,7 @@ import DoubtDetail from "./DoubtDetail"
 import { type DoubtOut, type MeUser } from "./doubtsApi"
 
 export default function DoubtStudentPanel({ me }: { me: MeUser }) {
+	const fid = useId() // label/control ids (UI audit H3)
 	const {
 		data: doubts,
 		loading,
@@ -54,8 +55,8 @@ export default function DoubtStudentPanel({ me }: { me: MeUser }) {
 
 	const statusBadge = (resolved: boolean) =>
 		resolved
-			? "shrink-0 rounded-full bg-green-100 px-2 py-0.5 text-xs text-green-700"
-			: "shrink-0 rounded-full bg-amber-100 px-2 py-0.5 text-xs text-amber-700"
+			? "shrink-0 rounded-full bg-green-100 px-2 py-0.5 text-xs text-green-800"
+			: "shrink-0 rounded-full bg-amber-100 px-2 py-0.5 text-xs text-amber-800"
 
 	if (selected !== null) {
 		return (
@@ -84,14 +85,22 @@ export default function DoubtStudentPanel({ me }: { me: MeUser }) {
 					className="space-y-2 rounded-lg border border-gray-200 dark:border-white/10 p-4"
 				>
 					<h2 className="text-sm font-semibold text-gray-700 dark:text-slate-300">Ask a doubt</h2>
+					<label htmlFor={`${fid}-title`} className="block text-xs font-medium text-gray-500 dark:text-slate-400">
+						Title
+					</label>
 					<input
+						id={`${fid}-title`}
 						className="w-full rounded-md border border-gray-300 dark:border-white/15 px-3 py-2 text-sm"
 						placeholder="Title (e.g. Doubt in normalization)"
 						value={title}
 						onChange={(e) => setTitle(e.target.value)}
 						required
 					/>
+					<label htmlFor={`${fid}-details`} className="block text-xs font-medium text-gray-500 dark:text-slate-400">
+						Details
+					</label>
 					<textarea
+						id={`${fid}-details`}
 						className="w-full rounded-md border border-gray-300 dark:border-white/15 px-3 py-2 text-sm"
 						placeholder="Describe your doubt..."
 						rows={3}
@@ -100,7 +109,7 @@ export default function DoubtStudentPanel({ me }: { me: MeUser }) {
 						required
 					/>
 					{formError ? (
-						<p className="text-sm text-red-600">{formError}</p>
+						<p role="alert" className="text-sm text-red-600 dark:text-red-300">{formError}</p>
 					) : null}
 					<button
 						type="submit"

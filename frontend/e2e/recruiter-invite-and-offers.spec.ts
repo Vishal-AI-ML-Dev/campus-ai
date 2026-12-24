@@ -226,6 +226,6 @@ test.describe("student offers page", () => {
     await mockBackground(page);
     await mockUser(page, "recruiter");
     await page.goto("/dashboard/offers");
-    await expect(page.getByText("only available to student accounts")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "This page isn't available for your role" })).toBeVisible();
   });
 });

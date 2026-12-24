@@ -59,10 +59,14 @@ export type CompanyContext = {
 
 const base = "/mock-interview/company"
 
+/** CA-09 (owner decision 2026-12-02): must match the server's JD_NOTICE_VERSION. */
+export const JD_AI_NOTICE_VERSION = "jd-ai-notice-v1"
+
 export const companyApi = {
 	profilesPath: `${base}/profiles`,
 	templatesPath: `${base}/role-templates`,
 	profile: (id: number) => api.get<CompanyProfile>(`${base}/profiles/${id}`),
+	/** CA-09: sent only with the student's explicit, per-request acknowledgement (JD_AI_NOTICE_VERSION). */
 	jdSkills: (body: { job_description: string } | { profile_id: number }) =>
-		api.post<JDSkills>(`${base}/jd-skills`, body),
+		api.post<JDSkills>(`${base}/jd-skills`, { ...body, ai_notice_version: JD_AI_NOTICE_VERSION }),
 }

@@ -22,8 +22,10 @@
 
 "use client"
 
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useId, useState } from "react"
 import { api, ApiError } from "@/lib/api"
+import { describeApiError, type DescribedApiError } from "@/lib/apiErrors"
+import { LoadFailure } from "@/components/ui/states"
 
 type Department = { id: number; name: string; code: string }
 type Section = {
@@ -41,6 +43,8 @@ type Subject = {
 	semester: number
 	department_id: number
 }
+type PickError = { failure: DescribedApiError; what: "sections" | "roster" }
+
 type Result = {
 	id: number
 	student_id: number
@@ -51,8 +55,8 @@ type Result = {
 }
 
 function gradeColor(gp: number): string {
-	if (gp >= 8) return "text-emerald-600 dark:text-emerald-300"
-	if (gp >= 6) return "text-amber-600 dark:text-amber-300"
+	if (gp >= 8) return "text-emerald-700 dark:text-emerald-300"
+	if (gp >= 6) return "text-amber-700 dark:text-amber-300"
 	return "text-red-700 dark:text-red-300"
 }
 
@@ -64,30 +68,38 @@ export default function GradebookPage() {
 	const [departments, setDepartments] = useState<Department[]>([])
 	const [subjects, setSubjects] = useState<Subject[]>([])
 	const [studentNames, setStudentNames] = useState<Record<number, string>>({})
+	const [subjectsError, setSubjectsError] = useState<DescribedApiError | null>(null)
+	const [departmentsError, setDepartmentsError] = useState<DescribedApiError | null>(null)
 
 	const loadSubjects = useCallback(async () => {
 		try {
 			setSubjects(await api.get<Subject[]>("/academics/subjects"))
-		} catch {
-			// surfaced by the active tab when relevant
+			setSubjectsError(null)
+		} catch (err) {
+			setSubjectsError(describeApiError(err, "We couldn't load the subjects."))
 		}
 	}, [])
 
-	useEffect(() => {
+	const loadDepartments = useCallback(() => {
+		setDepartmentsError(null)
 		api
 			.get<Department[]>("/admin/departments")
 			.then(setDepartments)
-			.catch(() => undefined)
-		loadSubjects()
-	}, [loadSubjects])
+			.catch((err) => setDepartmentsError(describeApiError(err, "We couldn't load the departments.")))
+	}, [])
 
-	function rememberNames(students: Student[]) {
+	useEffect(() => {
+		loadDepartments()
+		loadSubjects()
+	}, [loadDepartments, loadSubjects])
+
+	const rememberNames = useCallback((students: Student[]) => {
 		setStudentNames((prev) => {
 			const next = { ...prev }
 			for (const s of students) next[s.id] = s.full_name
 			return next
 		})
-	}
+	}, [])
 
 	const tabClass = (active: boolean) =>
 		`rounded-lg px-4 py-2 text-sm transition ${
@@ -96,7 +108,7 @@ export default function GradebookPage() {
 
 	return (
 		<div>
-			<h2 className="text-2xl font-bold">Gradebook</h2>
+			<h1 className="text-2xl font-bold">Gradebook</h1>
 			<p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
 				Manage subjects and record student marks. Grade points are derived
 				automatically from the percentage.
@@ -104,12 +116,14 @@ export default function GradebookPage() {
 
 			<div className="mt-6 flex gap-2">
 				<button
+					aria-pressed={tab === "subjects"}
 					onClick={() => setTab("subjects")}
 					className={tabClass(tab === "subjects")}
 				>
 					Subjects
 				</button>
 				<button
+					aria-pressed={tab === "marks"}
 					onClick={() => setTab("marks")}
 					className={tabClass(tab === "marks")}
 				>
@@ -117,8 +131,20 @@ export default function GradebookPage() {
 				</button>
 			</div>
 
+			{departmentsError && (
+				<div className="mt-6">
+					<LoadFailure failure={departmentsError} onRetry={loadDepartments} />
+				</div>
+			)}
+			{subjectsError && (
+				<div className="mt-6">
+					<LoadFailure failure={subjectsError} onRetry={loadSubjects} />
+				</div>
+			)}
+
 			{tab === "subjects" ? (
 				<SubjectsTab
+					failed={subjectsError !== null}
 					departments={departments}
 					subjects={subjects}
 					onCreated={loadSubjects}
@@ -140,12 +166,15 @@ export default function GradebookPage() {
 function SubjectsTab({
 	departments,
 	subjects,
+	failed,
 	onCreated,
 }: {
+	failed: boolean
 	departments: Department[]
 	subjects: Subject[]
 	onCreated: () => void
 }) {
+	const fid = useId() // label/control ids (UI audit H3)
 	const [deptId, setDeptId] = useState<string>("")
 	const [name, setName] = useState("")
 	const [code, setCode] = useState("")
@@ -192,11 +221,12 @@ function SubjectsTab({
 		<div className="mt-6">
 			{/* Create form */}
 			<div className="rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 p-6">
-				<h3 className="text-lg font-semibold">Add a subject</h3>
+				<h2 className="text-lg font-semibold">Add a subject</h2>
 				<div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
 					<div className="lg:col-span-1">
-						<label className="text-sm text-slate-500 dark:text-slate-400">Department</label>
+						<label htmlFor={`${fid}-department`} className="text-sm text-slate-500 dark:text-slate-400">Department</label>
 						<select
+							id={`${fid}-department`}
 							value={deptId}
 							onChange={(e) => setDeptId(e.target.value)}
 							className={inputClass}
@@ -210,8 +240,9 @@ function SubjectsTab({
 						</select>
 					</div>
 					<div>
-						<label className="text-sm text-slate-500 dark:text-slate-400">Subject name</label>
+						<label htmlFor={`${fid}-subject-name`} className="text-sm text-slate-500 dark:text-slate-400">Subject name</label>
 						<input
+							id={`${fid}-subject-name`}
 							value={name}
 							onChange={(e) => setName(e.target.value)}
 							className={inputClass}
@@ -219,8 +250,9 @@ function SubjectsTab({
 						/>
 					</div>
 					<div>
-						<label className="text-sm text-slate-500 dark:text-slate-400">Code</label>
+						<label htmlFor={`${fid}-code`} className="text-sm text-slate-500 dark:text-slate-400">Code</label>
 						<input
+							id={`${fid}-code`}
 							value={code}
 							onChange={(e) => setCode(e.target.value)}
 							className={inputClass}
@@ -228,8 +260,9 @@ function SubjectsTab({
 						/>
 					</div>
 					<div>
-						<label className="text-sm text-slate-500 dark:text-slate-400">Credits (1-10)</label>
+						<label htmlFor={`${fid}-credits-1-10`} className="text-sm text-slate-500 dark:text-slate-400">Credits (1-10)</label>
 						<input
+							id={`${fid}-credits-1-10`}
 							type="number"
 							min={1}
 							max={10}
@@ -239,8 +272,9 @@ function SubjectsTab({
 						/>
 					</div>
 					<div>
-						<label className="text-sm text-slate-500 dark:text-slate-400">Semester (1-12)</label>
+						<label htmlFor={`${fid}-semester-1-12`} className="text-sm text-slate-500 dark:text-slate-400">Semester (1-12)</label>
 						<input
+							id={`${fid}-semester-1-12`}
 							type="number"
 							min={1}
 							max={12}
@@ -252,12 +286,12 @@ function SubjectsTab({
 				</div>
 
 				{error && (
-					<p className="mt-4 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-700 dark:text-red-300">
+					<p role="alert" className="mt-4 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-700 dark:text-red-300">
 						{error}
 					</p>
 				)}
 				{success && (
-					<p className="mt-4 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-600 dark:text-emerald-300">
+					<p className="mt-4 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-700 dark:text-emerald-300">
 						{success}
 					</p>
 				)}
@@ -273,8 +307,8 @@ function SubjectsTab({
 
 			{/* List */}
 			<div className="mt-8">
-				<h3 className="text-lg font-semibold">All subjects</h3>
-				{subjects.length === 0 ? (
+				<h2 className="text-lg font-semibold">All subjects</h2>
+				{failed ? null : subjects.length === 0 ? (
 					<p className="mt-3 text-slate-500 dark:text-slate-400">No subjects yet.</p>
 				) : (
 					<div className="mt-3 space-y-2">
@@ -315,6 +349,7 @@ function MarksTab({
 	studentNames: Record<number, string>
 	rememberNames: (students: Student[]) => void
 }) {
+	const fid = useId() // label/control ids (UI audit H3)
 	const [subjectId, setSubjectId] = useState<string>("")
 	const [deptId, setDeptId] = useState<string>("")
 	const [sectionId, setSectionId] = useState<string>("")
@@ -325,10 +360,44 @@ function MarksTab({
 	const [sections, setSections] = useState<Section[]>([])
 	const [roster, setRoster] = useState<Student[]>([])
 	const [results, setResults] = useState<Result[]>([])
+	const [pickError, setPickError] = useState<PickError | null>(null)
+	const [resultsError, setResultsError] = useState<DescribedApiError | null>(null)
 
 	const [saving, setSaving] = useState(false)
 	const [error, setError] = useState<string | null>(null)
 	const [success, setSuccess] = useState<string | null>(null)
+
+	const loadSections = useCallback((dept: string) => {
+		setPickError(null)
+		api
+			.get<Section[]>(`/admin/departments/${dept}/sections`)
+			.then(setSections)
+			.catch((err) =>
+				setPickError({
+					failure: describeApiError(err, "We couldn't load the sections."),
+					what: "sections",
+				}),
+			)
+	}, [])
+
+	const loadRoster = useCallback(
+		(section: string) => {
+			setPickError(null)
+			api
+				.get<Student[]>(`/people/students?section_id=${section}`)
+				.then((students) => {
+					setRoster(students)
+					rememberNames(students)
+				})
+				.catch((err) =>
+					setPickError({
+						failure: describeApiError(err, "We couldn't load the students."),
+						what: "roster",
+					}),
+				)
+		},
+		[rememberNames],
+	)
 
 	// Load sections when department changes.
 	useEffect(() => {
@@ -336,28 +405,18 @@ function MarksTab({
 		setSectionId("")
 		setRoster([])
 		setStudentId("")
-		if (!deptId) return
-		api
-			.get<Section[]>(`/admin/departments/${deptId}/sections`)
-			.then(setSections)
-			.catch(() => undefined)
-	}, [deptId])
+		if (deptId) loadSections(deptId)
+	}, [deptId, loadSections])
 
 	// Load roster when section changes.
 	useEffect(() => {
 		setRoster([])
 		setStudentId("")
-		if (!sectionId) return
-		api
-			.get<Student[]>(`/people/students?section_id=${sectionId}`)
-			.then((students) => {
-				setRoster(students)
-				rememberNames(students)
-			})
-			.catch(() => undefined)
-	}, [sectionId, rememberNames])
+		if (sectionId) loadRoster(sectionId)
+	}, [sectionId, loadRoster])
 
 	const loadResults = useCallback(async (subId: string) => {
+		setResultsError(null)
 		if (!subId) {
 			setResults([])
 			return
@@ -366,8 +425,9 @@ function MarksTab({
 			setResults(
 				await api.get<Result[]>(`/academics/subjects/${subId}/results`),
 			)
-		} catch {
+		} catch (err) {
 			setResults([])
+			setResultsError(describeApiError(err, "We couldn't load the recorded results."))
 		}
 	}, [])
 
@@ -409,12 +469,18 @@ function MarksTab({
 	return (
 		<div className="mt-6">
 			<div className="rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 p-6">
-				<h3 className="text-lg font-semibold">Record marks</h3>
+				<h2 className="text-lg font-semibold">Record marks</h2>
+				{pickError && (
+					<div className="mt-3">
+						<LoadFailure failure={pickError.failure} onRetry={() => (pickError.what === "roster" ? loadRoster(sectionId) : loadSections(deptId))} />
+					</div>
+				)}
 
 				<div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
 					<div>
-						<label className="text-sm text-slate-500 dark:text-slate-400">Subject</label>
+						<label htmlFor={`${fid}-subject`} className="text-sm text-slate-500 dark:text-slate-400">Subject</label>
 						<select
+							id={`${fid}-subject`}
 							value={subjectId}
 							onChange={(e) => setSubjectId(e.target.value)}
 							className={inputClass}
@@ -428,8 +494,9 @@ function MarksTab({
 						</select>
 					</div>
 					<div>
-						<label className="text-sm text-slate-500 dark:text-slate-400">Department</label>
+						<label htmlFor={`${fid}-department-2`} className="text-sm text-slate-500 dark:text-slate-400">Department</label>
 						<select
+							id={`${fid}-department-2`}
 							value={deptId}
 							onChange={(e) => setDeptId(e.target.value)}
 							className={inputClass}
@@ -443,8 +510,9 @@ function MarksTab({
 						</select>
 					</div>
 					<div>
-						<label className="text-sm text-slate-500 dark:text-slate-400">Section</label>
+						<label htmlFor={`${fid}-section`} className="text-sm text-slate-500 dark:text-slate-400">Section</label>
 						<select
+							id={`${fid}-section`}
 							value={sectionId}
 							onChange={(e) => setSectionId(e.target.value)}
 							disabled={!deptId}
@@ -460,8 +528,9 @@ function MarksTab({
 						</select>
 					</div>
 					<div>
-						<label className="text-sm text-slate-500 dark:text-slate-400">Student</label>
+						<label htmlFor={`${fid}-student`} className="text-sm text-slate-500 dark:text-slate-400">Student</label>
 						<select
+							id={`${fid}-student`}
 							value={studentId}
 							onChange={(e) => setStudentId(e.target.value)}
 							disabled={!sectionId}
@@ -476,8 +545,9 @@ function MarksTab({
 						</select>
 					</div>
 					<div>
-						<label className="text-sm text-slate-500 dark:text-slate-400">Marks obtained</label>
+						<label htmlFor={`${fid}-marks-obtained`} className="text-sm text-slate-500 dark:text-slate-400">Marks obtained</label>
 						<input
+							id={`${fid}-marks-obtained`}
 							type="number"
 							value={marks}
 							onChange={(e) => setMarks(e.target.value)}
@@ -486,8 +556,9 @@ function MarksTab({
 						/>
 					</div>
 					<div>
-						<label className="text-sm text-slate-500 dark:text-slate-400">Max marks</label>
+						<label htmlFor={`${fid}-max-marks`} className="text-sm text-slate-500 dark:text-slate-400">Max marks</label>
 						<input
+							id={`${fid}-max-marks`}
 							type="number"
 							value={maxMarks}
 							onChange={(e) => setMaxMarks(e.target.value)}
@@ -497,12 +568,12 @@ function MarksTab({
 				</div>
 
 				{error && (
-					<p className="mt-4 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-700 dark:text-red-300">
+					<p role="alert" className="mt-4 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-700 dark:text-red-300">
 						{error}
 					</p>
 				)}
 				{success && (
-					<p className="mt-4 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-600 dark:text-emerald-300">
+					<p className="mt-4 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-700 dark:text-emerald-300">
 						{success}
 					</p>
 				)}
@@ -519,8 +590,12 @@ function MarksTab({
 			{/* Results for the selected subject */}
 			{subjectId && (
 				<div className="mt-8">
-					<h3 className="text-lg font-semibold">Recorded results</h3>
-					{results.length === 0 ? (
+					<h2 className="text-lg font-semibold">Recorded results</h2>
+					{resultsError ? (
+						<div className="mt-3">
+							<LoadFailure failure={resultsError} onRetry={() => loadResults(subjectId)} />
+						</div>
+					) : results.length === 0 ? (
 						<p className="mt-3 text-slate-500 dark:text-slate-400">
 							No marks recorded for this subject yet.
 						</p>

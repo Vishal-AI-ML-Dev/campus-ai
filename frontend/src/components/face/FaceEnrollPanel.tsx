@@ -11,6 +11,9 @@
 import { useState } from "react"
 
 import { api, ApiError } from "@/lib/api"
+import { describeApiError, type DescribedApiError } from "@/lib/apiErrors"
+import { ConfirmButton } from "@/components/institute-admin/ui"
+import { LoadFailure } from "@/components/ui/states"
 
 import SectionPicker from "./SectionPicker"
 import { fileToBase64 } from "./faceApi"
@@ -22,6 +25,7 @@ export default function FaceEnrollPanel() {
 	const [files, setFiles] = useState<Record<number, File | undefined>>({})
 	const [busyId, setBusyId] = useState<number | null>(null)
 	const [loading, setLoading] = useState(false)
+	const [loadError, setLoadError] = useState<DescribedApiError | null>(null)
 	const [error, setError] = useState<string | null>(null)
 	const [notice, setNotice] = useState<string | null>(null)
 
@@ -29,6 +33,7 @@ export default function FaceEnrollPanel() {
 		setSectionId(id)
 		setRoster([])
 		setFiles({})
+		setLoadError(null)
 		setError(null)
 		setNotice(null)
 		if (id === null) return
@@ -39,7 +44,7 @@ export default function FaceEnrollPanel() {
 			)) as EnrollmentStatus[]
 			setRoster(data)
 		} catch (e) {
-			setError(e instanceof ApiError ? e.message : "Could not load the roster")
+			setLoadError(describeApiError(e, "We couldn't load the roster."))
 		} finally {
 			setLoading(false)
 		}
@@ -107,14 +112,16 @@ export default function FaceEnrollPanel() {
 				</p>
 			)}
 			{error && (
-				<p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">
+				<p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">
 					{error}
 				</p>
 			)}
 
+			{loadError && <LoadFailure failure={loadError} onRetry={() => loadRoster(sectionId)} />}
+
 			{loading && <p className="text-sm text-gray-500 dark:text-slate-400">Loading roster...</p>}
 
-			{sectionId !== null && !loading && roster.length === 0 && (
+			{sectionId !== null && !loading && !loadError && roster.length === 0 && (
 				<p className="text-sm text-gray-500 dark:text-slate-400">
 					No students are assigned to this section yet.
 				</p>
@@ -123,9 +130,9 @@ export default function FaceEnrollPanel() {
 			{roster.length > 0 && (
 				<div className="rounded-lg border border-gray-200 dark:border-white/10 bg-white dark:bg-slate-900">
 					<div className="flex items-center justify-between border-b border-gray-100 dark:border-white/10 px-4 py-3">
-						<h3 className="text-sm font-semibold text-gray-800 dark:text-slate-200">
+						<h2 className="text-sm font-semibold text-gray-800 dark:text-slate-200">
 							Enrollment roster
-						</h3>
+						</h2>
 						<span className="text-sm text-gray-500 dark:text-slate-400">
 							{enrolledCount} / {roster.length} enrolled
 						</span>
@@ -144,7 +151,7 @@ export default function FaceEnrollPanel() {
 								</div>
 
 								{s.enrolled ? (
-									<span className="rounded-full bg-green-100 px-2 py-0.5 text-xs font-medium text-green-700">
+									<span className="rounded-full bg-green-100 px-2 py-0.5 text-xs font-medium text-green-800">
 										Enrolled
 										{s.det_score != null
 											? ` - q ${s.det_score.toFixed(2)}`
@@ -158,8 +165,9 @@ export default function FaceEnrollPanel() {
 
 								<input
 									type="file"
+									aria-label={`Photo for ${s.full_name}`}
 									accept="image/*"
-									className="text-xs"
+									className="max-w-full text-xs"
 									onChange={(e) =>
 										setFiles((prev) => ({
 											...prev,
@@ -182,14 +190,14 @@ export default function FaceEnrollPanel() {
 								</button>
 
 								{s.enrolled && (
-									<button
-										type="button"
+									<ConfirmButton
+										label="Remove"
+										ariaLabel={`Remove the face enrolment of ${s.full_name}`}
+										prompt={`Remove the face enrolment of ${s.full_name}? A new photo is needed to enrol again.`}
+										confirmLabel="Yes, remove"
 										disabled={busyId === s.student_id}
-										onClick={() => remove(s.student_id)}
-										className="rounded-md border border-red-200 px-3 py-1.5 text-sm font-medium text-red-600 hover:bg-red-50 disabled:opacity-50"
-									>
-										Remove
-									</button>
+										onConfirm={() => remove(s.student_id)}
+									/>
 								)}
 							</li>
 						))}
@@ -197,7 +205,7 @@ export default function FaceEnrollPanel() {
 				</div>
 			)}
 
-			<p className="text-xs text-gray-400 dark:text-slate-500">
+			<p className="text-xs text-gray-500 dark:text-slate-400">
 				Tip: use a clear, well-lit photo with exactly one face. The face
 				embedding is stored in Qdrant; only a small status record is kept in
 				the app database.

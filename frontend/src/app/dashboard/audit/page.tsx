@@ -15,8 +15,10 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { api, ApiError } from "@/lib/api"
+import { api } from "@/lib/api"
+import { describeApiError, type DescribedApiError } from "@/lib/apiErrors"
 import { useCurrentUser } from "@/lib/auth"
+import { LoadFailure } from "@/components/ui/states"
 
 type AuditLog = {
 	id: number
@@ -32,12 +34,15 @@ type AuditLog = {
 // Known action keys -> friendly label + badge colour. Unknown keys fall back
 // to the raw key with a neutral style, so new server actions still render.
 const ACTION_META: Record<string, { label: string; style: string }> = {
-	"user.create": { label: "User created", style: "bg-emerald-500/15 text-emerald-600 dark:text-emerald-300" },
-	"user.role_change": { label: "Role changed", style: "bg-indigo-500/15 text-indigo-600 dark:text-indigo-300" },
-	"user.status_change": { label: "Status changed", style: "bg-amber-500/15 text-amber-600 dark:text-amber-300" },
-	"user.section_assign": { label: "Section assigned", style: "bg-sky-500/15 text-sky-600 dark:text-sky-300" },
-	"department.create": { label: "Department created", style: "bg-violet-500/15 text-violet-600 dark:text-violet-300" },
-	"section.create": { label: "Section created", style: "bg-violet-500/15 text-violet-600 dark:text-violet-300" },
+	"user.create": { label: "User created", style: "bg-emerald-500/15 text-emerald-800 dark:text-emerald-300" },
+	"user.role_change": { label: "Role changed", style: "bg-indigo-500/15 text-indigo-700 dark:text-indigo-300" },
+	"user.status_change": { label: "Status changed", style: "bg-amber-500/15 text-amber-800 dark:text-amber-300" },
+	"user.section_assign": { label: "Section assigned", style: "bg-sky-500/15 text-sky-700 dark:text-sky-300" },
+	// CA-03 password events (never contain a password).
+	"user.password_change": { label: "Password changed", style: "bg-teal-500/15 text-teal-800 dark:text-teal-300" },
+	"user.password_reset": { label: "Password reset", style: "bg-rose-500/15 text-rose-700 dark:text-rose-300" },
+	"department.create": { label: "Department created", style: "bg-violet-500/15 text-violet-700 dark:text-violet-300" },
+	"section.create": { label: "Section created", style: "bg-violet-500/15 text-violet-700 dark:text-violet-300" },
 }
 
 function actionMeta(action: string): { label: string; style: string } {
@@ -79,19 +84,17 @@ export default function AuditLogPage() {
 
 	const [items, setItems] = useState<AuditLog[]>([])
 	const [loading, setLoading] = useState(true)
-	const [error, setError] = useState<string | null>(null)
+	const [loadError, setLoadError] = useState<DescribedApiError | null>(null)
 	const [filter, setFilter] = useState("")
 
 	async function load(action: string) {
 		setLoading(true)
-		setError(null)
+		setLoadError(null)
 		try {
 			const qs = action ? `?action=${encodeURIComponent(action)}` : ""
 			setItems(await api.get<AuditLog[]>(`/audit${qs}`))
 		} catch (err) {
-			setError(
-				err instanceof ApiError ? err.message : "Could not load the audit log.",
-			)
+			setLoadError(describeApiError(err, "We couldn't load the audit log."))
 		} finally {
 			setLoading(false)
 		}
@@ -104,7 +107,7 @@ export default function AuditLogPage() {
 	if (user && user.role !== "admin") {
 		return (
 			<div>
-				<h2 className="text-2xl font-bold">Audit Log</h2>
+				<h1 className="text-2xl font-bold">Audit Log</h1>
 				<p className="mt-2 text-slate-500 dark:text-slate-400">
 					The audit log is available to admins only.
 				</p>
@@ -116,12 +119,13 @@ export default function AuditLogPage() {
 		<div>
 			<div className="flex flex-wrap items-center justify-between gap-3">
 				<div>
-					<h2 className="text-2xl font-bold">Audit Log</h2>
+					<h1 className="text-2xl font-bold">Audit Log</h1>
 					<p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
 						Append-only trail of governance actions, newest first.
 					</p>
 				</div>
 				<select
+					aria-label="Filter by action"
 					value={filter}
 					onChange={(e) => setFilter(e.target.value)}
 					className={inputClass}
@@ -134,13 +138,11 @@ export default function AuditLogPage() {
 				</select>
 			</div>
 
-			{error && (
-				<p className="mt-4 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-700 dark:text-red-300">
-					{error}
-				</p>
-			)}
-
-			{loading ? (
+			{loadError ? (
+				<div className="mt-6">
+					<LoadFailure failure={loadError} onRetry={() => load(filter)} />
+				</div>
+			) : loading ? (
 				<p className="mt-6 text-slate-500 dark:text-slate-400">Loading...</p>
 			) : items.length === 0 ? (
 				<p className="mt-6 text-slate-500 dark:text-slate-400">No audit entries yet.</p>

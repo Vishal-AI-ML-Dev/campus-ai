@@ -35,6 +35,7 @@ from app.models import (
     UserRole,
 )
 from app.core.security import get_current_user
+from app.services import classroom
 
 router = APIRouter(prefix="/files", tags=["files"])
 
@@ -52,9 +53,17 @@ ALLOWED_EXTENSIONS: dict[str, set[str]] = {
 }
 
 
+# Largest file a signed upload may be. The bytes go straight to the bucket, so
+# this check only stops honest clients early: the bucket's own file size limit
+# must be set to the same value (scripts/check_storage_bucket.py verifies it).
+MAX_UPLOAD_BYTES = 25 * 1024 * 1024
+
+
 class SignUploadIn(BaseModel):
     filename: str = Field(min_length=1, max_length=255)
     kind: str = Field(min_length=1, max_length=32)
+    # Optional so older clients keep working; checked when sent.
+    size_bytes: int | None = Field(default=None, ge=0)
 
 
 class SignUploadOut(BaseModel):
@@ -116,6 +125,12 @@ def sign_upload(
                 f"File type '{ext or 'unknown'}' is not allowed for {kind}. "
                 f"Allowed: {', '.join(sorted(allowed))}."
             ),
+        )
+
+    if payload.size_bytes is not None and payload.size_bytes > MAX_UPLOAD_BYTES:
+        raise HTTPException(
+            status_code=413,
+            detail=f"The file is too large. The limit is {MAX_UPLOAD_BYTES // (1024 * 1024)} MB.",
         )
 
     path = storage.build_object_path(
@@ -184,6 +199,12 @@ def _authorized_by_record(db: Session, user: User, path: str, uploader: int) -> 
         if rec.student_id == uploader and (
             rec.student_id == uid or role in (UserRole.teacher, UserRole.admin)
         ):
+            if rec.student_id != uid and role == UserRole.teacher and classroom.enabled_for(user):
+                # CA-05.1: a teacher opens work only from an assigned class.
+                try:
+                    classroom.require_assignment(db, user, rec.assignment_id)
+                except HTTPException:
+                    continue
             return True
 
     for rec in db.scalars(select(Material).where(

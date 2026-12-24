@@ -82,6 +82,44 @@ RLS_TABLES = [
     "mock_interview_sessions",
     "mock_interview_turns",
     "mock_interview_reports",
+    # CA-04 institute administration (migration c4a7e1d2b3f5).
+    "institute_profiles",
+    "academic_years",
+    "academic_terms",
+    "batches",
+    "faculty_subject_assignments",
+    "faculty_section_assignments",
+    "student_progression_runs",
+    "student_enrollments",
+    # CA-05 teaching & classroom management (migration d5e8f2a4c6b7).
+    "attendance_corrections",
+    "submission_revisions",
+    "grade_events",
+    "submission_attachments",
+    "result_events",
+    # CA-06 student experience (migration e6f9a3b5d7c8).
+    "student_profiles",
+    # CA-07 placement & recruitment management (migration f8b2c4d6e1a3).
+    "placement_company_profiles",
+    "placement_recruiter_contacts",
+    "placement_drive_details",
+    "placement_application_snapshots",
+    "placement_rounds",
+    "placement_round_candidates",
+    "placement_activity_events",
+    "placement_records",
+    "placement_notification_log",
+    "placement_department_viewers",
+    # CA-07 correction round (migration a3c5e7f9b1d2).
+    "placement_principal_viewers",
+    "placement_offer_upgrades",
+    # CA-10 oversight grants (migration d4f6a8c0e2b3).
+    "oversight_department_grants",
+    "oversight_principal_grants",
+    # Milestone 2 Smart Timetable (migration a7c9e1f3b5d8).
+    "lecture_adjustments",
+    "lecture_adjustment_offers",
+    "lecture_adjustment_events",
 ]
 
 

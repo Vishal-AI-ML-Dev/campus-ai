@@ -17,8 +17,15 @@
 
 "use client"
 
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useId, useState } from "react"
 import { api, ApiError } from "@/lib/api"
+import { describeApiError, type DescribedApiError } from "@/lib/apiErrors"
+import { LoadFailure } from "@/components/ui/states"
+import { oversightEnabled } from "@/components/oversight/oversightCore"
+
+// CA-10 build flag (NEXT_PUBLIC_ANALYTICS_COMMUNICATION_ENABLED, default off):
+// ask for the maximum page (200) instead of silently stopping at 50 (L3 / M4).
+const LIST_LIMIT = oversightEnabled() ? "?limit=200" : ""
 
 type Department = { id: number; name: string; code: string }
 type Section = {
@@ -35,10 +42,11 @@ const primaryBtn =
 	"mt-3 rounded-lg bg-gradient-to-r from-indigo-500 to-violet-500 px-4 py-2 text-sm font-medium text-white transition hover:opacity-90 disabled:opacity-40"
 
 export default function DepartmentsPage() {
+	const fid = useId() // label/control ids (UI audit H3)
 	const [departments, setDepartments] = useState<Department[]>([])
 	const [selectedId, setSelectedId] = useState<number | null>(null)
 	const [loadingDepts, setLoadingDepts] = useState(true)
-	const [deptError, setDeptError] = useState<string | null>(null)
+	const [deptError, setDeptError] = useState<DescribedApiError | null>(null)
 
 	const [newName, setNewName] = useState("")
 	const [newCode, setNewCode] = useState("")
@@ -49,13 +57,9 @@ export default function DepartmentsPage() {
 		setLoadingDepts(true)
 		setDeptError(null)
 		try {
-			setDepartments(await api.get<Department[]>("/admin/departments"))
+			setDepartments(await api.get<Department[]>(`/admin/departments${LIST_LIMIT}`))
 		} catch (err) {
-			setDeptError(
-				err instanceof ApiError
-					? err.message
-					: "Could not load departments.",
-			)
+			setDeptError(describeApiError(err, "We couldn't load the departments."))
 		} finally {
 			setLoadingDepts(false)
 		}
@@ -93,7 +97,7 @@ export default function DepartmentsPage() {
 
 	return (
 		<div>
-			<h2 className="text-2xl font-bold">Departments & Sections</h2>
+			<h1 className="text-2xl font-bold">Departments & Sections</h1>
 			<p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
 				The institute structure. Create departments, then add sections inside
 				each one. Subjects, rosters and attendance all build on this.
@@ -103,11 +107,12 @@ export default function DepartmentsPage() {
 				{/* Departments column */}
 				<div>
 					<div className="rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 p-6">
-						<h3 className="text-lg font-semibold">Add a department</h3>
+						<h2 className="text-lg font-semibold">Add a department</h2>
 						<div className="mt-3 grid gap-3 sm:grid-cols-2">
 							<div>
-								<label className="text-sm text-slate-500 dark:text-slate-400">Name</label>
+								<label htmlFor={`${fid}-name`} className="text-sm text-slate-500 dark:text-slate-400">Name</label>
 								<input
+									id={`${fid}-name`}
 									value={newName}
 									onChange={(e) => setNewName(e.target.value)}
 									className={inputClass}
@@ -115,8 +120,9 @@ export default function DepartmentsPage() {
 								/>
 							</div>
 							<div>
-								<label className="text-sm text-slate-500 dark:text-slate-400">Code</label>
+								<label htmlFor={`${fid}-code`} className="text-sm text-slate-500 dark:text-slate-400">Code</label>
 								<input
+									id={`${fid}-code`}
 									value={newCode}
 									onChange={(e) => setNewCode(e.target.value)}
 									className={inputClass}
@@ -125,7 +131,7 @@ export default function DepartmentsPage() {
 							</div>
 						</div>
 						{createDeptError && (
-							<p className="mt-3 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-700 dark:text-red-300">
+							<p role="alert" className="mt-3 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-700 dark:text-red-300">
 								{createDeptError}
 							</p>
 						)}
@@ -139,13 +145,12 @@ export default function DepartmentsPage() {
 					</div>
 
 					<div className="mt-6">
-						<h3 className="text-lg font-semibold">Departments</h3>
-						{deptError && (
-							<p className="mt-3 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-700 dark:text-red-300">
-								{deptError}
-							</p>
-						)}
-						{loadingDepts ? (
+						<h2 className="text-lg font-semibold">Departments</h2>
+						{deptError ? (
+							<div className="mt-3">
+								<LoadFailure failure={deptError} onRetry={loadDepartments} />
+							</div>
+						) : loadingDepts ? (
 							<p className="mt-3 text-slate-500 dark:text-slate-400">Loading...</p>
 						) : departments.length === 0 ? (
 							<p className="mt-3 text-slate-500 dark:text-slate-400">No departments yet.</p>
@@ -191,9 +196,10 @@ export default function DepartmentsPage() {
 /* ------------------------------ Sections panel ------------------------------ */
 
 function SectionsPanel({ department }: { department: Department }) {
+	const fid = useId() // label/control ids (UI audit H3)
 	const [sections, setSections] = useState<Section[]>([])
 	const [loading, setLoading] = useState(true)
-	const [error, setError] = useState<string | null>(null)
+	const [error, setError] = useState<DescribedApiError | null>(null)
 
 	const [name, setName] = useState("")
 	const [year, setYear] = useState("")
@@ -206,13 +212,11 @@ function SectionsPanel({ department }: { department: Department }) {
 		try {
 			setSections(
 				await api.get<Section[]>(
-					`/admin/departments/${department.id}/sections`,
+					`/admin/departments/${department.id}/sections${LIST_LIMIT}`,
 				),
 			)
 		} catch (err) {
-			setError(
-				err instanceof ApiError ? err.message : "Could not load sections.",
-			)
+			setError(describeApiError(err, "We couldn't load the sections."))
 		} finally {
 			setLoading(false)
 		}
@@ -247,15 +251,16 @@ function SectionsPanel({ department }: { department: Department }) {
 
 	return (
 		<div className="rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 p-6">
-			<h3 className="text-lg font-semibold">
+			<h2 className="text-lg font-semibold">
 				Sections in {department.name}{" "}
 				<span className="text-xs text-slate-500 dark:text-slate-400">({department.code})</span>
-			</h3>
+			</h2>
 
 			<div className="mt-3 grid gap-3 sm:grid-cols-2">
 				<div>
-					<label className="text-sm text-slate-500 dark:text-slate-400">Section name</label>
+					<label htmlFor={`${fid}-section-name`} className="text-sm text-slate-500 dark:text-slate-400">Section name</label>
 					<input
+						id={`${fid}-section-name`}
 						value={name}
 						onChange={(e) => setName(e.target.value)}
 						className={inputClass}
@@ -263,8 +268,9 @@ function SectionsPanel({ department }: { department: Department }) {
 					/>
 				</div>
 				<div>
-					<label className="text-sm text-slate-500 dark:text-slate-400">Year (optional, 1-10)</label>
+					<label htmlFor={`${fid}-year-optional-1`} className="text-sm text-slate-500 dark:text-slate-400">Year (optional, 1-10)</label>
 					<input
+						id={`${fid}-year-optional-1`}
 						type="number"
 						min={1}
 						max={10}
@@ -276,7 +282,7 @@ function SectionsPanel({ department }: { department: Department }) {
 				</div>
 			</div>
 			{createError && (
-				<p className="mt-3 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-700 dark:text-red-300">
+				<p role="alert" className="mt-3 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-700 dark:text-red-300">
 					{createError}
 				</p>
 			)}
@@ -289,12 +295,9 @@ function SectionsPanel({ department }: { department: Department }) {
 			</button>
 
 			<div className="mt-6">
-				{error && (
-					<p className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-700 dark:text-red-300">
-						{error}
-					</p>
-				)}
-				{loading ? (
+				{error ? (
+					<LoadFailure failure={error} onRetry={loadSections} />
+				) : loading ? (
 					<p className="text-slate-500 dark:text-slate-400">Loading sections...</p>
 				) : sections.length === 0 ? (
 					<p className="text-slate-500 dark:text-slate-400">No sections yet in this department.</p>

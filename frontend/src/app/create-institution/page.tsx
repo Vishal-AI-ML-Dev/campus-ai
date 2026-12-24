@@ -1,8 +1,8 @@
 /**
  * Campus AI - self-serve institution onboarding page.
  *
- * Creates a new tenant (institution) plus its first admin account through
- * POST /tenants/signup, stores the returned JWT, and opens the dashboard.
+ * With institute review on (server setting) it sends an application. Otherwise it
+ * creates the institution plus its first admin through POST /tenants/signup.
  */
 
 "use client"
@@ -10,8 +10,12 @@
 import { useMemo, useState } from "react"
 import { useRouter } from "next/navigation"
 import Link from "next/link"
-import { api, ApiError } from "@/lib/api"
+import { api } from "@/lib/api"
+import { describeApiError } from "@/lib/apiErrors"
+import { useApiResource } from "@/lib/useApiResource"
+import ApplyForm from "@/components/onboarding/ApplyForm"
 import ThemeToggle from "@/components/ThemeToggle"
+import { ErrorState, LoadingState } from "@/components/ui/states"
 
 type SignupResponse = { access_token: string; token_type: string }
 
@@ -31,7 +35,7 @@ function normaliseSlugInput(value: string): string {
 	return value.toLowerCase().replace(/\s+/g, "-").replace(/[^a-z0-9-]/g, "").slice(0, 63)
 }
 
-export default function CreateInstitutionPage() {
+function InstantSignup() {
 	const router = useRouter()
 	const [institutionName, setInstitutionName] = useState("")
 	const [slugInput, setSlugInput] = useState("")
@@ -75,34 +79,15 @@ export default function CreateInstitutionPage() {
 			})
 			router.push("/dashboard")
 		} catch (err) {
-			setError(
-				err instanceof ApiError
-					? err.message
-					: "Could not create the institution. Is the backend running?",
-			)
+			setError(describeApiError(err, "We couldn't create your institution.").message)
 		} finally {
 			setLoading(false)
 		}
 	}
 
 	return (
-		<div className="relative flex min-h-screen items-center justify-center bg-slate-50 dark:bg-slate-950 px-6 py-10 text-slate-900 dark:text-slate-100">
-			<div className="absolute right-4 top-4"><ThemeToggle /></div>
-			<div className="w-full max-w-xl">
-				<Link href="/" className="mb-8 flex items-center justify-center gap-2 font-semibold">
-					<span className="grid h-9 w-9 place-items-center rounded-lg bg-gradient-to-br from-indigo-500 to-violet-500 text-sm font-bold">
-						C
-					</span>
-					<span className="text-xl">Campus AI</span>
-				</Link>
-
-				<div className="rounded-2xl border border-slate-200 bg-white p-8 shadow-sm dark:border-white/10 dark:bg-slate-900">
-					<h1 className="text-2xl font-bold">Create your institution</h1>
-					<p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-						Set up a new college tenant and first admin account. You can import the roster after login.
-					</p>
-
-					<form onSubmit={handleSubmit} className="mt-6 space-y-4">
+		<PageFrame title="Create your institution" intro="Set up your college and its first admin account. You can import your students after signing in.">
+			<form onSubmit={handleSubmit} className="mt-6 space-y-4">
 						<div className="grid gap-4 sm:grid-cols-2">
 							<div className="sm:col-span-2">
 								<label htmlFor="institutionName" className="block text-sm font-medium text-slate-600 dark:text-slate-300">Institution name</label>
@@ -132,7 +117,7 @@ export default function CreateInstitutionPage() {
 						</div>
 
 						{error && (
-							<p role="alert" className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-600 dark:text-red-300">
+							<p role="alert" className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-700 dark:text-red-300">
 								{error}
 							</p>
 						)}
@@ -141,13 +126,44 @@ export default function CreateInstitutionPage() {
 							{loading ? "Creating institution..." : "Create institution"}
 						</button>
 					</form>
-				</div>
+		</PageFrame>
+	)
+}
 
+function PageFrame({ title, intro, children }: { title: string; intro: string; children: React.ReactNode }) {
+	return (
+		<main className="relative flex min-h-screen items-center justify-center bg-slate-50 dark:bg-slate-950 px-6 py-10 text-slate-900 dark:text-slate-100">
+			<div className="absolute right-4 top-4"><ThemeToggle /></div>
+			<div className="w-full max-w-xl">
+				<Link href="/" className="mb-8 flex items-center justify-center gap-2 font-semibold">
+					<span className="grid h-9 w-9 place-items-center rounded-lg bg-gradient-to-br from-indigo-500 to-violet-500 text-sm font-bold text-white">
+						C
+					</span>
+					<span className="text-xl">Campus AI</span>
+				</Link>
+				<div className="rounded-2xl border border-slate-200 bg-white p-8 shadow-sm dark:border-white/10 dark:bg-slate-900">
+					<h1 className="text-2xl font-bold">{title}</h1>
+					<p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{intro}</p>
+					{children}
+				</div>
 				<p className="mt-6 text-center text-sm text-slate-500 dark:text-slate-400">
 					Already have an account?{" "}
 					<Link href="/login" className="font-medium text-indigo-600 hover:text-indigo-500 dark:text-indigo-300">Sign in</Link>
 				</p>
 			</div>
-		</div>
+		</main>
+	)
+}
+
+/** The server decides whether new institutes are reviewed first. */
+export default function CreateInstitutionPage() {
+	const config = useApiResource<{ review_enabled: boolean }>("/institute-applications/config", { friendlyErrors: true })
+	if (config.data?.review_enabled === false) return <InstantSignup />
+	return (
+		<PageFrame title="Bring your institution to Campus AI" intro="Send us your details. We check every application before an institution is set up.">
+			{config.data ? <ApplyForm /> : config.error ? (
+				<div className="mt-6"><ErrorState message={config.error} requestId={config.requestId} onRetry={config.reload} /></div>
+			) : <div className="mt-6"><LoadingState /></div>}
+		</PageFrame>
 	)
 }

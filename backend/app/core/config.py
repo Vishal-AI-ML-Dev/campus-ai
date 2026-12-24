@@ -289,6 +289,134 @@ class Settings(BaseSettings):
     PLACEMENT_MANAGEMENT_ENABLED: bool = False
     PLACEMENT_MANAGEMENT_TENANT_IDS: str = ""
 
+    # --- Account & password management (CA-03, feature flag, OFF by default) -
+    # On: POST /auth/change-password and POST /admin/users/{id}/reset-password,
+    # the new-password policy (12 characters .. 72 UTF-8 bytes) on every
+    # password-creation route, admin-created / bulk-imported accounts flagged
+    # must_change_password, and the forced-change gate in get_current_user.
+    # Off: both routes 404, no policy change, no forced change - behaviour is
+    # exactly as before. Access-token session versions (``tv``) are checked
+    # either way; they only change through the flag-gated routes.
+    PASSWORD_MANAGEMENT_ENABLED: bool = False
+
+    # --- CA-01 Multi-Tenant Security: inactive-institute enforcement --------
+    # On: an institute whose ``tenants.is_active`` is false is locked out -
+    # login, refresh-token rotation, invite acceptance and EVERY authenticated
+    # request fail closed with the same generic 401 / 400 as bad credentials
+    # or an invalid invite (existing access tokens stop working at once).
+    # Milestone 2 (owner decision B): sessions that already exist get 30 minutes
+    # (tenants.deactivated_at), then stop; new sign-ins are refused at once.
+    # ON by default since that decision - it changes nothing for active
+    # institutes. Off = ``tenants.is_active`` is only checked at registration.
+    TENANT_ACTIVE_ENFORCEMENT_ENABLED: bool = True
+
+    # Milestone 2 (owner decision D): AI Mentor, Resume, ATS and AI proof
+    # scoring need the person's recorded AI consent, in every institute. ON by
+    # default (a privacy gate must not depend on another feature's flag).
+    AI_CONSENT_REQUIRED: bool = True
+
+    # How long to wait for a database connection before failing (Postgres). An
+    # unresponsive server otherwise hangs requests and the readiness probe.
+    DB_CONNECT_TIMEOUT_SECONDS: int = 10
+
+    # CA-04 Institute Administration & Academic Structure (institute profile,
+    # academic years/terms, batches, archival, faculty mappings, enrolment,
+    # promotion, graduation, reports and exports under /institute-admin).
+    # Off (default) = every /institute-admin route is a 404 and the existing
+    # admin routes behave exactly as before.
+    INSTITUTE_ADMIN_ENABLED: bool = False
+
+    # CA-05 Teaching & Classroom Management (teacher-to-assigned-section
+    # authorization, attendance correction/audit, assignment lifecycle,
+    # deadlines, attachments, grading/correction, graded-submission
+    # protection, result publication, section announcements, leave/OD
+    # authority, classroom reports under /classroom). Active for an institute
+    # only when the switch is on AND the institute is listed in
+    # TEACHING_CLASSROOM_TENANT_IDS (empty or invalid = no institute).
+    # Off = every /classroom route is a 404 and every existing route behaves
+    # exactly as before. Enable only after the institute's faculty mappings
+    # exist (CA-04) - otherwise its teachers are authorized for nothing.
+    TEACHING_CLASSROOM_ENABLED: bool = False
+    TEACHING_CLASSROOM_TENANT_IDS: str = ""
+    # Server-side cap for one assignment attachment (bytes; default 10 MB).
+    CLASSROOM_ATTACHMENT_MAX_BYTES: int = 10 * 1024 * 1024
+
+    # CA-06 Student Experience & Lifecycle (student hub under /student: own
+    # profile fields, academic profile, dashboard, progress, attendance
+    # history, assignment buckets, grades, computed reminders, notification
+    # centre, leave history, portfolio edit + verified portfolio, placement /
+    # offer tracking, résumé PDF and personal data export; plus notifications
+    # for published assignments and extended offers). Active for an institute
+    # only when the switch is on AND the institute is listed in
+    # STUDENT_EXPERIENCE_TENANT_IDS (empty or invalid = no institute).
+    # Off = every /student route is a 404 and every existing route behaves
+    # exactly as before.
+    STUDENT_EXPERIENCE_ENABLED: bool = False
+    STUDENT_EXPERIENCE_TENANT_IDS: str = ""
+
+    # Milestone 2 (owner decision A): new institutes apply and are reviewed by a
+    # CampusAI operator; public /tenants/signup is closed. Create an operator
+    # (scripts/platform_operator.py) before switching this on.
+    INSTITUTE_REVIEW_ENABLED: bool = False
+
+    # Milestone 2: Smart Timetable (one-day substitute lectures). Needs the
+    # switch AND the institute's id in the list (empty or invalid = nobody).
+    SMART_TIMETABLE_ENABLED: bool = False
+    SMART_TIMETABLE_TENANT_IDS: str = ""
+
+    # CA-07 Placement & Recruitment Management (/recruitment: company
+    # verification, recruiter records, company-linked drives, interview rounds
+    # and schedules, round results, TPO offers with enforced expiry, final
+    # placement records, placement notifications and reports). Active for an
+    # institute only when the switch is on AND the institute is listed in
+    # PLACEMENT_RECRUITMENT_TENANT_IDS (empty or invalid = no institute) AND
+    # Placement Hub v2 (PLACEMENT_MANAGEMENT_*) is on for it. Off = every
+    # /recruitment route is a 404 and every existing route behaves exactly as
+    # before.
+    PLACEMENT_RECRUITMENT_ENABLED: bool = False
+    PLACEMENT_RECRUITMENT_TENANT_IDS: str = ""
+
+    # CA-08 AI Career Intelligence & RAG (/career: AI consent, institute
+    # knowledge documents + tenant-scoped RAG, grounded mentor with citations,
+    # résumé builder, ATS analysis, proof score, skill gap, roadmap and
+    # readiness). Active for an institute only when the switch is on AND the
+    # institute is listed in AI_CAREER_INTELLIGENCE_TENANT_IDS (empty or
+    # invalid = no institute). Off = every /career route is a 404 and every
+    # existing route behaves exactly as before. The AI worker needs its own
+    # CAREER_INTELLIGENCE_ENABLED for the knowledge base and AI generation.
+    AI_CAREER_INTELLIGENCE_ENABLED: bool = False
+    AI_CAREER_INTELLIGENCE_TENANT_IDS: str = ""
+    # Knowledge-document limits (server-side, checked before extraction).
+    CAREER_KNOWLEDGE_MAX_BYTES: int = 10 * 1024 * 1024
+    CAREER_KNOWLEDGE_MAX_PAGES: int = 400
+    CAREER_KNOWLEDGE_MAX_CHARS: int = 1_500_000
+    # Chunking (characters) - see app/services/career_documents.py.
+    CAREER_CHUNK_SIZE: int = 1200
+    CAREER_CHUNK_OVERLAP: int = 200
+    # Retrieval: passages kept per question and the minimum cosine similarity
+    # (0..1) a passage needs to be sent to the model at all.
+    CAREER_RAG_TOP_K: int = 5
+    CAREER_RAG_MIN_SCORE: float = 0.35
+
+    # CA-10 Analytics, Communication & Platform Optimization (/oversight:
+    # read-only HOD / principal oversight grants, principal and HOD dashboards,
+    # department analytics, attendance / performance reports with CSV/XLSX
+    # export, audit history search + export, CA-07 placement report export;
+    # in-app notifications for verification decisions, leave/OD submitted or
+    # cancelled by staff and sign-up approval; per-user and per-institute
+    # quotas on expensive report/export/PDF endpoints). Active for an institute
+    # only when the switch is on AND the institute is listed in
+    # ANALYTICS_COMMUNICATION_TENANT_IDS (empty or invalid = no institute).
+    # Off = every /oversight route is a 404 and every existing route behaves
+    # exactly as before (no new notification, no quota).
+    ANALYTICS_COMMUNICATION_ENABLED: bool = False
+    ANALYTICS_COMMUNICATION_TENANT_IDS: str = ""
+    # Quotas for expensive report/export/PDF requests ("<n>/<second|minute|
+    # hour>", `limits` syntax). Counted per user AND per institute (both must
+    # pass), shared through REDIS_URL when configured (in-memory otherwise).
+    HEAVY_REQUEST_USER_LIMIT: str = "20/minute"
+    HEAVY_REQUEST_TENANT_LIMIT: str = "120/minute"
+
     @property
     def docs_enabled(self) -> bool:
         """Swagger UI, ReDoc and /openapi.json (Phase 7).

@@ -22,6 +22,7 @@ from pagination import Pagination, paginate, pagination_params
 from app.schemas import ECACreate, ECADecision, ECAOut
 from app.core.security import get_current_user, require_roles
 from app.routers.audit import record_audit
+from app.services import oversight
 
 router = APIRouter(prefix="/eca", tags=["eca"])
 
@@ -162,15 +163,20 @@ def decide_eca(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Decision must be 'verified' or 'flagged'",
         )
-    eca = db.get(ExtraCurricular, eca_id)
+    eca = oversight.load_for_decision(db, ExtraCurricular, eca_id, reviewer)
     if eca is None or eca.tenant_id != reviewer.tenant_id:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Activity not found"
         )
+    previous = eca.status
     eca.status = payload.status
     eca.review_note = payload.review_note
     eca.reviewed_by_id = reviewer.id
     eca.reviewed_at = datetime.now(timezone.utc)
+    oversight.notify_verification_decision(  # CA-10 (flag-gated)
+        db, reviewer, student_id=eca.student_id, kind="activity", item=eca.title,
+        previous_status=previous, new_status=eca.status, note=payload.review_note,
+    )
     db.commit()
     db.refresh(eca)
     return eca

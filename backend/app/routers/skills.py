@@ -36,6 +36,7 @@ from pagination import Pagination, paginate, pagination_params
 from app.schemas import SkillCreate, SkillDecision, SkillOut
 from app.core.security import get_current_tenant_id, get_current_user, require_roles
 from app.routers.audit import record_audit
+from app.services import oversight
 
 router = APIRouter(prefix="/skills", tags=["skills"])
 
@@ -184,17 +185,22 @@ def decide_skill(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Decision must be 'verified' or 'flagged'",
         )
-    skill = db.get(Skill, skill_id)
+    skill = oversight.load_for_decision(db, Skill, skill_id, mentor)
     # Tenant guard: a mentor can only act on claims from their own institute.
     # Treating a cross-tenant row as 404 also avoids leaking that the id exists.
     if skill is None or skill.tenant_id != mentor.tenant_id:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Skill not found"
         )
+    previous = skill.status
     skill.status = payload.status
     skill.review_note = payload.review_note
     skill.reviewed_by_id = mentor.id
     skill.reviewed_at = datetime.now(timezone.utc)
+    oversight.notify_verification_decision(  # CA-10 (flag-gated)
+        db, mentor, student_id=skill.student_id, kind="skill", item=skill.name,
+        previous_status=previous, new_status=skill.status, note=payload.review_note,
+    )
     db.commit()
     db.refresh(skill)
     return skill

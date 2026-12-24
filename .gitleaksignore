@@ -7,3 +7,9 @@
 # tests, is not a real or staging credential, and only occurs in these 2 places.
 f6de3d51226a4522b3e7265e81378cab6226163c:backend/tests_pg_api/test_recruiter_face_authz.py:generic-api-key:118
 f6de3d51226a4522b3e7265e81378cab6226163c:backend/tests_pg_api/test_recruiter_tenancy.py:generic-api-key:35
+ebc0842c413118d73e01be459e6db76e87c2d18a:backend/tests_pg_api/test_ca01_tenant_security_pg.py:generic-api-key:82
+#
+# 2026-12-24: the same synthetic test password as above, reused in the
+# invite-accept request body of the Milestone 2 disposable-Postgres suite.
+# Reviewed: it occurs only in test files and is not a real credential.
+953460c1dc202f0e4878a3e66e6d6ae9252b1659:backend/tests_pg_api/test_milestone2_pg.py:generic-api-key:191

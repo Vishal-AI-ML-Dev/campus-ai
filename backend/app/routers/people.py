@@ -19,6 +19,7 @@ from app.models import Section, User, UserRole
 from pagination import Pagination, paginate, pagination_params
 from app.schemas import UserOut
 from app.core.security import require_roles
+from app.services import classroom
 
 router = APIRouter(prefix="/people", tags=["people"])
 
@@ -40,7 +41,8 @@ def list_students(
     """List ACTIVE student accounts, optionally filtered to one section.
 
     Pass ?section_id=<id> to get just that section's roster (e.g. for marking
-    attendance). Omit it to list every student. Inactive accounts (pending
+    attendance). Omit it to list every student the caller may see (CA-05, feature
+    on: a teacher sees only assigned sections either way). Inactive accounts (pending
     sign-up requests and disabled students) are excluded; admins see them on
     the Users page (GET /admin/users).
     """
@@ -49,9 +51,20 @@ def list_students(
         User.tenant_id == staff.tenant_id,
         User.is_active.is_(True),
     )
+    teacher_scoped = staff.role == UserRole.teacher and classroom.enabled_for(staff)
+    if teacher_scoped:
+        # CA-05.1: a teacher only ever lists students of assigned sections -
+        # with or without ?section_id (no section filter is NOT "everyone"; a
+        # teacher with no assigned section sees nobody). Admin and TPO keep the
+        # institute-wide list.
+        allowed = classroom.scope_for(db, staff).section_ids
+        stmt = stmt.where(User.section_id.in_(allowed or {0}))
     if section_id is not None:
+        if teacher_scoped:
+            classroom.require_section(db, staff, section_id)
         section = db.get(Section, section_id)
-        if section is None:
+        # Another institute's section id is "not found" (never an empty 200).
+        if section is None or section.tenant_id != staff.tenant_id:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND, detail="Section not found"
             )

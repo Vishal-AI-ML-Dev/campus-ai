@@ -27,15 +27,15 @@ export default function DashboardError({
 
 	return (
 		<div className="mx-auto max-w-lg p-8 text-center">
-			<h2 className="text-lg font-semibold text-gray-900 dark:text-slate-100">
+			<h1 className="text-lg font-semibold text-gray-900 dark:text-slate-100">
 				Something went wrong
-			</h2>
+			</h1>
 			<p className="mt-2 text-sm text-gray-500 dark:text-slate-400">
 				This page hit an unexpected error. You can try again, or head back to
 				your dashboard.
 			</p>
 			{error.digest ? (
-				<p className="mt-1 text-xs text-gray-400 dark:text-slate-500">
+				<p className="mt-1 text-xs text-gray-500 dark:text-slate-400">
 					Reference: <code>{error.digest}</code>
 				</p>
 			) : null}

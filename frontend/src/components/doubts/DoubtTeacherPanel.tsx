@@ -4,8 +4,9 @@
 // one to answer / upvote / accept (resolve).
 
 import { useState } from "react"
-import { api, ApiError } from "@/lib/api"
-import { EmptyState, ErrorState, LoadingState } from "@/components/ui/states"
+import { api } from "@/lib/api"
+import { describeApiError, type DescribedApiError } from "@/lib/apiErrors"
+import { EmptyState, LoadFailure, LoadingState } from "@/components/ui/states"
 import SectionPicker from "./SectionPicker"
 import DoubtDetail from "./DoubtDetail"
 import { type DoubtOut, type MeUser } from "./doubtsApi"
@@ -14,21 +15,16 @@ export default function DoubtTeacherPanel({ me }: { me: MeUser }) {
 	const [sectionId, setSectionId] = useState<number | null>(null)
 	const [doubts, setDoubts] = useState<DoubtOut[]>([])
 	const [loading, setLoading] = useState(false)
-	const [error, setError] = useState<string | null>(null)
-	const [requestId, setRequestId] = useState<string | undefined>(undefined)
+	const [error, setError] = useState<DescribedApiError | null>(null)
 	const [selected, setSelected] = useState<number | null>(null)
 
 	function loadDoubts(id: number) {
 		setLoading(true)
 		setError(null)
-		setRequestId(undefined)
 		api
 			.get(`/doubts?section_id=${id}`)
 			.then((data) => setDoubts(data as DoubtOut[]))
-			.catch((e) => {
-				setError(e instanceof ApiError ? e.message : "Failed to load doubts")
-				setRequestId(e instanceof ApiError ? e.requestId : undefined)
-			})
+			.catch((e) => setError(describeApiError(e, "We couldn't load the doubts.")))
 			.finally(() => setLoading(false))
 	}
 
@@ -41,8 +37,8 @@ export default function DoubtTeacherPanel({ me }: { me: MeUser }) {
 
 	const statusBadge = (resolved: boolean) =>
 		resolved
-			? "shrink-0 rounded-full bg-green-100 px-2 py-0.5 text-xs text-green-700"
-			: "shrink-0 rounded-full bg-amber-100 px-2 py-0.5 text-xs text-amber-700"
+			? "shrink-0 rounded-full bg-green-100 px-2 py-0.5 text-xs text-green-800"
+			: "shrink-0 rounded-full bg-amber-100 px-2 py-0.5 text-xs text-amber-800"
 
 	if (selected !== null) {
 		return (
@@ -76,11 +72,7 @@ export default function DoubtTeacherPanel({ me }: { me: MeUser }) {
 			) : loading ? (
 				<LoadingState message="Loading doubts..." />
 			) : error ? (
-				<ErrorState
-					message={error}
-					requestId={requestId}
-					onRetry={() => sectionId !== null && loadDoubts(sectionId)}
-				/>
+				<LoadFailure failure={error} onRetry={() => loadDoubts(sectionId)} />
 			) : doubts.length === 0 ? (
 				<EmptyState title="No doubts in this section yet" />
 			) : (

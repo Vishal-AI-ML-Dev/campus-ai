@@ -7,7 +7,9 @@
 
 import { useEffect, useState } from "react"
 
-import { api, ApiError } from "@/lib/api"
+import { api } from "@/lib/api"
+import { describeApiError, type DescribedApiError } from "@/lib/apiErrors"
+import { LoadFailure } from "@/components/ui/states"
 
 import type { Department, Section } from "./faceApi"
 
@@ -21,7 +23,8 @@ export default function SectionPicker({ onSectionChange }: Props) {
 	const [sections, setSections] = useState<Section[]>([])
 	const [deptId, setDeptId] = useState<number | null>(null)
 	const [sectionId, setSectionId] = useState<number | null>(null)
-	const [error, setError] = useState<string | null>(null)
+	const [failure, setFailure] = useState<DescribedApiError | null>(null)
+	const [attempt, setAttempt] = useState(0)
 
 	useEffect(() => {
 		let active = true
@@ -31,15 +34,13 @@ export default function SectionPicker({ onSectionChange }: Props) {
 				if (active) setDepartments(data)
 			} catch (e) {
 				if (active)
-					setError(
-						e instanceof ApiError ? e.message : "Could not load departments",
-					)
+					setFailure(describeApiError(e, "We couldn't load the departments."))
 			}
 		})()
 		return () => {
 			active = false
 		}
-	}, [])
+	}, [attempt])
 
 	async function handleDept(value: string) {
 		const id = value ? Number(value) : null
@@ -47,6 +48,10 @@ export default function SectionPicker({ onSectionChange }: Props) {
 		setSectionId(null)
 		setSections([])
 		onSectionChange(null, null)
+		await loadSections(id)
+	}
+
+	async function loadSections(id: number | null) {
 		if (id === null) return
 		try {
 			const data = (await api.get(
@@ -54,7 +59,7 @@ export default function SectionPicker({ onSectionChange }: Props) {
 			)) as Section[]
 			setSections(data)
 		} catch (e) {
-			setError(e instanceof ApiError ? e.message : "Could not load sections")
+			setFailure(describeApiError(e, "We couldn't load the sections."))
 		}
 	}
 
@@ -101,7 +106,16 @@ export default function SectionPicker({ onSectionChange }: Props) {
 				</select>
 			</label>
 
-			{error && <p className="text-sm text-red-600">{error}</p>}
+			{failure ? (
+				<LoadFailure
+					failure={failure}
+					onRetry={() => {
+						setFailure(null)
+						setAttempt((n) => n + 1)
+						void loadSections(deptId)
+					}}
+				/>
+			) : null}
 		</div>
 	)
 }

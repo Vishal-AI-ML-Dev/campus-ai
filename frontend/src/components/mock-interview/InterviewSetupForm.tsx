@@ -261,7 +261,7 @@ export default function InterviewSetupForm({
 			<div className="grid gap-4 sm:grid-cols-2">
 				<div>
 					<label htmlFor="mi-role" className={labelClass}>
-						Job role <span className="text-red-500" aria-hidden="true">*</span>
+						Job role <span className="text-red-700 dark:text-red-300" aria-hidden="true">*</span>
 					</label>
 					<input
 						id="mi-role"
@@ -275,7 +275,7 @@ export default function InterviewSetupForm({
 				</div>
 				<div className={coding ? "hidden" : undefined}>
 					<label htmlFor="mi-company" className={labelClass}>
-						Company <span className="text-xs font-normal text-slate-400">(optional)</span>
+						Company <span className="text-xs font-normal text-slate-500 dark:text-slate-400">(optional)</span>
 					</label>
 					<input
 						id="mi-company"
@@ -290,7 +290,7 @@ export default function InterviewSetupForm({
 
 			<div className={coding ? "hidden" : undefined}>
 				<label htmlFor="mi-resume" className={labelClass}>
-					Resume <span className="text-xs font-normal text-slate-400">(optional)</span>
+					Resume <span className="text-xs font-normal text-slate-500 dark:text-slate-400">(optional)</span>
 				</label>
 				<select
 					id="mi-resume"
@@ -316,7 +316,7 @@ export default function InterviewSetupForm({
 
 			<div className={coding ? "hidden" : undefined}>
 				<label htmlFor="mi-jd" className={labelClass}>
-					Job description <span className="text-xs font-normal text-slate-400">(optional)</span>
+					Job description <span className="text-xs font-normal text-slate-500 dark:text-slate-400">(optional)</span>
 				</label>
 				<textarea
 					id="mi-jd"
@@ -328,7 +328,7 @@ export default function InterviewSetupForm({
 					className={`mt-1 ${inputClass}`}
 					aria-describedby="mi-jd-count"
 				/>
-				<p id="mi-jd-count" className="mt-1 text-right text-xs text-slate-400">
+				<p id="mi-jd-count" className="mt-1 text-right text-xs text-slate-500 dark:text-slate-400">
 					{jd.length.toLocaleString()} / {jdMax.toLocaleString()}
 				</p>
 			</div>

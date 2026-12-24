@@ -33,6 +33,7 @@ from tests.test_mock_interview_coding_sessions import (  # noqa: F401 (fixtures)
     stu,
 )
 from tests.test_mock_interview_sessions import BASE
+from tests import mi_consent
 
 CODING_ROUTES = [
     ("get", "/coding/catalog"),
@@ -169,6 +170,7 @@ def test_institute_pause_blocks_new_coding_rounds(client, gate, session, monkeyp
 def test_existing_round_can_finish_after_coding_is_switched_off(client, gate, monkeypatch):
     _, h = gate
     sid = create_coding(client, h).json()["id"]
+    mi_consent.grant(client.post, BASE, sid, headers=h)  # CA-09 M5
     assert client.post(f"{BASE}/sessions/{sid}/start", headers=h).status_code == 200
     monkeypatch.setattr(settings, "AI_MOCK_INTERVIEW_CODING_ENABLED", False)
     assert client.get(f"{BASE}/sessions/{sid}/coding", headers=h).status_code == 404

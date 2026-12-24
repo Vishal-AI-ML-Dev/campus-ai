@@ -3,263 +3,245 @@
 <head>
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
-<title>Campus AI — Live Product Demo</title>
+<title>Campus AI — Product tour (sample data)</title>
+<!--
+  Campus AI product tour, embedded by src/components/landing/ProductTour.tsx.
+
+  Shows ONLY workflows that are Available in the standard product, with
+  generic sample values. No real people, companies, placement results, uptime
+  figures or pilot (flag-gated) features. Face attendance is not shown: it is
+  disabled in this release.
+
+  URL parameters: tour=full|student|teacher|tpo|recruiter|admin, theme=light|dark.
+  Autoplay is off when the visitor prefers reduced motion. Escape inside the
+  frame asks the parent page to close its fullscreen view.
+-->
 <style>
-:root{--acc:#6366f1;--acc2:#8b5cf6}
+:root{--acc:#6366f1;--acc2:#8b5cf6;color-scheme:light dark}
 *{box-sizing:border-box}
 html,body{margin:0;padding:0;height:100%}
-body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Inter,sans-serif;background:#020617;-webkit-font-smoothing:antialiased;overflow:hidden}
-#tourRoot{position:fixed;inset:0;display:flex;--abg:#020617;--panel:rgba(255,255,255,.05);--bd:rgba(255,255,255,.10);--tx:#e2e8f0;--mut:#94a3b8;--side:#0b1220;--chrome:#0b1220;--sideactive:rgba(99,102,241,.20)}
-#tourRoot[data-theme="light"]{--abg:#f6f8fc;--panel:#ffffff;--bd:#e6ebf2;--tx:#0f172a;--mut:#64748b;--side:#ffffff;--chrome:#eef2f7;--sideactive:#eef0ff}
-.muted{color:var(--mut)}
-.frame{position:relative;flex:1;display:flex;flex-direction:column;overflow:hidden;background:var(--abg)}
-.frametop{height:38px;background:var(--chrome);display:flex;align-items:center;gap:8px;padding:0 14px;border-bottom:1px solid var(--bd);flex:none}
-.dots{display:flex;gap:6px}
-.dots i{width:11px;height:11px;border-radius:50%;display:block}
-.d1{background:#ff5f57}.d2{background:#febc2e}.d3{background:#28c840}
-.url{flex:1;text-align:center;font-size:12px;color:var(--mut)}
+body{font-family:var(--font,ui-sans-serif),system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased;overflow:hidden}
+#tourRoot{position:fixed;inset:0;display:flex;flex-direction:column;background:var(--abg);color:var(--tx);
+  --abg:#f6f8fc;--panel:#ffffff;--bd:#e2e8f0;--tx:#0f172a;--mut:#64748b;--side:#ffffff;--sideactive:#eef0ff;--sidetx:#3730a3;
+  --ok-bg:#d1fae5;--ok-tx:#065f46;--warn-bg:#fef3c7;--warn-tx:#92400e;--bad-bg:#fee2e2;--bad-tx:#991b1b;--info-bg:#e0e7ff;--info-tx:#3730a3;--neu-bg:#f1f5f9;--neu-tx:#475569;
+  --bar-bg:#ffffff;--bar-bd:#e2e8f0;--bar-tx:#0f172a;--bar-mut:#64748b}
+#tourRoot[data-theme="dark"]{--abg:#020617;--panel:#0f172a;--bd:rgba(255,255,255,.10);--tx:#e2e8f0;--mut:#94a3b8;--side:#0b1220;--sideactive:rgba(99,102,241,.22);--sidetx:#e0e7ff;
+  --ok-bg:rgba(16,185,129,.16);--ok-tx:#6ee7b7;--warn-bg:rgba(245,158,11,.16);--warn-tx:#fcd34d;--bad-bg:rgba(239,68,68,.16);--bad-tx:#fca5a5;--info-bg:rgba(99,102,241,.18);--info-tx:#c7d2fe;--neu-bg:rgba(148,163,184,.14);--neu-tx:#cbd5e1;
+  --bar-bg:#0b1220;--bar-bd:rgba(255,255,255,.10);--bar-tx:#f8fafc;--bar-mut:#94a3b8}
 .app{flex:1;display:flex;min-height:0}
-.side{width:232px;flex:none;background:var(--side);border-right:1px solid var(--bd);padding:14px 12px;overflow-y:auto}
-.sbrand{display:flex;align-items:center;gap:9px;font-weight:700;color:var(--tx);padding:4px 8px 10px}
-.logo{width:30px;height:30px;border-radius:8px;background:linear-gradient(135deg,var(--acc),var(--acc2));color:#fff;display:grid;place-items:center;font-weight:800}
-.snav{display:flex;flex-direction:column;gap:2px}
-.sitem{display:flex;align-items:center;gap:11px;padding:8px 10px;border-radius:9px;font-size:13.5px;color:var(--mut);cursor:pointer}
+.side{width:216px;flex:none;background:var(--side);border-right:1px solid var(--bd);padding:14px 10px;overflow-y:auto}
+.sbrand{display:flex;align-items:center;gap:9px;font-weight:700;padding:4px 8px 12px}
+.logo{width:26px;height:26px;border-radius:7px;background:linear-gradient(135deg,var(--acc),var(--acc2));color:#fff;display:grid;place-items:center;font-weight:800;font-size:13px}
+.snav{display:flex;flex-direction:column;gap:2px;margin:0;padding:0;list-style:none}
+.sitem{display:flex;align-items:center;gap:10px;width:100%;padding:8px 10px;border:0;border-radius:8px;background:none;font:inherit;font-size:13px;color:var(--mut);text-align:left;cursor:pointer}
 .sitem:hover{background:var(--sideactive);color:var(--tx)}
-.sitem.on{background:var(--sideactive);color:var(--tx);font-weight:600}
+.sitem[aria-current="step"]{background:var(--sideactive);color:var(--sidetx);font-weight:600}
+.sitem:focus-visible,.pnav button:focus-visible,.pbtn:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 .sitem .em{width:18px;text-align:center}
 .suser{margin-top:14px;padding:12px 8px 4px;border-top:1px solid var(--bd);font-size:12px;color:var(--mut);line-height:1.5}
 .main{flex:1;display:flex;flex-direction:column;min-width:0}
-.apptop{height:56px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 20px;border-bottom:1px solid var(--bd)}
-.apptop .title{font-weight:700;color:var(--tx);font-size:15px}
-.demoflag{margin-left:12px;font-size:11px;font-weight:600;color:var(--mut);background:var(--panel);border:1px solid var(--bd);padding:3px 10px;border-radius:999px;white-space:nowrap;display:inline-flex;align-items:center;gap:5px}
-.apptop .right{display:flex;align-items:center;gap:12px}
-.selrole{background:var(--panel);border:1px solid var(--bd);color:var(--tx);border-radius:8px;padding:6px 10px;font-size:13px;outline:none}
-.tbtn{width:34px;height:34px;border-radius:8px;border:1px solid var(--bd);background:var(--panel);color:var(--tx);cursor:pointer;font-size:15px}
-.rolepill{background:var(--panel);border:1px solid var(--bd);color:var(--tx);border-radius:999px;padding:5px 12px;font-size:12px}
-.bell{position:relative;font-size:16px;color:var(--mut);cursor:default}
-.bell b{position:absolute;top:-7px;right:-8px;background:#ef4444;color:#fff;font-size:9px;border-radius:999px;padding:1px 4px}
-.av{width:30px;height:30px;border-radius:50%;background:linear-gradient(135deg,var(--acc),var(--acc2));color:#fff;display:grid;place-items:center;font-size:12px;font-weight:700}
-.screen{flex:1;overflow-y:auto;padding:24px 24px 104px}
-.sh{font-size:20px;font-weight:700;color:var(--tx)}
-.ssub{margin:4px 0 18px;font-size:13.5px;color:var(--mut);line-height:1.5}
-.fade{animation:fade .5s ease}
-@keyframes fade{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
-.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:18px}
-.stat2{background:var(--panel);border:1px solid var(--bd);border-radius:14px;padding:15px}
-.stat2 .v{font-size:23px;font-weight:800}
+.apptop{min-height:52px;flex:none;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 18px;border-bottom:1px solid var(--bd);background:var(--panel)}
+.apptop .title{font-weight:700;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.demoflag{font-size:11px;font-weight:600;color:var(--warn-tx);background:var(--warn-bg);padding:3px 10px;border-radius:999px;white-space:nowrap}
+.rolepill{border:1px solid var(--bd);border-radius:999px;padding:4px 11px;font-size:12px;white-space:nowrap}
+.screen{flex:1;overflow-y:auto;padding:22px 22px 28px}
+.sh{font-size:20px;font-weight:700}
+.ssub{margin:4px 0 18px;font-size:13.5px;color:var(--mut);line-height:1.55;max-width:70ch}
+.fade{animation:fade .45s ease}
+@keyframes fade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px;margin-bottom:16px}
+.stat2{background:var(--panel);border:1px solid var(--bd);border-radius:12px;padding:14px}
+.stat2 .v{font-size:22px;font-weight:800}
 .stat2 .l{margin-top:4px;font-size:12px;color:var(--mut)}
-.c-emerald{color:#34d399}.c-indigo{color:#818cf8}.c-violet{color:#a78bfa}.c-amber{color:#fbbf24}.c-sky{color:#38bdf8}.c-pink{color:#f472b6}.c-white{color:var(--tx)}
-.panel{background:var(--panel);border:1px solid var(--bd);border-radius:14px;padding:16px;margin-bottom:16px}
-.panel .pt{font-size:14px;font-weight:600;color:var(--tx);margin-bottom:12px}
-table.tbl{width:100%;border-collapse:collapse;font-size:13px}
+.c-ok{color:var(--ok-tx)}.c-info{color:var(--info-tx)}.c-warn{color:var(--warn-tx)}.c-bad{color:var(--bad-tx)}
+.panel{background:var(--panel);border:1px solid var(--bd);border-radius:12px;padding:16px;margin-bottom:14px}
+.panel .pt{font-size:14px;font-weight:600;margin-bottom:12px}
+.tw{overflow-x:auto;-webkit-overflow-scrolling:touch}
+table.tbl{width:100%;border-collapse:collapse;font-size:13px;min-width:420px}
 table.tbl th{text-align:left;color:var(--mut);font-weight:500;font-size:11px;text-transform:uppercase;letter-spacing:.04em;padding:0 10px 8px}
-table.tbl td{padding:9px 10px;border-top:1px solid var(--bd);color:var(--tx)}
-.chip{display:inline-block;border-radius:999px;padding:2px 9px;font-size:11.5px;font-weight:600}
-.chip-ok{background:rgba(16,185,129,.16);color:#34d399}
-.chip-warn{background:rgba(245,158,11,.16);color:#fbbf24}
-.chip-bad{background:rgba(239,68,68,.16);color:#f87171}
-.chip-info{background:rgba(99,102,241,.16);color:#818cf8}
-.chip-neutral{background:rgba(148,163,184,.16);color:var(--mut)}
-#tourRoot[data-theme="light"] .chip-ok{background:#d1fae5;color:#047857}
-#tourRoot[data-theme="light"] .chip-warn{background:#fef3c7;color:#b45309}
-#tourRoot[data-theme="light"] .chip-bad{background:#fee2e2;color:#b91c1c}
-#tourRoot[data-theme="light"] .chip-info{background:#e0e7ff;color:#4338ca}
-#tourRoot[data-theme="light"] .chip-neutral{background:#eef2f7;color:#475569}
+table.tbl td{padding:9px 10px;border-top:1px solid var(--bd)}
+.chip{display:inline-block;border-radius:999px;padding:2px 9px;font-size:11.5px;font-weight:600;white-space:nowrap}
+.chip-ok{background:var(--ok-bg);color:var(--ok-tx)}
+.chip-warn{background:var(--warn-bg);color:var(--warn-tx)}
+.chip-bad{background:var(--bad-bg);color:var(--bad-tx)}
+.chip-info{background:var(--info-bg);color:var(--info-tx)}
+.chip-neutral{background:var(--neu-bg);color:var(--neu-tx)}
 .kvc{display:flex;flex-wrap:wrap;gap:8px}
-.kv{background:var(--panel);border:1px solid var(--bd);border-radius:8px;padding:5px 10px;font-size:12px;color:var(--tx)}
-#tourRoot[data-theme="light"] .kv{background:#f8fafc}
-.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-bottom:16px}
-.mini{background:var(--panel);border:1px solid var(--bd);border-radius:14px;padding:16px}
-.mini .mi{font-size:21px}
-.mini .mt{margin-top:8px;font-weight:600;color:var(--tx);font-size:14px}
+.kv{background:var(--abg);border:1px solid var(--bd);border-radius:8px;padding:5px 10px;font-size:12px}
+.grid3{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:14px}
+.mini{background:var(--panel);border:1px solid var(--bd);border-radius:12px;padding:15px}
+.mini .mt{font-weight:600;font-size:14px}
 .mini .md{margin-top:4px;font-size:12.5px;color:var(--mut);line-height:1.5}
 .chat{display:flex;flex-direction:column;gap:12px}
-.msg{max-width:78%;padding:10px 14px;border-radius:14px;font-size:13.5px;line-height:1.55}
+.msg{max-width:min(78%,560px);padding:10px 14px;border-radius:14px;font-size:13.5px;line-height:1.55}
 .msg.u{align-self:flex-end;background:linear-gradient(135deg,var(--acc),var(--acc2));color:#fff}
-.msg.b{align-self:flex-start;background:var(--panel);border:1px solid var(--bd);color:var(--tx)}
-.elig{margin-top:12px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.msg.b{align-self:flex-start;background:var(--panel);border:1px solid var(--bd)}
+.note{margin-top:12px;font-size:12px;color:var(--mut);border-left:3px solid var(--acc);padding-left:10px;line-height:1.5}
 .auditrow{border-top:1px solid var(--bd);padding:12px 0}
 .auditrow:first-child{border-top:none;padding-top:0}
-.player{position:absolute;left:50%;transform:translateX(-50%);bottom:18px;z-index:8;width:min(580px,92%);background:rgba(15,23,42,.93);backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.12);border-radius:14px;padding:12px 14px;display:flex;align-items:center;gap:13px;box-shadow:0 14px 34px rgba(0,0,0,.45)}
+.player{flex:none;display:flex;align-items:center;gap:12px;padding:10px 14px;background:var(--bar-bg);border-top:1px solid var(--bar-bd);color:var(--bar-tx)}
 .pbtn{width:38px;height:38px;border-radius:10px;border:none;cursor:pointer;background:linear-gradient(135deg,var(--acc),var(--acc2));color:#fff;font-size:14px;flex:none}
-.pinfo{flex:1;min-width:0;color:#fff}
-.pstep{font-size:10px;letter-spacing:.06em;color:#a5b4fc;text-transform:uppercase}
-.ptitle{font-size:13px;font-weight:700;margin-top:2px}
-.psub{font-size:11px;color:#cbd5e1;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.pprog{margin-top:7px;height:3px;border-radius:999px;background:rgba(255,255,255,.16);overflow:hidden}
+.pinfo{flex:1;min-width:0}
+.pstep{font-size:10.5px;letter-spacing:.06em;color:var(--bar-mut);text-transform:uppercase}
+.ptitle{font-size:13px;font-weight:700;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pprog{margin-top:7px;height:3px;border-radius:999px;background:var(--bar-bd);overflow:hidden}
 .pfill{height:100%;background:linear-gradient(90deg,var(--acc),var(--acc2));transition:width .4s ease}
 .pnav{display:flex;gap:6px;flex:none}
-.pnav button{height:32px;min-width:32px;padding:0 8px;border-radius:8px;border:1px solid rgba(255,255,255,.16);background:transparent;color:#fff;cursor:pointer;font-size:13px}
-@media(max-width:720px){.side{display:none}}
+.pnav button{height:34px;min-width:34px;padding:0 9px;border-radius:8px;border:1px solid var(--bar-bd);background:transparent;color:var(--bar-tx);cursor:pointer;font-size:15px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+@media (max-width:720px){.side{display:none}table.tbl{min-width:0}table.tbl th,table.tbl td{padding-left:6px;padding-right:6px}.screen{padding:16px 14px 20px}.apptop{padding:8px 12px}.rolepill{display:none}.sh{font-size:18px}}
+@media (max-width:380px){.apptop .title{font-size:14px}.demoflag{padding:3px 8px}}
+@media (prefers-reduced-motion:reduce){.fade{animation:none}.pfill{transition:none}}
 </style>
 </head>
 <body>
 <div id="tourRoot">
-  <div class="frame">
-    <div class="frametop">
-      <div class="dots"><i class="d1"></i><i class="d2"></i><i class="d3"></i></div>
-      <div class="url">campus-ai.app/dashboard</div>
-    </div>
-    <div class="app">
-      <div class="side" id="side"></div>
-      <div class="main">
-        <div class="apptop">
-          <div style="display:flex;align-items:center;gap:10px;min-width:0"><div class="title" id="apptitle">Dashboard</div><span class="demoflag">🧪 Demo preview · sample data</span></div>
-          <div class="right">
-            <select class="selrole" id="selrole" onchange="switchRole(this.value)" title="Choose which role demo to watch">
-              <option value="student">🎓 Student</option>
-              <option value="teacher">👩‍🏫 Teacher</option>
-              <option value="tpo">🏢 Placement Cell</option>
-              <option value="recruiter">🤝 Recruiter</option>
-              <option value="admin">🛠️ Admin</option>
-            </select>
-            <button class="tbtn" id="tbtn" onclick="toggleTheme()" title="Toggle light / dark">☀</button>
-            <span class="bell">🔔<b>3</b></span>
-            <span class="rolepill" id="rolepill">Student</span>
-            <span class="av" id="av">RS</span>
-          </div>
+  <div class="app">
+    <nav class="side" id="side" aria-label="Tour sections"></nav>
+    <div class="main">
+      <div class="apptop">
+        <div class="title" id="apptitle">Dashboard</div>
+        <div style="display:flex;align-items:center;gap:8px">
+          <span class="demoflag">Sample data</span>
+          <span class="rolepill" id="rolepill">Student</span>
         </div>
-        <div class="screen" id="screen"></div>
       </div>
+      <main class="screen" id="screen" tabindex="-1"></main>
     </div>
-    <div class="player">
-      <button class="pbtn" id="pbtn" onclick="togglePlay()">⏸</button>
-      <div class="pinfo">
-        <div class="pstep" id="pstep"></div>
-        <div class="ptitle" id="ptitle"></div>
-        <div class="psub" id="psub"></div>
-        <div class="pprog"><div class="pfill" id="pfill"></div></div>
-      </div>
-      <div class="pnav">
-        <button onclick="prev()">‹</button>
-        <button onclick="next2()">›</button>
-      </div>
+  </div>
+  <div class="player" role="group" aria-label="Tour controls">
+    <button class="pbtn" id="pbtn" type="button" aria-label="Pause tour">❚❚</button>
+    <div class="pinfo">
+      <div class="pstep" id="pstep"></div>
+      <div class="ptitle" id="ptitle"></div>
+      <div class="pprog" aria-hidden="true"><div class="pfill" id="pfill"></div></div>
+    </div>
+    <div class="pnav">
+      <button type="button" id="prevBtn" aria-label="Previous step">‹</button>
+      <button type="button" id="nextBtn" aria-label="Next step">›</button>
     </div>
   </div>
 </div>
 
 <script>
+function esc(s){return String(s).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"}[c];});}
 function kpis(a){return '<div class="kpis">'+a.map(function(x){return '<div class="stat2"><div class="v '+x[2]+'">'+x[0]+'</div><div class="l">'+x[1]+'</div></div>';}).join('')+'</div>';}
-function panel(t,inner){return '<div class="panel"><div class="pt">'+t+'</div>'+inner+'</div>';}
-function table(h,rows){return '<table class="tbl"><thead><tr>'+h.map(function(x){return '<th>'+x+'</th>';}).join('')+'</tr></thead><tbody>'+rows.map(function(r){return '<tr>'+r.map(function(c){return '<td>'+c+'</td>';}).join('')+'</tr>';}).join('')+'</tbody></table>';}
+function panel(t,inner){return '<section class="panel"><h3 class="pt">'+t+'</h3>'+inner+'</section>';}
+function table(h,rows){return '<div class="tw"><table class="tbl"><thead><tr>'+h.map(function(x){return '<th scope="col">'+x+'</th>';}).join('')+'</tr></thead><tbody>'+rows.map(function(r){return '<tr>'+r.map(function(c){return '<td>'+c+'</td>';}).join('')+'</tr>';}).join('')+'</tbody></table></div>';}
 function chip(t,k){return '<span class="chip chip-'+k+'">'+t+'</span>';}
 function kvc(a){return '<div class="kvc">'+a.map(function(x){return '<span class="kv">'+x+'</span>';}).join('')+'</div>';}
-function list(a){return '<ul style="margin:0;padding-left:18px;color:var(--tx);font-size:13.5px;line-height:1.8">'+a.map(function(x){return '<li>'+x+'</li>';}).join('')+'</ul>';}
-function cards3(a){return '<div class="grid3">'+a.map(function(x){return '<div class="mini"><div class="mi">'+x[0]+'</div><div class="mt">'+x[1]+'</div><div class="md">'+x[2]+'</div></div>';}).join('')+'</div>';}
+function cards3(a){return '<div class="grid3">'+a.map(function(x){return '<div class="mini"><div class="mt">'+x[0]+'</div><div class="md">'+x[1]+'</div></div>';}).join('')+'</div>';}
 function chat(a){return '<div class="chat">'+a.map(function(x){return '<div class="msg '+(x[0]==="u"?"u":"b")+'">'+x[1]+'</div>';}).join('')+'</div>';}
-function audit(a){return a.map(function(x){return '<div class="auditrow">'+chip(x[0],x[1])+' <span class="muted" style="font-size:12px">'+x[2]+'</span><div style="margin-top:5px;font-size:13.5px;color:var(--tx)">'+x[3]+'</div><div style="margin-top:3px;font-size:12px;color:var(--mut)">'+x[4]+'</div></div>';}).join('');}
-</script>
-<script>
-function bar(l,p,c){return '<div style="display:flex;align-items:center;gap:10px;margin:9px 0"><span style="width:150px;font-size:12.5px;color:var(--tx)">'+l+'</span><div style="flex:1;height:9px;border-radius:999px;background:var(--bd)"><div style="width:'+p+'%;height:100%;border-radius:999px;background:'+(c||'linear-gradient(90deg,var(--acc),var(--acc2))')+'"></div></div><span style="width:44px;text-align:right;font-size:12px;color:var(--mut)">'+p+'%</span></div>';}
+function note(t){return '<p class="note">'+t+'</p>';}
+function audit(a){return a.map(function(x){return '<div class="auditrow">'+chip(x[0],x[1])+' <span style="font-size:12px;color:var(--mut)">'+x[2]+'</span><div style="margin-top:5px;font-size:13.5px">'+x[3]+'</div></div>';}).join('');}
+
+/* Sample content only. Every screen maps to an Available page in the product. */
 var ROLES={
-student:{name:"Rahul Sharma",sub:"CSE · Section A",pill:"Student",initials:"RS",dash:"Student Dashboard",
- nav:[["overview","Overview","🏠"],["attendance","Attendance","🗓️"],["academics","Academics","📊"],["timetable","Timetable","📅"],["assignments","Assignments","📝"],["studyhub","Study Hub","📚"],["doubts","Doubts","💬"],["resume","Resume","📄"],["skills","Skills","🛡️"],["projects","Projects","🧩"],["activities","Activities","🏆"],["internships","Internships","💼"],["placements","Placements","🏢"],["leave","Leave & OD","🏖️"],["risk","My Risk","📈"],["mentor","AI Mentor","🤖"]],
- order:["overview","attendance","academics","timetable","assignments","studyhub","doubts","resume","skills","projects","activities","internships","placements","leave","risk","mentor"],
+student:{name:"Student (sample)",sub:"Sample department · Section A",pill:"Student",dash:"Student dashboard",
+ nav:[["overview","Overview","🏠"],["attendance","Attendance","🗓️"],["academics","Academics","📊"],["assignments","Assignments","📝"],["skills","Skills","🛡️"],["projects","Projects","🧩"],["resume","Résumé","📄"],["placements","Placements","🏢"],["leave","Leave & OD","🏖️"],["mentor","AI Mentor","🤖"]],
  screens:{
-  overview:{t:"Welcome, Rahul Sharma",s:"Build a verified profile and stay placement-ready.",b:panel("📣 Latest announcements",table(["Announcement","When","Audience"],[["TCS drive registration opens Monday","2 Jul 2026",chip("Students","ok")],["Mid-sem timetable published","1 Jul 2026",chip("Everyone","info")],["Resume workshop this Friday","30 Jun 2026",chip("Students","ok")]]))+cards3([["🗓️","Attendance","Your attendance record and percentage."],["🛡️","Skills","Claim skills with proof and track verification."],["🧩","Projects","Your projects and verified contributions."]])+cards3([["📄","Resume","ATS-ready resume from verified data."],["🏢","Placements","Browse drives and check eligibility."],["🤖","AI Mentor","Ask the mentor, grounded on your profile."]])},
-  attendance:{t:"Attendance",s:"Your attendance record and percentage.",b:kpis([["86%","Percentage","c-emerald"],["142","Present","c-indigo"],["12","Absent","c-pink"],["4","Late","c-amber"]])+panel("Recent records",table(["Date","Status"],[["1 Jul 2026",chip("Present","ok")],["30 Jun 2026",chip("Present","ok")],["29 Jun 2026",chip("Late","warn")],["28 Jun 2026",chip("Absent","bad")],["27 Jun 2026",chip("Present","ok")]]))},
-  academics:{t:"Academics & Results",s:"Credit-weighted SGPA and CGPA, computed automatically from your results.",b:kpis([["8.4","CGPA","c-emerald"],["8.6","Latest SGPA","c-indigo"],["3","Semester","c-violet"],["18","Credits (sem)","c-amber"]])+panel("Semester-wise results",table(["Semester","SGPA","Credits","Status"],[["Semester 1","8.1","20",chip("Completed","ok")],["Semester 2","8.3","22",chip("Completed","ok")],["Semester 3","8.6","18",chip("Current","info")]]))+panel("Current subjects",table(["Subject","Code","Credits","Internal"],[["Data Structures","CS201","4","27 / 30"],["DBMS","CS202","4","25 / 30"],["Operating Systems","CS203","3","24 / 30"],["Maths IV","MA201","3","22 / 30"]]))},
-  timetable:{t:"📅 Timetable",s:"Your weekly class schedule.",b:panel("This week",table(["Day","09:00","10:00","11:00","12:00"],[["Mon","Data Structures","DBMS","Operating Systems","Maths IV"],["Tue","Computer Networks","DBMS Lab","DBMS Lab","AI"],["Wed","Operating Systems","Data Structures","Maths IV","Elective"],["Thu","AI","Computer Networks","DS Lab","DS Lab"],["Fri","DBMS","Operating Systems","Seminar","Mentoring"]]))},
-  assignments:{t:"Assignments",s:"Submit assignments and track grades in one place.",b:kpis([["2","Pending","c-amber"],["9","Submitted","c-emerald"],["1","Graded today","c-indigo"]])+panel("My assignments",table(["Title","Subject","Due","Status"],[["ER Diagram design","DBMS","4 Jul 2026",chip("Pending","warn")],["CPU Scheduling report","Operating Systems","6 Jul 2026",chip("Pending","warn")],["Binary trees worksheet","Data Structures","28 Jun 2026",chip("Graded 9/10","ok")],["Normalization exercise","DBMS","25 Jun 2026",chip("Submitted","info")]]))},
-  studyhub:{t:"Study Hub",s:"Course materials, notes and resources shared by your faculty.",b:cards3([["📘","Lecture notes","42 files across your 4 subjects."],["🎥","Recorded classes","18 recordings available to revise."],["📝","Question banks","Previous-year papers and solutions."]])+panel("Recently added",table(["Material","Subject","Type","Added by"],[["Transactions & Locks","DBMS",chip("PDF","info"),"Dr. Meera Nair"],["Page Replacement","Operating Systems",chip("Slides","info"),"Prof. Rao"],["AVL Trees","Data Structures",chip("Video","info"),"Dr. Meera Nair"]]))},
-  doubts:{t:"Doubt Forum",s:"Ask questions, get answers from faculty and peers — verified answers are marked.",b:kpis([["4","My questions","c-indigo"],["12","Answers received","c-emerald"],["2","Unresolved","c-amber"]])+panel("Recent threads",table(["Question","Subject","Replies","Status"],[["Difference between clustered & non-clustered index?","DBMS","3",chip("Resolved","ok")],["When does deadlock actually occur?","Operating Systems","2",chip("Resolved","ok")],["Time complexity of AVL rotation?","Data Structures","1",chip("Open","warn")]]))},
-  resume:{t:"AI Resume",s:"ATS-ready resume generated only from your verified achievements.",b:kpis([["82","ATS score","c-emerald"],["Strong","Verdict","c-indigo"],["3","Versions","c-violet"]])+panel("Matched keywords",kvc(["Python","FastAPI","REST APIs","PostgreSQL","Docker"]))+panel("Missing keywords",kvc(["Kubernetes","System Design","GraphQL"]))+panel("Suggestions",list(["Add a cloud-deployment project to cover Docker and Kubernetes.","Quantify impact in your project bullets (users, latency, cost).","Get your React skill mentor-verified to unlock front-end roles."]))},
-  skills:{t:"My Skills",s:"Claim a skill with proof. The AI scores it and a mentor verifies — only verified skills count.",b:panel("Skill claims",table(["Skill","Proof","AI score","Status"],[["Python","GitHub repo","92",chip("Verified","ok")],["FastAPI","Project + certificate","88",chip("Verified","ok")],["PostgreSQL","Course certificate","76",chip("Pending","warn")],["React","Portfolio site","64",chip("Flagged","bad")]]))},
-  projects:{t:"My Projects",s:"Add a project with proof links. A mentor verifies each contribution — only verified work counts.",b:panel("Campus Attendance API · FastAPI, PostgreSQL, Docker",'<div class="muted" style="font-size:12.5px;margin-bottom:10px">Group project · Repo linked · Demo linked</div>'+table(["Member","Contribution","AI score","Status"],[["Rahul Sharma (owner)","Backend APIs & auth","90",chip("Verified","ok")],["Priya Kumari","Database & RLS","86",chip("Verified","ok")],["Aman Mishra","Frontend","64",chip("Flagged","bad")]]))+panel("Skill Verifier (ML) · Python, scikit-learn",'<div class="muted" style="font-size:12.5px;margin-bottom:10px">Solo project · Repo linked</div>'+table(["Member","Contribution","AI score","Status"],[["Rahul Sharma (owner)","Model + API","—",chip("Pending","warn")]]))},
-  activities:{t:"Activities & Achievements",s:"Extra-curricular achievements — each backed by proof and mentor-verified.",b:panel("My activities",table(["Activity","Type","Date","Status"],[["SIH 2025 — Finalist","Hackathon","Mar 2026",chip("Verified","ok")],["Coding Club — Core member","Club","2025–26",chip("Verified","ok")],["NSS — Blood donation drive","Social","Jan 2026",chip("Verified","ok")],["Inter-college football","Sports","Feb 2026",chip("Pending","warn")]]))},
-  internships:{t:"Internships",s:"Your internship experiences, verified from offer letters and certificates.",b:kpis([["1","Completed","c-emerald"],["1","Ongoing","c-indigo"],["2","Applications","c-amber"]])+panel("My internships",table(["Company","Role","Duration","Status"],[["Startify Labs","Backend Intern","May–Jun 2026",chip("Ongoing","info")],["CodeWorks","Web Dev Intern","Dec 2025",chip("Verified","ok")]]))},
-  placements:{t:"Placements",s:"Browse open drives, check your eligibility on verified data, and apply.",b:panel("TCS · Software Engineer · Bangalore · 7 LPA",kvc(["Min CGPA: 7","Min attendance: 75%","Min projects: 1","Skills: Python, DBMS","Deadline: 10 Jul 2026"])+'<div style="margin-top:10px">'+chip("You are eligible","ok")+'</div>')+panel("Infosys · Systems Engineer · Pune · 5 LPA",kvc(["Min CGPA: 6.5","Min attendance: 70%","Min projects: 2"])+'<div style="margin-top:10px">'+chip("Not eligible — needs 2 verified projects","bad")+'</div>')},
-  leave:{t:"Leave & OD",s:"Apply for leave or on-duty and track approvals from your faculty.",b:kpis([["1","Pending","c-amber"],["5","Approved","c-emerald"],["18","Leave balance","c-indigo"]])+panel("My requests",table(["Type","From","To","Reason","Status"],[[chip("OD","info"),"3 Jul","3 Jul","SIH finals",chip("Pending","warn")],[chip("Leave","neutral"),"20 Jun","22 Jun","Medical",chip("Approved","ok")],[chip("OD","info"),"12 Jun","12 Jun","Workshop",chip("Approved","ok")]]))},
-  risk:{t:"My Risk",s:"An early-warning view so you can fix problems before they hurt your placement chances.",b:kpis([["Low","Risk level","c-emerald"],["86%","Attendance","c-indigo"],["8.4","CGPA","c-violet"]])+panel("Risk factors",bar("Attendance",86)+bar("Academics (CGPA)",84)+bar("Verified skills",70,"linear-gradient(90deg,#f59e0b,#f97316)")+bar("Assignment submission",90))+panel("Suggestions",list(["Get PostgreSQL and React skills mentor-verified to lift your skills score.","Keep attendance above 85% to stay eligible for all drives."]))},
-  mentor:{t:"AI Career Mentor",s:"Grounded only on your verified profile — skills, projects, attendance, and CGPA.",b:chat([["u","What is my skill gap for a backend role?"],["b","From your verified profile, Python and FastAPI are both mentor-verified and strong. For backend roles, add depth in System Design and containerization. Your React skill is still flagged, so it will not count yet — ship one Dockerized project and get it verified."],["u","Which jobs suit my verified projects?"],["b","Your verified Campus Attendance API (FastAPI + PostgreSQL) maps well to Backend Engineer and API Developer roles. You already meet the bar for the TCS Software Engineer drive."]])}
+  overview:{t:"Student overview",s:"Announcements and shortcuts to everything a student uses day to day.",b:panel("Latest announcements",table(["Announcement","Audience"],[["Mid-semester timetable published",chip("Everyone","info")],["Résumé workshop this week",chip("Students","ok")],["New placement drive open for applications",chip("Students","ok")]]))+cards3([["Attendance","Your record and percentage."],["Skills & projects","Add evidence and track verification."],["Placements","See drives and your eligibility."]])},
+  attendance:{t:"Attendance",s:"Your attendance record, as marked by your teachers.",b:kpis([["84%","Attendance (sample)","c-ok"],["126","Present","c-info"],["20","Absent","c-bad"],["4","Late","c-warn"]])+panel("Recent records",table(["Date","Subject","Status"],[["Monday","Data Structures",chip("Present","ok")],["Monday","Database Systems",chip("Present","ok")],["Friday","Operating Systems",chip("Late","warn")],["Thursday","Mathematics",chip("Absent","bad")]]))},
+  academics:{t:"Academics & results",s:"Semester results with SGPA and CGPA.",b:kpis([["7.9","CGPA (sample)","c-ok"],["8.1","Latest SGPA","c-info"],["3","Semester","c-warn"]])+panel("Semester results",table(["Semester","SGPA","Credits"],[["Semester 1","7.6","20"],["Semester 2","8.0","22"],["Semester 3","8.1","18"]]))},
+  assignments:{t:"Assignments",s:"Submit work and see grades and feedback from your teachers.",b:panel("My assignments",table(["Title","Subject","Status"],[["ER diagram design","Database Systems",chip("Pending","warn")],["Scheduling report","Operating Systems",chip("Submitted","info")],["Trees worksheet","Data Structures",chip("Graded 9 / 10","ok")]]))},
+  skills:{t:"Skills",s:"Claim a skill with evidence. A teacher verifies or flags it. Any AI score is advisory; the teacher decides.",b:panel("Skill claims",table(["Skill","Evidence","Status"],[["Python","Project repository",chip("Verified","ok")],["SQL","Course certificate",chip("Awaiting review","warn")],["Web development","Portfolio link",chip("Flagged · add evidence","bad")]]))},
+  projects:{t:"Projects",s:"Add projects with proof links. Each team member's contribution is reviewed separately.",b:panel("Attendance tracker API (sample project)",table(["Team member","Contribution","Status"],[["You","Backend and authentication",chip("Verified","ok")],["Student B","Database design",chip("Verified","ok")],["Student C","Front end",chip("Awaiting review","warn")]]))},
+  resume:{t:"Résumé",s:"Build a résumé from your records and check it against a job description's keywords.",b:kpis([["72","ATS keyword match (sample)","c-ok"]])+panel("Matched keywords",kvc(["Python","REST APIs","SQL","Git"]))+panel("Missing keywords",kvc(["Docker","Unit testing"]))+note("The check compares keywords. It is a guide, not a prediction of any hiring decision.")},
+  placements:{t:"Placements",s:"Open drives and whether you meet the criteria the placement team set.",b:panel("Sample Company A · Software Engineer",kvc(["Min CGPA 7.0","Min attendance 75%","Verified projects 1","Skills: Python, SQL"])+'<div style="margin-top:10px">'+chip("You are eligible","ok")+'</div>')+panel("Sample Company B · Analyst",kvc(["Min CGPA 7.5","Min attendance 80%","Verified projects 2"])+'<div style="margin-top:10px">'+chip("Not eligible: needs 2 verified projects","bad")+'</div>')},
+  leave:{t:"Leave & OD",s:"Request leave or on-duty and follow the decision.",b:panel("My requests",table(["Type","Dates","Reason","Status"],[[chip("OD","info"),"Next Friday","Hackathon",chip("Pending","warn")],[chip("Leave","neutral"),"Last week","Medical",chip("Approved","ok")]]))},
+  mentor:{t:"AI Mentor",s:"Career questions answered from your own records.",b:chat([["u","What should I work on for backend roles?"],["b","Your Python skill is verified. Your SQL claim is still awaiting review, so it may not count yet. A small project that uses a database and tests would add evidence for both."]])+note("AI suggestions can be incomplete or wrong. Check important decisions with a teacher or your placement team.")}
  }
 },
-teacher:{name:"Dr. Meera Nair",sub:"Faculty · Computer Science",pill:"Teacher",initials:"MN",dash:"Teacher Dashboard",
- nav:[["overview","Overview","🏠"],["verify","Verifications","✅"],["attendance","Attendance","🗓️"],["faceenroll","Face Enroll","🧑"],["faceatt","Face Attendance","📸"],["assignments","Assignments","📝"],["studyhub","Study Hub","📚"],["doubts","Doubts","💬"],["timetable","Timetable","📅"],["gradebook","Gradebook","📗"],["analytics","Analytics","📈"],["leave","Leave Approvals","🏖️"]],
- order:["overview","verify","attendance","faceenroll","faceatt","assignments","studyhub","doubts","timetable","gradebook","analytics","leave"],
+teacher:{name:"Teacher (sample)",sub:"Sample department",pill:"Teacher",dash:"Teacher dashboard",
+ nav:[["overview","Overview","🏠"],["verify","Verify queue","✅"],["attendance","Attendance","🗓️"],["assignments","Assignments","📝"],["gradebook","Gradebook","📒"],["analytics","Analytics","📈"],["leave","Leave & OD","🏖️"]],
  screens:{
-  overview:{t:"Welcome, Dr. Meera Nair",s:"Verify student work, run attendance, and track your classes.",b:kpis([["12","Pending verifications","c-amber"],["88%","Class attendance","c-emerald"],["3","Classes today","c-indigo"],["6","Open doubts","c-pink"]])+cards3([["✅","Verifications","Approve or flag student skills & projects."],["📸","Face Attendance","Run a face-recognition attendance session."],["📈","Analytics","See at-risk students and subject trends."]])},
-  verify:{t:"Verifications",s:"Approve or flag student skills and project contributions — this is what powers the verified-data moat.",b:kpis([["12","Pending","c-amber"],["148","Approved","c-emerald"],["9","Flagged","c-pink"]])+panel("Pending queue",table(["Student","Item","Type","AI score","Action"],[["Rahul Sharma","PostgreSQL","Skill","76",chip("Review","warn")],["Priya Kumari","Campus Attendance API","Project","86",chip("Review","warn")],["Aman Mishra","React","Skill","64",chip("Likely flag","bad")],["Neha Gupta","SIH Finalist","Activity","90",chip("Review","warn")]]))},
-  attendance:{t:"Class Attendance",s:"Mark and monitor attendance for your classes.",b:kpis([["88%","Class average","c-emerald"],["58","Present today","c-indigo"],["4","Absent","c-pink"]])+panel("By class",bar("CSE-A · Data Structures",91)+bar("CSE-A · DBMS",88)+bar("CSE-B · DBMS",83)+bar("CSE-A · Operating Systems",79,"linear-gradient(90deg,#f59e0b,#f97316)"))},
-  faceenroll:{t:"Face Enrollment",s:"Enroll student faces once — embeddings are stored securely for recognition.",b:kpis([["58 / 62","Enrolled","c-emerald"],["4","Pending","c-amber"],["512","Embedding dims","c-indigo"]])+panel("Not yet enrolled",table(["Student","Roll no","Status"],[["Aman Mishra","CSE-A 21",chip("Pending","warn")],["Neha Gupta","CSE-A 27",chip("Pending","warn")],["Kabir Singh","CSE-A 33",chip("Pending","warn")],["Sara Khan","CSE-A 41",chip("Pending","warn")]]))},
-  faceatt:{t:"Face Attendance Session",s:"Point the camera at the class — recognized students are marked present automatically.",b:kpis([["Live","Session","c-emerald"],["54","Recognized","c-indigo"],["4","Unmatched","c-amber"]])+panel("Recognition log",table(["Time","Student","Confidence","Result"],[["09:01:12","Rahul Sharma","0.94",chip("Present","ok")],["09:01:15","Priya Kumari","0.91",chip("Present","ok")],["09:01:19","Unknown","0.42",chip("Unmatched","warn")],["09:01:23","Kabir Singh","0.88",chip("Present","ok")]]))},
-  assignments:{t:"Assignments",s:"Create assignments, collect submissions, and grade them.",b:kpis([["3","Active","c-indigo"],["41","Submissions","c-emerald"],["7","To grade","c-amber"]])+panel("My assignments",table(["Title","Class","Due","Submissions","Status"],[["ER Diagram design","CSE-A DBMS","4 Jul 2026","18 / 30",chip("Open","info")],["CPU Scheduling report","CSE-A OS","6 Jul 2026","9 / 30",chip("Open","info")],["Binary trees worksheet","CSE-A DS","28 Jun 2026","30 / 30",chip("Grading","warn")]]))},
-  studyhub:{t:"Study Hub",s:"Upload and manage course materials for your students.",b:kpis([["42","Materials","c-indigo"],["3","Subjects","c-violet"],["310","Downloads","c-emerald"]])+panel("My uploads",table(["Material","Subject","Type","Downloads"],[["Transactions & Locks","DBMS",chip("PDF","info"),"86"],["AVL Trees","Data Structures",chip("Video","info"),"74"],["Normalization notes","DBMS",chip("PDF","info"),"63"]]))},
-  doubts:{t:"Doubt Forum",s:"Answer student questions — your answers are marked as faculty-verified.",b:kpis([["6","Unanswered","c-amber"],["38","Answered","c-emerald"],["4.8","Avg rating","c-indigo"]])+panel("Needs your answer",table(["Question","Subject","Asked by","Age"],[["Time complexity of AVL rotation?","Data Structures","Rahul Sharma","2h"],["How to pick isolation level?","DBMS","Priya Kumari","5h"],["Difference: paging vs segmentation?","Operating Systems","Kabir Singh","1d"]]))},
-  timetable:{t:"📅 My Timetable",s:"Your teaching schedule for the week.",b:panel("This week",table(["Day","09:00","10:00","11:00"],[["Mon","DBMS (CSE-A)","—","DBMS (CSE-B)"],["Tue","DBMS Lab (CSE-A)","DBMS Lab (CSE-A)","—"],["Wed","Data Structures (CSE-A)","—","Mentoring"],["Thu","—","DBMS (CSE-A)","DS Lab (CSE-A)"],["Fri","DBMS (CSE-A)","Seminar","—"]]))},
-  gradebook:{t:"Gradebook",s:"Internal marks and grades for your classes.",b:panel("CSE-A · DBMS · Internal 1",table(["Student","Marks","Grade"],[["Rahul Sharma","25 / 30",chip("A","ok")],["Priya Kumari","28 / 30",chip("A+","ok")],["Aman Mishra","17 / 30",chip("C","warn")],["Neha Gupta","22 / 30",chip("B","info")],["Kabir Singh","14 / 30",chip("D","bad")]]))},
-  analytics:{t:"Class Analytics",s:"Spot trends and at-risk students early.",b:panel("Average score by subject",bar("Data Structures",82)+bar("DBMS",78)+bar("Operating Systems",71,"linear-gradient(90deg,#f59e0b,#f97316)"))+panel("At-risk students",table(["Student","Attendance","Avg score","Risk"],[["Aman Mishra","68%","56",chip("High","bad")],["Neha Gupta","74%","63",chip("Medium","warn")],["Kabir Singh","71%","52",chip("High","bad")]]))},
-  leave:{t:"Leave Approvals",s:"Review and act on leave and on-duty requests from your students.",b:kpis([["3","Pending","c-amber"],["22","Approved","c-emerald"],["2","Rejected","c-pink"]])+panel("Pending requests",table(["Student","Type","Dates","Reason","Action"],[["Rahul Sharma",chip("OD","info"),"3 Jul","SIH finals",chip("Review","warn")],["Priya Kumari",chip("Leave","neutral"),"5–6 Jul","Family function",chip("Review","warn")],["Sara Khan",chip("OD","info"),"7 Jul","Paper presentation",chip("Review","warn")]]))}
+  overview:{t:"Teacher overview",s:"Verification, attendance, assignments and class follow-up.",b:cards3([["Verify queue","Review student skills and project contributions."],["Attendance","Mark attendance for your classes."],["Analytics","See students who may need support."]])},
+  verify:{t:"Verify queue",s:"Verify or flag student evidence. The AI score is a suggestion only; you decide.",b:panel("Awaiting review",table(["Student","Item","Type","AI suggestion","Decision"],[["Student A","SQL","Skill","Advisory",chip("Review","warn")],["Student B","Attendance tracker API","Project","Advisory",chip("Review","warn")],["Student C","Hackathon participation","Activity","—",chip("Review","warn")]]))},
+  attendance:{t:"Mark attendance",s:"Mark each student present, absent or late for the class.",b:panel("Section A · Database Systems",table(["Student","Status"],[["Student A",chip("Present","ok")],["Student B",chip("Present","ok")],["Student C",chip("Late","warn")],["Student D",chip("Absent","bad")]]))},
+  assignments:{t:"Assignments",s:"Create assignments, collect submissions and grade them.",b:panel("My assignments",table(["Title","Section","Submissions","Status"],[["ER diagram design","Section A","18 / 30",chip("Open","info")],["Trees worksheet","Section A","30 / 30",chip("Grading","warn")]]))},
+  gradebook:{t:"Gradebook",s:"Internal marks for your classes.",b:panel("Section A · Internal 1",table(["Student","Marks"],[["Student A","25 / 30"],["Student B","28 / 30"],["Student C","17 / 30"]]))},
+  analytics:{t:"Class analytics",s:"Attendance and marks together, to find students who may need support early.",b:panel("May need support",table(["Student","Attendance","Average marks"],[["Student C","68%","56%"],["Student D","71%","52%"]]))},
+  leave:{t:"Leave & OD requests",s:"Approve or reject requests from your students.",b:panel("Pending",table(["Student","Type","Dates","Action"],[["Student A",chip("OD","info"),"Next Friday",chip("Review","warn")],["Student B",chip("Leave","neutral"),"Two days",chip("Review","warn")]]))}
  }
 },
-tpo:{name:"Placement Cell",sub:"Training & Placement Office",pill:"TPO",initials:"PC",dash:"Placement Dashboard",
- nav:[["overview","Overview","🏠"],["drives","Drives","🏢"],["analytics","Analytics","📈"],["applications","Applications","📥"],["recruiters","Recruiters","🤝"]],
- order:["overview","drives","analytics","applications","recruiters"],
+tpo:{name:"Placement team (sample)",sub:"Training & placement office",pill:"Placement team",dash:"Placement dashboard",
+ nav:[["overview","Overview","🏠"],["drives","Drives","🏢"],["applications","Applications","📨"],["recruiters","Recruiters","🤝"]],
  screens:{
-  overview:{t:"Placement Overview",s:"Manage drives, track applications, and report placement outcomes on verified data.",b:kpis([["3","Active drives","c-indigo"],["212","Eligible students","c-emerald"],["148","Applications","c-violet"],["71%","Placement rate","c-amber"]])+cards3([["🏢","Drives","Create drives with eligibility rules."],["📥","Applications","See ranked, verified applicants."],["🤝","Recruiters","Companies visiting campus."]])},
-  drives:{t:"Placement Drives",s:"Open drives with eligibility computed from verified student data.",b:panel("Active drives",table(["Company","Role","CTC","Eligible","Status"],[["TCS","Software Engineer","7 LPA","212",chip("Open","ok")],["Infosys","Systems Engineer","5 LPA","186",chip("Open","ok")],["KPMG","Analyst","6.5 LPA","94",chip("Closing soon","warn")]]))},
-  analytics:{t:"Placement Analytics",s:"Placement rate by department — computed from verified offers.",b:panel("Placement rate by department",bar("Computer Science",82)+bar("Information Tech",76)+bar("Electronics",64,"linear-gradient(90deg,#f59e0b,#f97316)")+bar("Mechanical",51,"linear-gradient(90deg,#f59e0b,#f97316)"))+kpis([["11.2 LPA","Highest CTC","c-emerald"],["6.1 LPA","Average CTC","c-indigo"],["38","Recruiters","c-violet"]])},
-  applications:{t:"Applications · TCS",s:"Applicants ranked on verified profile strength — no self-reported inflation.",b:panel("Ranked applicants",table(["Rank","Student","CGPA","Verified skills","Status"],[["1","Priya Kumari","9.1","6",chip("Shortlisted","ok")],["2","Rahul Sharma","8.4","4",chip("Shortlisted","ok")],["3","Sara Khan","8.2","4",chip("Under review","info")],["4","Kabir Singh","7.3","2",chip("Under review","info")]]))},
-  recruiters:{t:"Recruiters",s:"Companies engaged with your campus this season.",b:panel("Visiting companies",table(["Company","Roles","Drives","Offers made"],[["TCS","Software Engineer","1","24"],["Infosys","Systems Engineer","1","18"],["KPMG","Analyst","1","9"],["Acme Corp","Backend Engineer","1","3"]]))}
+  overview:{t:"Placement overview",s:"Drives, applications and recruiters in one place.",b:cards3([["Drives","Create drives with eligibility criteria."],["Applications","Review who applied to each drive."],["Recruiters","Invite recruiters to the portal."]])},
+  drives:{t:"Drives",s:"Each drive carries the criteria students must meet to apply.",b:panel("Drives",table(["Company","Role","Criteria","Status"],[["Sample Company A","Software Engineer","CGPA 7.0 · attendance 75%",chip("Open","ok")],["Sample Company B","Analyst","CGPA 7.5 · 2 verified projects",chip("Open","ok")]]))},
+  applications:{t:"Applications · Sample Company A",s:"Applicants with their verified records, for the placement team to shortlist.",b:panel("Applicants",table(["Student","CGPA","Verified skills","Status"],[["Student A","8.1","3",chip("Shortlisted","ok")],["Student B","7.6","2",chip("Applied","info")],["Student C","7.2","1",chip("Applied","info")]]))},
+  recruiters:{t:"Recruiters",s:"Recruiters join only through an invitation from the institute.",b:panel("Recruiter accounts",table(["Recruiter","Company","Status"],[["Recruiter 1","Sample Company A",chip("Active","ok")],["Recruiter 2","Sample Company B",chip("Invited","warn")]]))}
  }
 },
-recruiter:{name:"Acme Corp",sub:"Recruiting Partner",pill:"Recruiter",initials:"AC",dash:"Recruiter Dashboard",
- nav:[["overview","Overview","🏠"],["candidates","Candidates","👥"],["offers","Offers","📜"]],
- order:["overview","candidates","offers"],
+recruiter:{name:"Recruiter (sample)",sub:"Sample Company A",pill:"Recruiter",dash:"Recruiter portal",
+ nav:[["candidates","Candidates","👥"],["offers","Offers","📜"]],
  screens:{
-  overview:{t:"Welcome, Acme Corp",s:"Shortlist candidates on verified skills and projects — no unverifiable claims.",b:kpis([["48","Matched candidates","c-indigo"],["12","Shortlisted","c-emerald"],["3","Offers","c-violet"]])+cards3([["👥","Candidates","Browse verified-only profiles."],["✅","Verified data","Every skill & project is faculty-checked."],["📜","Offers","Track offers you have extended."]])},
-  candidates:{t:"Candidates",s:"Only verified skills and projects are shown — what you see is what is real.",b:panel("Matched for Backend Engineer",table(["Candidate","CGPA","Verified skills","Verified projects","Match"],[["Priya Kumari","9.1","Python, FastAPI, PostgreSQL","2",chip("94%","ok")],["Rahul Sharma","8.4","Python, FastAPI","1",chip("88%","ok")],["Sara Khan","8.2","Java, SQL","1",chip("73%","info")]]))},
-  offers:{t:"Offers",s:"Offers you have extended and their current status.",b:kpis([["3","Extended","c-indigo"],["1","Accepted","c-emerald"],["1","Declined","c-pink"]])+panel("Offer status",table(["Candidate","Role","CTC","Status"],[["Priya Kumari","Backend Engineer","9 LPA",chip("Accepted","ok")],["Rahul Sharma","Backend Engineer","8.5 LPA",chip("Extended","warn")],["Neha Gupta","QA Engineer","6 LPA",chip("Declined","bad")]]))}
+  candidates:{t:"Candidates",s:"Candidates for your drives, with skills and projects their institute has verified.",b:panel("Software Engineer",table(["Candidate","CGPA","Verified skills","Verified projects"],[["Student A","8.1","Python, SQL","2"],["Student B","7.6","Python","1"]]))},
+  offers:{t:"Offers",s:"Offers you have made and their status.",b:panel("Offers",table(["Candidate","Role","Status"],[["Student A","Software Engineer",chip("Accepted","ok")],["Student B","Software Engineer",chip("Extended","warn")]]))}
  }
 },
-admin:{name:"System Admin",sub:"Demo Institute",pill:"Admin",initials:"SA",dash:"Admin Dashboard",
- nav:[["overview","Overview","🏠"],["institute","Institute","🏛️"],["users","Users","👤"],["departments","Departments","🏫"],["announcements","Announcements","📣"],["calendar","Calendar","📅"],["analytics","Analytics","📈"],["placementstats","Placement Stats","🎯"],["audit","Audit Log","🧾"]],
- order:["overview","institute","users","departments","announcements","calendar","analytics","placementstats","audit"],
+admin:{name:"Administrator (sample)",sub:"Sample institute",pill:"Admin",dash:"Admin dashboard",
+ nav:[["overview","Overview","🏠"],["departments","Departments","🏫"],["users","Users","👤"],["announcements","Announcements","📣"],["audit","Audit log","🧾"]],
  screens:{
-  overview:{t:"Admin Overview",s:"Run the institute — users, departments, and role-based access, all tenant-isolated.",b:kpis([["842","Users","c-indigo"],["8","Departments","c-violet"],["3 / 12","Active drives","c-amber"],["99.9%","Uptime","c-emerald"]])+cards3([["🏛️","Institute","Institute-wide configuration & counts."],["👤","Users","Manage users and role assignments."],["🧾","Audit Log","Every sensitive action is logged."]])},
-  institute:{t:"Institute",s:"High-level configuration and headcount for Demo Institute.",b:kpis([["842","Total users","c-indigo"],["760","Students","c-emerald"],["64","Teachers","c-violet"],["6","TPOs","c-amber"]])+panel("Structure",kvc(["8 departments","24 sections","3 of 12 drives active","Tenant: demo (RLS-isolated)"]))},
-  users:{t:"Users",s:"Manage accounts and role-based access across the institute.",b:kpis([["842","Total","c-indigo"],["7","Added this week","c-emerald"],["2","Suspended","c-pink"]])+panel("Recent users",table(["Name","Role","Department","Status"],[["Rahul Sharma",chip("Student","info"),"CSE",chip("Active","ok")],["Dr. Meera Nair",chip("Teacher","neutral"),"CSE",chip("Active","ok")],["Placement Cell",chip("TPO","neutral"),"—",chip("Active","ok")],["Old Account",chip("Student","info"),"ECE",chip("Suspended","bad")]]))},
-  departments:{t:"Departments",s:"Departments and their heads.",b:panel("All departments",table(["Department","Sections","Students","HOD"],[["Computer Science","4","210","Dr. S. Verma"],["Information Tech","3","168","Dr. A. Iyer"],["Electronics","3","152","Dr. P. Rao"],["Mechanical","3","128","Dr. R. Menon"]]))},
-  announcements:{t:"Announcements",s:"Broadcast to the whole institute or specific roles.",b:kpis([["18","This month","c-indigo"],["3","Scheduled","c-amber"],["760","Reached","c-emerald"]])+panel("Recent",table(["Title","Audience","Date","Status"],[["TCS drive registration opens",chip("Students","info"),"2 Jul 2026",chip("Sent","ok")],["Mid-sem timetable published",chip("Everyone","neutral"),"1 Jul 2026",chip("Sent","ok")],["Faculty meeting agenda",chip("Teachers","neutral"),"5 Jul 2026",chip("Scheduled","warn")]]))},
-  calendar:{t:"Academic Calendar",s:"Institute-wide academic and placement events.",b:panel("Upcoming events",table(["Date","Event","Type"],[["4 Jul 2026","TCS drive — online test",chip("Placement","info")],["8 Jul 2026","Mid-semester exams begin",chip("Academic","neutral")],["15 Jul 2026","Resume workshop",chip("Training","ok")],["22 Jul 2026","Infosys campus drive",chip("Placement","info")]]))},
-  analytics:{t:"Institute Analytics",s:"Attendance and engagement across departments.",b:panel("Average attendance by department",bar("Computer Science",88)+bar("Information Tech",85)+bar("Electronics",79)+bar("Mechanical",72,"linear-gradient(90deg,#f59e0b,#f97316)"))+kpis([["83%","Institute average","c-emerald"],["760","Active students","c-indigo"],["64","Active teachers","c-violet"]])},
-  placementstats:{t:"Placement Stats",s:"Placed students by department — from verified offer data.",b:panel("Placed by department",bar("Computer Science",82)+bar("Information Tech",76)+bar("Electronics",64,"linear-gradient(90deg,#f59e0b,#f97316)")+bar("Mechanical",51,"linear-gradient(90deg,#f59e0b,#f97316)"))+kpis([["71%","Overall placed","c-emerald"],["11.2 LPA","Highest CTC","c-indigo"],["6.1 LPA","Average CTC","c-violet"]])},
-  audit:{t:"Audit Log",s:"Every sensitive action is recorded for accountability.",b:audit([["Verify","ok","2 Jul 2026 · 10:42","Dr. Meera Nair approved skill 'Python' for Rahul Sharma","role: teacher · ip: 10.0.2.14"],["Login","info","2 Jul 2026 · 09:01","Placement Cell signed in","role: tpo · ip: 10.0.2.31"],["Drive","neutral","1 Jul 2026 · 16:20","TCS drive created with eligibility rules","role: tpo"],["Flag","bad","1 Jul 2026 · 14:05","Skill 'React' flagged for Aman Mishra","role: teacher"],["Role","warn","30 Jun 2026 · 11:12","Account suspended by admin","role: admin"]])}
+  overview:{t:"Administration",s:"Set up the institute, manage people and roles, and review what changed.",b:cards3([["Departments","Departments, sections and subjects."],["Users","Roles, bulk import, invitations and approvals."],["Audit log","Sensitive actions are recorded."]])},
+  departments:{t:"Departments",s:"The institute's structure.",b:panel("Departments",table(["Department","Sections","Subjects"],[["Sample Department 1","3","12"],["Sample Department 2","2","10"]]))},
+  users:{t:"Users",s:"Manage accounts and roles. Student sign-up requests wait here for approval.",b:panel("Users",table(["User","Role","Status"],[["Student A",chip("Student","info"),chip("Active","ok")],["Teacher 1",chip("Teacher","neutral"),chip("Active","ok")],["Student E",chip("Student","info"),chip("Awaiting approval","warn")]]))},
+  announcements:{t:"Announcements",s:"Publish to the whole institute or to specific roles.",b:panel("Recent",table(["Title","Audience","Status"],[["Mid-semester timetable",chip("Everyone","neutral"),chip("Published","ok")],["Placement drive open",chip("Students","info"),chip("Published","ok")]]))},
+  audit:{t:"Audit log",s:"A record of sensitive actions for accountability.",b:audit([["Verify","ok","Today","A teacher verified a skill claim"],["Role","warn","Yesterday","An administrator changed a user's role"],["Drive","neutral","This week","The placement team created a drive"]])}
  }
 }};
-var PLAYLIST=[],cur=0,playing=true,timer=null,CURSCOPE="full";
-function buildPlaylist(scope){var out=[];var rs=(scope==="full")?["student","teacher","tpo","recruiter","admin"]:[scope];rs.forEach(function(r){ROLES[r].order.forEach(function(k){out.push({role:r,key:k});});});return out;}
-function render(){
+
+var ROLE_ORDER=["student","teacher","tpo","recruiter","admin"];
+var STEP_MS=5200;
+var reduceMotion=window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+var PLAYLIST=[],cur=0,playing=!reduceMotion,timer=null;
+function buildPlaylist(scope){var out=[];var rs=(scope==="full")?ROLE_ORDER:[scope];rs.forEach(function(r){ROLES[r].nav.forEach(function(n){out.push({role:r,key:n[0]});});});return out;}
+function render(moveFocus){
   var e=PLAYLIST[cur];var role=ROLES[e.role];var sc=role.screens[e.key];
-  var nav=role.nav.map(function(it){var k=it[0],label=it[1],icon=it[2];var on=(k===e.key)?" on":"";var has=!!role.screens[k];return '<div class="sitem'+on+'" data-r="'+e.role+'" data-k="'+k+'"'+(has?'':' data-x="1"')+'><span class="em">'+icon+'</span>'+label+'</div>';}).join('');
+  var nav=role.nav.map(function(it){var cur2=(it[0]===e.key)?' aria-current="step"':'';return '<li><button type="button" class="sitem"'+cur2+' data-r="'+e.role+'" data-k="'+it[0]+'"><span class="em" aria-hidden="true">'+it[2]+'</span>'+esc(it[1])+'</button></li>';}).join('');
   var side=document.getElementById("side");
-  side.innerHTML='<div class="sbrand"><span class="logo" style="width:26px;height:26px;font-size:13px">C</span>Campus AI</div><div class="snav">'+nav+'</div><div class="suser"><b style="color:var(--tx)">'+role.name+'</b><br>'+role.sub+'</div>';
-  side.querySelectorAll(".sitem").forEach(function(el){if(!el.getAttribute("data-x")){el.onclick=function(){jump(el.getAttribute("data-r"),el.getAttribute("data-k"));};}});
+  side.innerHTML='<div class="sbrand"><span class="logo" aria-hidden="true">C</span>Campus AI</div><ul class="snav">'+nav+'</ul><div class="suser"><b style="color:var(--tx)">'+esc(role.name)+'</b><br>'+esc(role.sub)+'</div>';
+  side.querySelectorAll(".sitem").forEach(function(el){el.onclick=function(){jump(el.getAttribute("data-r"),el.getAttribute("data-k"));};});
   document.getElementById("apptitle").textContent=role.dash;
-  document.getElementById("selrole").value=e.role;
   document.getElementById("rolepill").textContent=role.pill;
-  document.getElementById("av").textContent=role.initials;
   var scr=document.getElementById("screen");
-  scr.innerHTML='<div class="fade"><div class="sh">'+sc.t+'</div><div class="ssub">'+sc.s+'</div>'+sc.b+'</div>';
+  scr.innerHTML='<div class="fade"><h2 class="sh">'+sc.t+'</h2><p class="ssub">'+sc.s+'</p>'+sc.b+'</div>';
   scr.scrollTop=0;
-  document.getElementById("pstep").textContent="Step "+(cur+1)+" / "+PLAYLIST.length+" · "+role.pill;
+  if(moveFocus)scr.focus({preventScroll:true});
+  document.getElementById("pstep").textContent="Step "+(cur+1)+" of "+PLAYLIST.length+" · "+role.pill;
   document.getElementById("ptitle").textContent=sc.t;
-  document.getElementById("psub").textContent=sc.s;
   document.getElementById("pfill").style.width=((cur+1)/PLAYLIST.length*100)+"%";
 }
-function schedule(){clearTimeout(timer);if(!playing)return;timer=setTimeout(function(){cur=(cur+1)%PLAYLIST.length;render();schedule();},4600);}
-function togglePlay(){playing=!playing;document.getElementById("pbtn").textContent=playing?"⏸":"▶";schedule();}
-function next2(){cur=(cur+1)%PLAYLIST.length;render();schedule();}
-function prev(){cur=(cur-1+PLAYLIST.length)%PLAYLIST.length;render();schedule();}
-function jump(r,k){var i=-1;for(var j=0;j<PLAYLIST.length;j++){if(PLAYLIST[j].role===r&&PLAYLIST[j].key===k){i=j;break;}}if(i>=0){cur=i;render();schedule();}}
-function switchRole(r){CURSCOPE=r;PLAYLIST=buildPlaylist(r);cur=0;render();schedule();}
-function toggleTheme(){var r=document.getElementById("tourRoot");if(r.getAttribute("data-theme")==="light"){r.removeAttribute("data-theme");document.getElementById("tbtn").textContent="☀";}else{r.setAttribute("data-theme","light");document.getElementById("tbtn").textContent="🌙";}}
+function syncPlayButton(){var b=document.getElementById("pbtn");b.textContent=playing?"❚❚":"▶";b.setAttribute("aria-label",playing?"Pause tour":"Play tour");}
+function schedule(){clearTimeout(timer);if(!playing||document.hidden)return;timer=setTimeout(function(){cur=(cur+1)%PLAYLIST.length;render(false);schedule();},STEP_MS);}
+function togglePlay(){playing=!playing;syncPlayButton();schedule();}
+function step(d,focus){cur=(cur+d+PLAYLIST.length)%PLAYLIST.length;render(focus);schedule();}
+function jump(r,k){for(var j=0;j<PLAYLIST.length;j++){if(PLAYLIST[j].role===r&&PLAYLIST[j].key===k){cur=j;render(true);schedule();return;}}}
 function getParam(n){var m=new RegExp("[?&]"+n+"=([^&]+)").exec(location.search);return m?decodeURIComponent(m[1]):null;}
+document.getElementById("pbtn").onclick=togglePlay;
+document.getElementById("prevBtn").onclick=function(){step(-1,false);};
+document.getElementById("nextBtn").onclick=function(){step(1,false);};
+document.addEventListener("visibilitychange",schedule);
+document.addEventListener("keydown",function(ev){
+  if(ev.key==="Escape"&&window.parent!==window){try{window.parent.postMessage({type:"campus-ai-tour:escape"},location.origin);}catch(e){}}
+});
+/* Theme: an explicit ?theme= wins; otherwise follow the embedding page (same
+   origin) and keep following it when the visitor toggles the site theme. */
+function applyTheme(t){document.getElementById("tourRoot").setAttribute("data-theme",t==="dark"?"dark":"light");}
 (function(){
-  var scope=(getParam("tour")||getParam("role")||"full").toLowerCase();
+  var explicit=getParam("theme");
+  if(explicit){applyTheme(explicit);return;}
+  var host=null;
+  try{if(window.parent!==window)host=window.parent.document.documentElement;}catch(e){host=null;}
+  if(!host){applyTheme(window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light");return;}
+  var sync=function(){applyTheme(host.classList.contains("dark")?"dark":"light");};
+  sync();
+  try{new window.parent.MutationObserver(sync).observe(host,{attributes:true,attributeFilter:["class"]});}catch(e){}
+})();
+(function(){
+  var scope=(getParam("tour")||"full").toLowerCase();
   if(!ROLES[scope]&&scope!=="full")scope="full";
-  if(getParam("theme")==="light")toggleTheme();
-  CURSCOPE=scope;PLAYLIST=buildPlaylist(scope);cur=0;playing=true;render();schedule();
+  PLAYLIST=buildPlaylist(scope);cur=0;syncPlayButton();render(false);schedule();
 })();
 </script>
 </body>

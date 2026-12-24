@@ -24,7 +24,7 @@ import pytest
 
 
 
-from flowkit import EMAIL_DOMAIN, MARK, Actor, _d  # noqa: E402,F401
+from flowkit import EMAIL_DOMAIN, MARK, Actor, _d, allow_ai  # noqa: E402,F401
 
 
 @pytest.fixture(autouse=True)
@@ -173,6 +173,11 @@ def test_flow2_ai_proof_score_is_persisted_with_mocked_worker(campus, sql, monke
         return _Resp()
 
     monkeypatch.setattr(ai_client, "_worker_request", fake_worker)
+    # No AI consent: the claim is saved, nothing is sent (Milestone 2, decision D).
+    allow_ai(campus.a.student2, allowed=False)
+    unscored = _claim(campus.a.student2, "Docker")
+    assert calls == [] and _skill_row(sql, campus.a.tenant, unscored["id"]) == [{"ai_score": None}]
+    allow_ai(campus.a.student)
     skill = _claim(campus.a.student, "Docker")
     stored = sql("SELECT ai_score FROM skills WHERE id = :i", {"i": skill["id"]},
                  tenant=campus.a.tenant)
@@ -405,8 +410,13 @@ def test_non_admins_cannot_use_admin_user_paths(campus):
 
 # --- Background scoring jobs: tenant context ---------------------------------
 @pytest.fixture
-def fake_worker(monkeypatch):
+def fake_worker(monkeypatch, campus):
+    """Worker mocked to answer 77. The students allowed AI, so a job that sends
+    nothing was stopped by its tenant check, not by missing consent."""
     import ai_client
+
+    for student in (campus.a.student, campus.a.student2, campus.b.student):
+        allow_ai(student)
 
     calls: list[str] = []
 

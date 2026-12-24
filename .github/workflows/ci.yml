@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, feature/ai-mock-interview]
+    branches: [main, feature/ai-mock-interview, feature/ca-01-multi-tenant-security-isolation]
   pull_request:
 
 # Read-only token; this workflow uses no repository secrets.
@@ -161,11 +161,11 @@ jobs:
             ENVIRONMENT=test SECRET_KEY="ci-throwaway-not-a-secret-0000000000" DATABASE_URL="$OWNER" \
             MIGRATION_DATABASE_URL="$OWNER" uv run alembic $step
           done
-      - name: RLS suites (tests/*rls_postgres.py)
+      - name: RLS suites (tests/*rls_postgres.py + CA-01 catalog-wide RLS guard)
         env:
           RLS_TEST_DATABASE_URL: ${{ steps.pg.outputs.url }}
           EXPECT_SYSID: ${{ steps.pg.outputs.sysid }}
-        run: uv run pytest tests/test_rls_postgres.py tests/test_mock_interview_rls_postgres.py tests/test_mock_interview_batch2_rls_postgres.py tests/test_mock_interview_coding_rls_postgres.py tests/test_placement_management_rls_postgres.py tests/test_placement_phase9_rls_postgres.py -p no:cacheprovider -rfEs
+        run: uv run pytest tests/test_rls_postgres.py tests/test_mock_interview_rls_postgres.py tests/test_mock_interview_batch2_rls_postgres.py tests/test_mock_interview_coding_rls_postgres.py tests/test_mock_interview_consent_rls_postgres.py tests/test_placement_management_rls_postgres.py tests/test_placement_phase9_rls_postgres.py tests/test_oversight_rls_postgres.py tests/test_rls_catalog_ca01.py -p no:cacheprovider -rfEs
       - name: Postgres API suite (tests_pg_api) incl. Redis queue path
         env:
           RLS_TEST_DATABASE_URL: ${{ steps.pg.outputs.url }}

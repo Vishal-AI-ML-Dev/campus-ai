@@ -23,7 +23,7 @@ import {
 function Notice({ title, text }: { title: string; text: string }) {
 	return (
 		<div>
-			<h2 className="text-2xl font-bold">{title}</h2>
+			<h1 className="text-2xl font-bold">{title}</h1>
 			<p className="mt-2 text-slate-600 dark:text-slate-400">{text}</p>
 		</div>
 	)
@@ -48,7 +48,13 @@ export function HubFrame({
 	if (gate.state === "loading") return <LoadingState message="Loading the Placement Hub…" />
 	if (gate.state === "disabled")
 		return <Notice title={title} text="The Placement Hub is not enabled for your institute yet." />
-	if (gate.state === "error") return <ErrorState message={gate.message} onRetry={gate.retry} requestId={gate.requestId} />
+	if (gate.state === "error")
+		return (
+			<div className="space-y-4">
+				<h1 className="text-2xl font-bold">{title}</h1>
+				<ErrorState message={gate.message} onRetry={gate.retry} requestId={gate.requestId} />
+			</div>
+		)
 	if (gate.state === "role" || !roles.includes(gate.role))
 		return <Notice title={title} text="This page is not available for your role." />
 	return <>{children(gate.role)}</>

@@ -36,7 +36,15 @@ BACKEND_KEYS = (
     "AI_MOCK_INTERVIEW_CODING_TENANT_IDS", "AI_MOCK_INTERVIEW_TENANT_MONTHLY_SESSION_MAX",
     "AI_MOCK_INTERVIEW_TENANT_MONTHLY_TOKEN_MAX", "AI_MOCK_INTERVIEW_UNREPORTED_TOKENS_ALERT_PERCENT",
     "AI_MOCK_INTERVIEW_UNREPORTED_TOKENS_ALERT_MIN_CALLS", "AI_PRICE_TABLE",
-    "PLACEMENT_MANAGEMENT_TENANT_IDS", "BUILD_COMMIT",
+    "PLACEMENT_MANAGEMENT_TENANT_IDS", "BUILD_COMMIT", "DB_CONNECT_TIMEOUT_SECONDS",
+    "TEACHING_CLASSROOM_TENANT_IDS", "CLASSROOM_ATTACHMENT_MAX_BYTES",
+    "STUDENT_EXPERIENCE_TENANT_IDS",
+    "SMART_TIMETABLE_TENANT_IDS",
+    "PLACEMENT_RECRUITMENT_TENANT_IDS",
+    "AI_CAREER_INTELLIGENCE_TENANT_IDS", "CAREER_KNOWLEDGE_MAX_BYTES", "CAREER_KNOWLEDGE_MAX_PAGES",
+    "CAREER_KNOWLEDGE_MAX_CHARS", "CAREER_CHUNK_SIZE", "CAREER_CHUNK_OVERLAP", "CAREER_RAG_TOP_K",
+    "CAREER_RAG_MIN_SCORE",
+    "ANALYTICS_COMMUNICATION_TENANT_IDS", "HEAVY_REQUEST_USER_LIMIT", "HEAVY_REQUEST_TENANT_LIMIT",
 )
 # Product feature flags: must be "false" unless approved with --approve.
 BACKEND_FLAGS = (
@@ -44,7 +52,18 @@ BACKEND_FLAGS = (
     "AI_MOCK_INTERVIEW_CODING_ENABLED", "AI_MOCK_INTERVIEW_CODING_AI_ENABLED",
     "AI_MOCK_INTERVIEW_COMPANY_ENABLED", "AI_MOCK_INTERVIEW_OPS_ENABLED",
     "PLACEMENT_MANAGEMENT_ENABLED", "CLIENT_ERROR_REPORTING_ENABLED",
+    "PASSWORD_MANAGEMENT_ENABLED",
+    "INSTITUTE_ADMIN_ENABLED",
+    "TEACHING_CLASSROOM_ENABLED",
+    "STUDENT_EXPERIENCE_ENABLED",
+    "INSTITUTE_REVIEW_ENABLED",
+    "SMART_TIMETABLE_ENABLED",
+    "PLACEMENT_RECRUITMENT_ENABLED",
+    "AI_CAREER_INTELLIGENCE_ENABLED",
+    "ANALYTICS_COMMUNICATION_ENABLED",
 )
+# Safety switches (Milestone 2 owner decisions B and D): must be true in production.
+ALWAYS_TRUE = ("TENANT_ACTIVE_ENFORCEMENT_ENABLED", "AI_CONSENT_REQUIRED")
 # Never true in production, approval or not.
 NEVER_TRUE = ("AI_MOCK_INTERVIEW_CODING_ALLOW_DRAFT_PROBLEMS",)
 AI_WORKER_KEYS = (
@@ -55,7 +74,7 @@ AI_WORKER_KEYS = (
 # FACE_ENABLED (biometric face recognition): disabled for the pilot (release
 # decision B-8); true fails unless separately approved with --approve FACE_ENABLED.
 AI_WORKER_FLAGS = ("MOCK_INTERVIEW_ENABLED", "MOCK_INTERVIEW_CODING_ENABLED", "MOCK_INTERVIEW_COMPANY_ENABLED",
-                   "FACE_ENABLED")
+                   "CAREER_INTELLIGENCE_ENABLED", "FACE_ENABLED")
 ALL_FLAGS = BACKEND_FLAGS + AI_WORKER_FLAGS
 
 
@@ -109,11 +128,13 @@ def check(cfg: dict, approved: frozenset[str] = frozenset()) -> list[tuple[str, 
     # --- Phase 10.2: configuration parity, flags OFF, mandatory AI governance.
     for name in ("backend", "worker"):
         env = (svcs.get(name) or {}).get("environment") or {}
-        for key in BACKEND_KEYS + BACKEND_FLAGS + NEVER_TRUE:
+        for key in BACKEND_KEYS + BACKEND_FLAGS + NEVER_TRUE + ALWAYS_TRUE:
             rule(f"{name}: key {key} present", key in env)
         for flag in BACKEND_FLAGS:
             value = str(env.get(flag, "false")).strip().lower()
             rule(f"{name}: flag {flag} off unless approved", value == "false" or flag in approved)
+        for key in ALWAYS_TRUE:
+            rule(f"{name}: {key} is true", str(env.get(key, "")).strip().lower() == "true")
         for key in NEVER_TRUE:
             rule(f"{name}: {key} is false", str(env.get(key, "false")).strip().lower() == "false")
         rule(f"{name}: AI_GOVERNANCE_ENABLED=true",

@@ -31,6 +31,10 @@ SENTINELS = {
     "worker_token": "WORKERTOKEN-SENTINEL-77bb",
     "query": "QUERY-SENTINEL-0f0f",
     "email": "student.sentinel@example.invalid",
+    # CA-08: provider API key, institute document passage, student mentor question.
+    "provider_key": "gsk_PROVIDERKEY-SENTINEL-3c3c9d9d",
+    "career_doc": "CAREERDOC-SENTINEL-8e8e institute placement handbook passage",
+    "mentor_question": "MENTORQ-SENTINEL-2b2b how do I clear the aptitude round",
 }
 REQUEST_ID = "probe-req-1234"
 
@@ -90,6 +94,15 @@ def main(layout: str) -> None:
         log.error("evaluation failed for %s", candidate_answer)  # -> error event
         raise ValueError(f"cannot score answer: {candidate_answer}")
 
+    @app.post("/career/mentor/answer")
+    async def career_answer(request: Request):
+        body = await request.json()
+        question = body["question"]
+        passage = body["passages"][0]["text"]
+        sentry_sdk.set_extra("passage", passage)
+        log.warning("provider call failed for %s", question)  # -> breadcrumb
+        raise RuntimeError(f"provider rejected key {SENTINELS['provider_key']}: {question} / {passage}")
+
     client = TestClient(app, raise_server_exceptions=False)
     resp = client.post(
         f"/v1/mock-interview/sessions/42/answer?token={SENTINELS['query']}",
@@ -101,6 +114,11 @@ def main(layout: str) -> None:
             "X-Request-ID": REQUEST_ID,
         },
     )
+    career_status = client.post(
+        "/career/mentor/answer",
+        json={"question": SENTINELS["mentor_question"], "passages": [{"text": SENTINELS["career_doc"]}]},
+        headers={"Authorization": f"Bearer {SENTINELS['provider_key']}", "X-Request-ID": REQUEST_ID},
+    ).status_code
     sentry_sdk.flush(2)
 
     # Direct scrubber checks on hand-built payloads the app can't easily emit.
@@ -133,6 +151,7 @@ def main(layout: str) -> None:
     print("PROBE_RESULT " + json.dumps({
         "enabled": enabled,
         "status": resp.status_code,
+        "career_status": career_status,
         "response_request_id": resp.headers.get("x-request-id"),
         "options": {k: v for k, v in seen_options.items()
                     if k in ("send_default_pii", "include_local_variables",

@@ -5,7 +5,9 @@
 
 import { useState, type FormEvent } from "react"
 import { api, ApiError } from "@/lib/api"
-import { EmptyState, ErrorState, LoadingState } from "@/components/ui/states"
+import { describeApiError, type DescribedApiError } from "@/lib/apiErrors"
+import { ConfirmButton } from "@/components/institute-admin/ui"
+import { EmptyState, LoadFailure, LoadingState } from "@/components/ui/states"
 import SectionPicker from "./SectionPicker"
 import {
 	CATEGORY_LABEL,
@@ -19,8 +21,9 @@ export default function MaterialTeacherPanel() {
 	const [sectionId, setSectionId] = useState<number | null>(null)
 	const [materials, setMaterials] = useState<MaterialOut[]>([])
 	const [loading, setLoading] = useState(false)
+	const [loadError, setLoadError] = useState<DescribedApiError | null>(null)
 	const [error, setError] = useState<string | null>(null)
-	const [requestId, setRequestId] = useState<string | undefined>(undefined)
+	const [deletingId, setDeletingId] = useState<number | null>(null)
 
 	// Upload-form state.
 	const [title, setTitle] = useState("")
@@ -33,15 +36,11 @@ export default function MaterialTeacherPanel() {
 
 	function loadMaterials(id: number) {
 		setLoading(true)
-		setError(null)
-		setRequestId(undefined)
+		setLoadError(null)
 		api
 			.get(`/materials?section_id=${id}`)
 			.then((data) => setMaterials(data as MaterialOut[]))
-			.catch((e) => {
-				setError(e instanceof ApiError ? e.message : "Failed to load materials")
-				setRequestId(e instanceof ApiError ? e.requestId : undefined)
-			})
+			.catch((e) => setLoadError(describeApiError(e, "We couldn't load the materials.")))
 			.finally(() => setLoading(false))
 	}
 
@@ -86,11 +85,15 @@ export default function MaterialTeacherPanel() {
 
 	async function handleDelete(id: number) {
 		if (sectionId === null) return
+		setDeletingId(id)
+		setError(null)
 		try {
 			await api.delete(`/materials/${id}`)
 			loadMaterials(sectionId)
 		} catch (e) {
 			setError(e instanceof ApiError ? e.message : "Failed to delete material")
+		} finally {
+			setDeletingId(null)
 		}
 	}
 
@@ -115,12 +118,14 @@ export default function MaterialTeacherPanel() {
 						<div className="flex flex-wrap gap-3">
 							<input
 								className="flex-1 rounded-md border border-gray-300 dark:border-white/15 px-3 py-2 text-sm"
+								aria-label="Title"
 								placeholder="Title"
 								value={title}
 								onChange={(e) => setTitle(e.target.value)}
 								required
 							/>
 							<select
+								aria-label="Category"
 								className="rounded-md border border-gray-300 dark:border-white/15 px-3 py-2 text-sm"
 								value={category}
 								onChange={(e) =>
@@ -136,12 +141,14 @@ export default function MaterialTeacherPanel() {
 						</div>
 						<input
 							className="w-full rounded-md border border-gray-300 dark:border-white/15 px-3 py-2 text-sm"
+							aria-label="Short description (optional)"
 							placeholder="Short description (optional)"
 							value={description}
 							onChange={(e) => setDescription(e.target.value)}
 						/>
 						<textarea
 							className="w-full rounded-md border border-gray-300 dark:border-white/15 px-3 py-2 text-sm"
+							aria-label="Notes content (optional)"
 							placeholder="Notes content (optional)"
 							rows={4}
 							value={content}
@@ -149,12 +156,13 @@ export default function MaterialTeacherPanel() {
 						/>
 						<input
 							className="w-full rounded-md border border-gray-300 dark:border-white/15 px-3 py-2 text-sm"
+							aria-label="Resource link (optional)"
 							placeholder="Resource link (optional, e.g. Drive/PDF/YouTube)"
 							value={link}
 							onChange={(e) => setLink(e.target.value)}
 						/>
 						{formError ? (
-							<p className="text-sm text-red-600">{formError}</p>
+							<p role="alert" className="text-sm text-red-600 dark:text-red-300">{formError}</p>
 						) : null}
 						<button
 							type="submit"
@@ -169,14 +177,15 @@ export default function MaterialTeacherPanel() {
 						<h2 className="text-sm font-semibold text-gray-700 dark:text-slate-300">
 							Section materials
 						</h2>
+						{error ? (
+							<p role="alert" className="text-sm text-red-700 dark:text-red-300">
+								{error}
+							</p>
+						) : null}
 						{loading ? (
 							<LoadingState message="Loading materials..." />
-						) : error ? (
-							<ErrorState
-								message={error}
-								requestId={requestId}
-								onRetry={() => sectionId !== null && loadMaterials(sectionId)}
-							/>
+						) : loadError ? (
+							<LoadFailure failure={loadError} onRetry={() => loadMaterials(sectionId)} />
 						) : materials.length === 0 ? (
 							<EmptyState
 								title="No materials yet"
@@ -189,7 +198,7 @@ export default function MaterialTeacherPanel() {
 										key={m.id}
 									className="rounded-lg border border-gray-200 dark:border-white/10 p-4"
 								>
-									<div className="flex items-start justify-between gap-3">
+									<div className="flex flex-wrap items-start justify-between gap-3">
 										<div>
 											<p className="font-medium text-gray-900 dark:text-slate-100">
 												{m.title}{" "}
@@ -212,21 +221,24 @@ export default function MaterialTeacherPanel() {
 													href={m.link}
 													target="_blank"
 													rel="noopener noreferrer"
-													className="mt-1 inline-block text-sm text-blue-600 underline"
+													className="mt-1 inline-block text-sm text-blue-600 dark:text-blue-300 underline"
 												>
 													Open resource
 												</a>
 											) : null}
-											<p className="mt-1 text-xs text-gray-400 dark:text-slate-500">
+											<p className="mt-1 text-xs text-gray-500 dark:text-slate-400">
 												{formatDateTime(m.created_at)}
 											</p>
 										</div>
-										<button
-											onClick={() => handleDelete(m.id)}
-											className="shrink-0 rounded-md border border-red-300 px-3 py-1 text-xs text-red-600 hover:bg-red-50"
-										>
-											Delete
-										</button>
+										<ConfirmButton
+											label="Delete"
+											ariaLabel={`Delete ${m.title}`}
+											prompt={`Delete "${m.title}"? Students in this section lose access to it.`}
+											confirmLabel="Yes, delete"
+											busy={deletingId === m.id}
+											busyLabel="Deleting..."
+											onConfirm={() => handleDelete(m.id)}
+										/>
 									</div>
 								</li>
 							))}

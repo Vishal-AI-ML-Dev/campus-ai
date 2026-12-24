@@ -104,7 +104,7 @@ def _student_profile(db: Session, student_id: int) -> dict:
     gp_rows = db.execute(
         select(Result.grade_point, Subject.credits).join(
             Subject, Result.subject_id == Subject.id
-        ).where(Result.student_id == student_id)
+        ).where(Result.student_id == student_id, Result.status == "published")  # CA-05.12: drafts excluded
     ).all()
     total_credits = sum(credits for _, credits in gp_rows)
     cgpa = (
@@ -412,7 +412,7 @@ def _v2_eligibility(pm, db: Session, drive: Drive, eligible_only: bool) -> list[
     for student in students:
         m = metrics.get(student.id) or pm.empty_metrics()
         eligible, reasons = pm.evaluate(
-            ctx, m, profiles.get(student.id), depts[student.id], student.id in placed_ids
+            ctx, m, profiles.get(student.id), depts[student.id], student.id in placed_ids, student.id
         )
         if eligible_only and not eligible:
             continue
@@ -656,7 +656,7 @@ class _V2Eligibility:
         m = self.metrics.get(student.id) or self.pm.empty_metrics()
         dept = self.depts.get(student.id, (None, None, None))
         ok, _r = self.pm.evaluate(
-            self.ctx, m, self.profiles.get(student.id), dept, student.id in self.placed
+            self.ctx, m, self.profiles.get(student.id), dept, student.id in self.placed, student.id
         )
         return m, ok
 

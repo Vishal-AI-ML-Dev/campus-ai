@@ -5,6 +5,9 @@ All Pydantic schemas are re-exported so `from app.schemas import X` keeps workin
 from app.schemas.identity import (
     UserCreate,
     UserOut,
+    MeOut,
+    ChangePasswordRequest,
+    AdminPasswordResetOut,
     Token,
     TokenRefreshRequest,
     AdminUserCreate,
@@ -153,6 +156,9 @@ from app.schemas.notifications import (
 __all__ = [
     "UserCreate",
     "UserOut",
+    "MeOut",
+    "ChangePasswordRequest",
+    "AdminPasswordResetOut",
     "Token",
     "TokenRefreshRequest",
     "AdminUserCreate",

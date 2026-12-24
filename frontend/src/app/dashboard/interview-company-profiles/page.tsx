@@ -18,6 +18,7 @@
 import { useState } from "react"
 import { useCurrentUser } from "@/lib/auth"
 import { useApiResource } from "@/lib/useApiResource"
+import { ConfirmButton } from "@/components/institute-admin/ui"
 import { EmptyState, ErrorState, LoadingState, Spinner } from "@/components/ui/states"
 import { describeError } from "@/components/mock-interview/mockInterviewApi"
 import type { RoleTemplate } from "@/components/mock-interview/company/companyApi"
@@ -56,7 +57,23 @@ export default function InterviewCompanyProfilesPage() {
 	if (!user) return <LoadingState />
 	if (!staff) return <Notice text="Company profiles are managed by institute admins and TPOs only." />
 	if (templates.loading || list.loading) return <LoadingState message="Loading company profiles…" />
-	if (templates.error || list.error || !templates.data || !list.data)
+	const failed = list.error ? list : templates.error ? templates : null
+	// 404 = switched off for the institute; anything else is a real failure.
+	if (failed && failed.status !== 404)
+		return (
+			<div className="space-y-4">
+				<h1 className="text-2xl font-bold">Company Profiles</h1>
+				<ErrorState
+					message={failed.error ?? "Could not load the company profiles."}
+					requestId={failed.requestId}
+					onRetry={() => {
+						templates.reload()
+						list.reload()
+					}}
+				/>
+			</div>
+		)
+	if (failed || !templates.data || !list.data)
 		return <Notice text="Company profiles are not enabled for your institute." />
 
 	const openDrives = drives.data ?? []
@@ -190,15 +207,16 @@ export default function InterviewCompanyProfilesPage() {
 									</button>
 								) : null}
 								{p.status !== "archived" ? (
-									<button
-										type="button"
+									<ConfirmButton
+										label="Archive"
+										ariaLabel={`Archive ${p.name} - ${p.role_title}`}
+										prompt={`Archive "${p.name} - ${p.role_title}"? Students can no longer choose it and it cannot be edited.`}
+										confirmLabel="Yes, archive"
 										disabled={busy !== null}
-										onClick={() => void act(`archive-${p.id}`, () => companyProfilesApi.archive(p.id), "Profile archived.")}
-										className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-slate-300 px-3 text-sm disabled:opacity-50 dark:border-white/20"
-									>
-										{busy === `archive-${p.id}` ? <Spinner /> : null}
-										Archive
-									</button>
+										busy={busy === `archive-${p.id}`}
+										busyLabel="Archiving..."
+										onConfirm={() => void act(`archive-${p.id}`, () => companyProfilesApi.archive(p.id), "Profile archived.")}
+									/>
 								) : null}
 							</div>
 						</li>

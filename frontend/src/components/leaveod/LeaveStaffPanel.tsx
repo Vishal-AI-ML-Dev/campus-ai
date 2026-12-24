@@ -4,7 +4,13 @@
 import { FormEvent, useEffect, useState } from "react";
 
 import { ApiError } from "@/lib/api";
+import { describeApiError, type DescribedApiError } from "@/lib/apiErrors";
+import { LoadFailure } from "@/components/ui/states";
 import SectionPicker from "./SectionPicker";
+import { classroomEnabled } from "@/components/classroom/classroomCore";
+
+// CA-05.14: a rejection needs a reason while the classroom feature is on.
+const REJECT_REASON_REQUIRED = classroomEnabled();
 import {
   LeaveRequest,
   LeaveStatus,
@@ -41,6 +47,7 @@ export default function LeaveStaffPanel() {
   );
   const [requests, setRequests] = useState<LeaveRequest[]>([]);
   const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState<DescribedApiError | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<number | null>(null);
 
@@ -57,14 +64,14 @@ export default function LeaveStaffPanel() {
 
   function load() {
     setLoading(true);
-    setError(null);
+    setLoadError(null);
     listRequests({
       sectionId,
       status: statusFilter === "all" ? null : statusFilter,
     })
       .then(setRequests)
       .catch((e) =>
-        setError(e instanceof ApiError ? e.message : "Failed to load requests"),
+        setLoadError(describeApiError(e, "We couldn't load the requests.")),
       )
       .finally(() => setLoading(false));
   }
@@ -74,14 +81,19 @@ export default function LeaveStaffPanel() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sectionId, statusFilter]);
 
+  // Rejection reason is typed inline (no browser dialog). CA-05 builds require
+  // it, matching the server rule while TEACHING_CLASSROOM is on.
+  const [rejectingId, setRejectingId] = useState<number | null>(null);
+  const [rejectNote, setRejectNote] = useState("");
+
   async function onDecide(id: number, status: "approved" | "rejected") {
     setBusyId(id);
+    setError(null);
     try {
-      const note =
-        status === "rejected"
-          ? (window.prompt("Reason for rejection (optional)") ?? undefined)
-          : undefined;
+      const note = status === "rejected" ? rejectNote.trim() || undefined : undefined;
       await decideRequest(id, status, note);
+      setRejectingId(null);
+      setRejectNote("");
       load();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Decision failed");
@@ -142,6 +154,7 @@ export default function LeaveStaffPanel() {
             Approval inbox
           </h2>
           <select
+            aria-label="Filter requests by status"
             value={statusFilter}
             onChange={(e) =>
               setStatusFilter(e.target.value as LeaveStatus | "all")
@@ -159,8 +172,10 @@ export default function LeaveStaffPanel() {
           <SectionPicker onSection={setSectionId} />
         </div>
 
-        {error && <p className="text-sm text-red-600">{error}</p>}
-        {loading ? (
+        {error && <p role="alert" className="text-sm text-red-600 dark:text-red-300">{error}</p>}
+        {loadError ? (
+          <LoadFailure failure={loadError} onRetry={load} />
+        ) : loading ? (
           <p className="text-sm text-gray-500 dark:text-slate-400">Loading...</p>
         ) : requests.length === 0 ? (
           <p className="text-sm text-gray-500 dark:text-slate-400">No requests.</p>
@@ -192,21 +207,50 @@ export default function LeaveStaffPanel() {
                     <button
                       disabled={busyId === r.id}
                       onClick={() => onDecide(r.id, "approved")}
-                      className="rounded bg-green-600 px-2.5 py-1 text-xs font-medium text-white disabled:opacity-50"
+                      className="rounded bg-green-700 px-2.5 py-1 text-xs font-medium text-white disabled:opacity-50"
                     >
                       Approve
                     </button>
                     <button
                       disabled={busyId === r.id}
-                      onClick={() => onDecide(r.id, "rejected")}
+                      onClick={() => {
+                        setRejectingId(rejectingId === r.id ? null : r.id);
+                        setRejectNote("");
+                      }}
                       className="rounded bg-red-600 px-2.5 py-1 text-xs font-medium text-white disabled:opacity-50"
                     >
                       Reject
                     </button>
                   </div>
                 )}
+                {r.status === "pending" && rejectingId === r.id && (
+                  <div className="mt-2 flex flex-wrap items-center gap-2">
+                    <label className="text-xs text-gray-600 dark:text-slate-300">
+                      Reason for rejection{REJECT_REASON_REQUIRED ? "" : " (optional)"}
+                      <input
+                        value={rejectNote}
+                        maxLength={2000}
+                        onChange={(e) => setRejectNote(e.target.value)}
+                        className="ml-2 rounded border border-gray-300 px-2 py-1 text-sm dark:border-white/15 dark:bg-slate-900"
+                      />
+                    </label>
+                    <button
+                      disabled={busyId === r.id || (REJECT_REASON_REQUIRED && !rejectNote.trim())}
+                      onClick={() => onDecide(r.id, "rejected")}
+                      className="rounded bg-red-600 px-2.5 py-1 text-xs font-medium text-white disabled:opacity-50"
+                    >
+                      Confirm rejection
+                    </button>
+                    <button
+                      onClick={() => setRejectingId(null)}
+                      className="rounded border border-gray-300 px-2.5 py-1 text-xs dark:border-white/15"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                )}
                 {r.review_note && (
-                  <p className="mt-1 text-xs text-gray-400 dark:text-slate-500">
+                  <p className="mt-1 text-xs text-gray-500 dark:text-slate-400">
                     Note: {r.review_note}
                   </p>
                 )}
@@ -228,8 +272,8 @@ export default function LeaveStaffPanel() {
           Raise auto-approved on-duty for many students at once. Each gets their
           own record, so attendance condonation stays per-student.
         </p>
-        {bulkError && <p className="text-sm text-red-600">{bulkError}</p>}
-        {bulkMsg && <p className="text-sm text-green-700">{bulkMsg}</p>}
+        {bulkError && <p role="alert" className="text-sm text-red-600 dark:text-red-300">{bulkError}</p>}
+        {bulkMsg && <p className="text-sm text-green-700 dark:text-green-300">{bulkMsg}</p>}
 
         <label className="block text-sm">
           <span className="block text-gray-600 dark:text-slate-300">

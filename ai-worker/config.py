@@ -29,7 +29,7 @@ class Settings(BaseSettings):
     GOOGLE_API_KEY: str | None = None
 
     # Default models per provider (override in .env if you like).
-    GROQ_MODEL: str = "llama-3.3-70b-versatile"
+    GROQ_MODEL: str = "openai/gpt-oss-120b"  # owner-approved 2026-12-01 (CA-08 R21); GROQ_MODEL env overrides
     GEMINI_MODEL: str = "gemini-2.0-flash"
 
     # Lower temperature -> more consistent, less 'creative' scoring.
@@ -60,6 +60,11 @@ class Settings(BaseSettings):
     # Phase 8.4: company context (/interview/jd/skills + the company-claim
     # filter on generated questions). Mounted only with MOCK_INTERVIEW_ENABLED.
     MOCK_INTERVIEW_COMPANY_ENABLED: bool = False
+    # CA-08 AI Career Intelligence (/career/*: institute knowledge base in
+    # Qdrant + grounded mentor / resume / ATS generation). OFF by default; while
+    # False the /career routes are not mounted (404). Switch on together with
+    # the backend's AI_CAREER_INTELLIGENCE_ENABLED.
+    CAREER_INTELLIGENCE_ENABLED: bool = False
 
     # --- Observability ----------------------------------------------------
     # Deploy environment label + optional Sentry error tracking.

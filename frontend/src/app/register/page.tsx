@@ -71,7 +71,7 @@ export default function RegisterPage() {
 	}
 
 	return (
-		<div className="relative flex min-h-screen items-center justify-center bg-slate-50 px-6 py-10 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
+		<main className="relative flex min-h-screen items-center justify-center bg-slate-50 px-6 py-10 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
 			<div className="absolute right-4 top-4"><ThemeToggle /></div>
 			<div className="w-full max-w-md">
 				<Link href="/" className="mb-8 flex items-center justify-center gap-2 font-semibold">
@@ -86,7 +86,7 @@ export default function RegisterPage() {
 						role="status"
 						className="rounded-2xl border border-amber-400/40 bg-white p-8 shadow-sm dark:bg-slate-900"
 					>
-						<p className="text-xs font-semibold uppercase tracking-wide text-amber-600 dark:text-amber-300">
+						<p className="text-xs font-semibold uppercase tracking-wide text-amber-700 dark:text-amber-300">
 							Pending approval
 						</p>
 						<h1 className="mt-2 text-2xl font-bold">Request sent</h1>
@@ -143,7 +143,7 @@ export default function RegisterPage() {
 							</div>
 
 							{error && (
-								<p role="alert" className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-600 dark:text-red-300">
+								<p role="alert" className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-700 dark:text-red-300">
 									{error}
 								</p>
 							)}
@@ -163,6 +163,6 @@ export default function RegisterPage() {
 					<Link href="/create-institution" className="font-medium text-indigo-600 hover:text-indigo-500 dark:text-indigo-300">Create your institution</Link>
 				</p>
 			</div>
-		</div>
+		</main>
 	)
 }

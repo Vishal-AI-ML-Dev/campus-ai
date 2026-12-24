@@ -27,7 +27,6 @@ from app.models import (
     DoubtAnswer,
     DoubtStatus,
     NotificationType,
-    Section,
     Subject,
     User,
     UserRole,
@@ -42,6 +41,7 @@ from app.schemas import (
 from app.core.security import (
     get_current_tenant_id,
     get_current_user,
+    get_scoped_section,
     require_roles,
 )
 
@@ -135,7 +135,7 @@ def create_doubt(
     current_user: User = Depends(get_current_user),
 ) -> DoubtOut:
     """Post a new doubt. Students may only post in their own section."""
-    if db.get(Section, payload.section_id) is None:
+    if get_scoped_section(db, payload.section_id, current_user.tenant_id) is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Section not found"
         )

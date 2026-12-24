@@ -52,12 +52,12 @@ export default function MaterialStudentPanel() {
 							href={m.link}
 							target="_blank"
 							rel="noopener noreferrer"
-							className="mt-1 inline-block text-sm text-blue-600 underline"
+							className="mt-1 inline-block text-sm text-blue-600 dark:text-blue-300 underline"
 						>
 							Open resource
 						</a>
 					) : null}
-					<p className="mt-1 text-xs text-gray-400 dark:text-slate-500">
+					<p className="mt-1 text-xs text-gray-500 dark:text-slate-400">
 						{formatDateTime(m.created_at)}
 					</p>
 				</li>

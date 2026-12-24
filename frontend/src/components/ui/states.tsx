@@ -6,6 +6,7 @@
 // live in every panel.
 
 import type { ReactNode } from "react"
+import type { DescribedApiError } from "@/lib/apiErrors"
 
 /** Small inline spinner that inherits the current text color. */
 export function Spinner({ className = "h-4 w-4" }: { className?: string }) {
@@ -67,12 +68,13 @@ export function ErrorState({
 		>
 			<p className="font-medium text-red-700 dark:text-red-300">{message}</p>
 			{requestId ? (
-				<p className="mt-1 text-xs text-red-500 dark:text-red-400">
+				<p className="mt-1 text-xs text-red-700 dark:text-red-400">
 					Reference: <code>{requestId}</code>
 				</p>
 			) : null}
 			{onRetry ? (
 				<button
+					type="button"
 					onClick={onRetry}
 					className="mt-3 rounded-md border border-red-300 px-3 py-1 text-xs font-medium text-red-700 hover:bg-red-100 dark:border-red-500/40 dark:text-red-300 dark:hover:bg-red-500/20"
 				>
@@ -83,28 +85,48 @@ export function ErrorState({
 	)
 }
 
-/** Standard empty placeholder with optional icon, description, and action. */
+/**
+ * A failed load, from `describeApiError`: the retry button appears only when
+ * trying again can help (not for "Not enough permissions").
+ */
+export function LoadFailure({ failure, onRetry }: { failure: DescribedApiError; onRetry: () => void }) {
+	return (
+		<ErrorState
+			message={failure.message}
+			requestId={failure.requestId}
+			onRetry={failure.retryable ? onRetry : undefined}
+		/>
+	)
+}
+
+/**
+ * Standard empty placeholder with optional icon, description, and action.
+ * `pageTitle`: the placeholder is the whole page, so its title is the h1.
+ */
 export function EmptyState({
 	title,
 	description,
 	icon,
 	action,
+	pageTitle = false,
 }: {
 	title: string
 	description?: string
 	icon?: ReactNode
 	action?: ReactNode
+	pageTitle?: boolean
 }) {
+	const Title = pageTitle ? "h1" : "p"
 	return (
 		<div className="rounded-lg border border-dashed border-gray-300 p-8 text-center dark:border-white/10">
 			{icon ? (
-				<div className="mb-2 flex justify-center text-gray-400 dark:text-slate-500">
+				<div className="mb-2 flex justify-center text-gray-500 dark:text-slate-400">
 					{icon}
 				</div>
 			) : null}
-			<p className="text-sm font-medium text-gray-700 dark:text-slate-300">
+			<Title className="text-sm font-medium text-gray-700 dark:text-slate-300">
 				{title}
-			</p>
+			</Title>
 			{description ? (
 				<p className="mt-1 text-sm text-gray-500 dark:text-slate-400">
 					{description}

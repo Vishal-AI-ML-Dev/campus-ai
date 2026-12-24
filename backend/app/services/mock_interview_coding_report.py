@@ -41,6 +41,7 @@ from app.models import MockInterviewCodeReview as Review
 from app.models import MockInterviewSession
 from app.services import coding_bank
 from app.services import mock_interview as svc
+from app.services import mock_interview_consent as consent
 from app.services import mock_interview_ai as engine
 from app.services import mock_interview_coding as coding
 from app.services import mock_interview_coding_ai as coding_ai
@@ -301,6 +302,7 @@ def generate(db: Session, s: MockInterviewSession) -> dict:
             detail="There is no submitted code to give feedback on in this round.",
         )
 
+    proof = consent.require(db, s)  # CA-09 M5: before the lease and any AI call
     s_id, tenant_id, student_id = s.id, s.tenant_id, s.student_id
     token, meta = svc._claim(db, s, seconds=FEEDBACK_LEASE_SECONDS, busy=_BUSY)
     results: dict[int, tuple[dict, dict, str | None]] = {}
@@ -308,7 +310,7 @@ def generate(db: Session, s: MockInterviewSession) -> dict:
         for p in plans:
             if p["payload"] is None:
                 continue
-            with svc._ai_scope(tenant_id, student_id, s_id):  # usage ledger
+            with svc._ai_scope(proof, student_id):  # usage ledger
                 raw = engine.coding_review(p["payload"])
             results[p["attempt_id"]] = validated(raw, p["code"], p["answers"])
     except (engine.InterviewEngineUnavailable, ValidationError, ValueError) as exc:

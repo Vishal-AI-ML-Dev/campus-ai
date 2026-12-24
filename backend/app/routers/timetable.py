@@ -30,6 +30,7 @@ from app.schemas import (
     TimetableEntryUpdate,
 )
 from app.core.security import get_current_user, get_scoped_user, require_roles
+from app.services import classroom
 
 router = APIRouter(prefix="/timetable", tags=["timetable"])
 
@@ -122,6 +123,8 @@ def create_entry(
     staff: User = Depends(staff_only),
 ) -> TimetableEntryOut:
     """Add a recurring weekly class slot to a section's timetable."""
+    if classroom.enabled_for(staff):
+        classroom.require_section(db, staff, payload.section_id)  # CA-05.1
     section = db.get(Section, payload.section_id)
     if section is None or section.tenant_id != staff.tenant_id:
         raise HTTPException(

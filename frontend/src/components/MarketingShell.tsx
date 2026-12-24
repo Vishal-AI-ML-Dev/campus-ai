@@ -1,127 +1,92 @@
 /**
  * Campus AI - Marketing chrome (header + footer) wrapper.
  *
- * Place this file at: src/components/MarketingShell.tsx
- *
  * Wrap every public marketing page in <MarketingShell> so the nav and footer
  * stay consistent. Auth pages (/login, /dashboard) do NOT use this.
+ *
+ * Footer links point only at pages that exist. There is no privacy or terms
+ * page yet, so none is linked.
  */
 
 import Link from "next/link"
 import type { ReactNode } from "react"
-import { MARKETING_NAV, ROLES } from "@/lib/marketing"
-import ThemeToggle from "@/components/ThemeToggle"
+import BrandMark from "@/components/landing/BrandMark"
+import SiteHeader from "@/components/landing/SiteHeader"
+
+type FooterColumn = { title: string; links: { label: string; href: string }[] }
+
+const FOOTER_COLUMNS: FooterColumn[] = [
+	{
+		title: "Product",
+		links: [
+			{ label: "How it works", href: "/#how-it-works" },
+			{ label: "Features", href: "/#features" },
+			{ label: "Product tour", href: "/#product" },
+			{ label: "Pricing", href: "/pricing" },
+			{ label: "Responsible AI", href: "/#responsible-ai" },
+			{ label: "FAQ", href: "/#faq" },
+		],
+	},
+	{
+		title: "Roles",
+		links: [
+			{ label: "Students", href: "/for-students" },
+			{ label: "Teachers", href: "/for-teachers" },
+			{ label: "Placement teams", href: "/for-tpos" },
+			{ label: "Administrators", href: "/for-admins" },
+		],
+	},
+	{
+		title: "Account",
+		links: [
+			{ label: "Sign in", href: "/login" },
+			{ label: "Request to join an institute", href: "/register" },
+			{ label: "Contact", href: "/contact" },
+		],
+	},
+]
 
 export default function MarketingShell({ children }: { children: ReactNode }) {
 	return (
-		<div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100">
-			{/* Header */}
-			<header className="sticky top-0 z-30 border-b border-slate-200 dark:border-white/10 bg-white/80 dark:bg-slate-950/80 backdrop-blur">
-				<div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-6 py-4">
-					<Link href="/" className="text-lg font-bold">
-						<span className="bg-gradient-to-r from-indigo-400 to-violet-400 bg-clip-text text-transparent">
-							Campus AI
-						</span>
-					</Link>
+		<div className="flex min-h-screen flex-col bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
+			<SiteHeader />
 
-					<nav className="hidden items-center gap-6 text-sm text-slate-600 dark:text-slate-300 md:flex">
-						{MARKETING_NAV.map((link) => (
-							<Link
-								key={link.href}
-								href={link.href}
-								className="transition hover:text-slate-900 dark:hover:text-white"
-							>
-								{link.label}
-							</Link>
-						))}
-					</nav>
+			<main id="main" className="flex-1 overflow-x-clip">
+				{children}
+			</main>
 
-					<div className="flex items-center gap-3">
-						<ThemeToggle />
-						<Link
-							href="/login"
-							className="text-sm text-slate-600 dark:text-slate-300 transition hover:text-slate-900 dark:hover:text-white"
-						>
-							Log in
-						</Link>
-						<Link
-							href="/login"
-							className="rounded-lg bg-gradient-to-r from-indigo-500 to-violet-500 px-4 py-2 text-sm font-medium text-white transition hover:opacity-90"
-						>
-							Get started
-						</Link>
-					</div>
-				</div>
-			</header>
-
-			<main>{children}</main>
-
-			{/* Footer */}
-			<footer className="border-t border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-slate-950">
-				<div className="mx-auto grid max-w-6xl gap-8 px-6 py-12 sm:grid-cols-2 md:grid-cols-4">
-					<div>
-						<div className="text-base font-bold">
-							<span className="bg-gradient-to-r from-indigo-400 to-violet-400 bg-clip-text text-transparent">
-								Campus AI
-							</span>
-						</div>
-						<p className="mt-3 text-sm text-slate-500 dark:text-slate-400">
-							From the first check-in to the final offer letter.
+			<footer className="border-t border-slate-200 bg-white dark:border-white/10 dark:bg-slate-950">
+				{/* Two link columns on phones, with the brand row on top. */}
+				<div className="mx-auto grid max-w-7xl grid-cols-2 gap-x-6 gap-y-8 px-4 py-10 sm:px-6 sm:py-12 md:grid-cols-[1.4fr_repeat(3,1fr)] md:gap-10 lg:px-8">
+					<div className="col-span-2 max-w-xs md:col-span-1">
+						<BrandMark />
+						<p className="mt-3 text-sm leading-6 text-slate-600 dark:text-slate-400">
+							One platform for attendance, academics, student development, placements and AI career preparation.
 						</p>
 					</div>
-
-					<div>
-						<h4 className="text-sm font-semibold text-slate-700 dark:text-slate-200">Product</h4>
-						<ul className="mt-3 space-y-2 text-sm text-slate-500 dark:text-slate-400">
-							<li>
-								<Link href="/#features" className="hover:text-slate-900 dark:hover:text-white">
-									Features
-								</Link>
-							</li>
-							<li>
-								<Link href="/pricing" className="hover:text-slate-900 dark:hover:text-white">
-									Pricing
-								</Link>
-							</li>
-							<li>
-								<Link href="/contact" className="hover:text-slate-900 dark:hover:text-white">
-									Contact
-								</Link>
-							</li>
-						</ul>
-					</div>
-
-					<div>
-						<h4 className="text-sm font-semibold text-slate-700 dark:text-slate-200">Solutions</h4>
-						<ul className="mt-3 space-y-2 text-sm text-slate-500 dark:text-slate-400">
-							{ROLES.map((role) => (
-								<li key={role.slug}>
-									<Link href={`/for-${role.slug}`} className="hover:text-slate-900 dark:hover:text-white">
-										{role.title}
-									</Link>
-								</li>
-							))}
-						</ul>
-					</div>
-
-					<div>
-						<h4 className="text-sm font-semibold text-slate-700 dark:text-slate-200">Get started</h4>
-						<ul className="mt-3 space-y-2 text-sm text-slate-500 dark:text-slate-400">
-							<li>
-								<Link href="/login" className="hover:text-slate-900 dark:hover:text-white">
-									Log in
-								</Link>
-							</li>
-							<li>
-								<Link href="/contact" className="hover:text-slate-900 dark:hover:text-white">
-									Request a demo
-								</Link>
-							</li>
-						</ul>
-					</div>
+					{FOOTER_COLUMNS.map((column) => (
+						<nav key={column.title} aria-label={`${column.title} links`}>
+							<h2 className="text-sm font-semibold text-slate-900 dark:text-white">{column.title}</h2>
+							<ul className="mt-3 space-y-2.5 text-sm">
+								{column.links.map((link) => (
+									<li key={link.href}>
+										<Link
+											href={link.href}
+											className="rounded text-slate-600 transition-colors hover:text-slate-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 dark:text-slate-400 dark:hover:text-white"
+										>
+											{link.label}
+										</Link>
+									</li>
+								))}
+							</ul>
+						</nav>
+					))}
 				</div>
-				<div className="border-t border-slate-200 dark:border-white/10 py-6 text-center text-xs text-slate-500 dark:text-slate-400">
-					© {new Date().getFullYear()} Campus AI. All rights reserved.
+				<div className="border-t border-slate-200 dark:border-white/10">
+					<div className="mx-auto flex max-w-7xl flex-col gap-2 px-4 py-6 text-xs text-slate-500 dark:text-slate-400 sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-8">
+						<p>© {new Date().getFullYear()} Campus AI. All rights reserved.</p>
+						<p>Feature availability depends on the status label shown and on your institute&apos;s setup.</p>
+					</div>
 				</div>
 			</footer>
 		</div>

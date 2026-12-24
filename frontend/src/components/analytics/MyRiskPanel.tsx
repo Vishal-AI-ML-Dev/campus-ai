@@ -80,7 +80,7 @@ export default function MyRiskPanel() {
                   </div>
                 </>
               ) : (
-                <p className="mt-2 text-sm text-gray-400 dark:text-slate-500">
+                <p className="mt-2 text-sm text-gray-500 dark:text-slate-400">
                   No data yet — not counted in your score.
                 </p>
               )}

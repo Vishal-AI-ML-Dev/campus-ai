@@ -47,7 +47,7 @@ export const STATUS_TONE: Record<AppStatus, string> = {
 	shortlisted: "bg-amber-500/15 text-amber-800 dark:text-amber-200",
 	selected: "bg-emerald-500/15 text-emerald-800 dark:text-emerald-200",
 	rejected: "bg-red-500/15 text-red-800 dark:text-red-200",
-	withdrawn: "bg-slate-500/10 text-slate-500 dark:text-slate-400 line-through",
+	withdrawn: "bg-slate-500/10 text-slate-600 dark:text-slate-400 line-through",
 }
 
 export const LIFECYCLE_TONE: Record<Lifecycle, string> = {

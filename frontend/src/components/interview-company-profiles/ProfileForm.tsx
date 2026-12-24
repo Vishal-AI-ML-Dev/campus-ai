@@ -66,9 +66,9 @@ export default function ProfileForm({
 			aria-labelledby={headingId}
 			className="space-y-4 rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 dark:border-white/10 dark:bg-slate-900"
 		>
-			<h2 id={headingId} className="text-lg font-semibold">
+			<h1 id={headingId} className="text-lg font-semibold">
 				{profile ? `Edit ${profile.name}` : "New company profile"}
-			</h2>
+			</h1>
 			<p className="text-xs text-slate-500 dark:text-slate-400">
 				Students see this as information from your institute, never as verified company facts. It only changes
 				which skills practice questions focus on; scoring is unchanged.
@@ -94,20 +94,20 @@ export default function ProfileForm({
 				</select>
 			</label>
 			<label className={label}>
-				Summary for students <span className="text-xs font-normal text-slate-400">(optional)</span>
+				Summary for students <span className="text-xs font-normal text-slate-500 dark:text-slate-400">(optional)</span>
 				<textarea rows={3} value={draft.summary} maxLength={LIMITS.summary} onChange={(e) => set({ summary: e.target.value })} className={field} />
 			</label>
 			<label className={label}>
-				Job description <span className="text-xs font-normal text-slate-400">(optional; used to pick question topics)</span>
+				Job description <span className="text-xs font-normal text-slate-500 dark:text-slate-400">(optional; used to pick question topics)</span>
 				<textarea rows={5} value={draft.jobDescription} maxLength={LIMITS.jobDescription} onChange={(e) => set({ jobDescription: e.target.value })} className={field} />
 			</label>
 			<div className="grid gap-4 sm:grid-cols-2">
 				<label className={label}>
-					Focus skills <span className="text-xs font-normal text-slate-400">(comma separated, up to 20)</span>
+					Focus skills <span className="text-xs font-normal text-slate-500 dark:text-slate-400">(comma separated, up to 20)</span>
 					<input value={draft.focusSkills} onChange={(e) => set({ focusSkills: e.target.value })} className={field} />
 				</label>
 				<label className={label}>
-					Competencies <span className="text-xs font-normal text-slate-400">(comma separated, up to 8)</span>
+					Competencies <span className="text-xs font-normal text-slate-500 dark:text-slate-400">(comma separated, up to 8)</span>
 					<input value={draft.competencies} onChange={(e) => set({ competencies: e.target.value })} className={field} />
 				</label>
 			</div>

@@ -38,6 +38,7 @@ from app.models import (
 )
 from app.schemas.mock_interview import WorkerReport
 from app.services import mock_interview as svc
+from app.services import mock_interview_consent as consent
 from app.services import mock_interview_ai as engine
 
 logger = logging.getLogger("campus_ai.mock_interview")
@@ -244,6 +245,7 @@ def generate_report(db: Session, s: MockInterviewSession) -> MockInterviewReport
             status_code=status.HTTP_409_CONFLICT,
             detail="There are no answers to evaluate in this interview.",
         )
+    proof = consent.require(db, s)  # CA-09 M5: before the lease and any AI call
 
     # Capture plain values now: the lease commit below expires ORM objects.
     s_id, tenant_id, interview_type = s.id, s.tenant_id, s.interview_type
@@ -265,7 +267,7 @@ def generate_report(db: Session, s: MockInterviewSession) -> MockInterviewReport
     }
     token, meta = svc._claim(db, s, seconds=REPORT_LEASE_SECONDS, busy=_REPORT_BUSY)
     try:
-        with svc._ai_scope(tenant_id, student_id, s_id):  # usage ledger (Phase 7.3)
+        with svc._ai_scope(proof, student_id):  # usage ledger (Phase 7.3)
             raw_report = engine.generate_report(payload)
         report = _validated(raw_report, interview_type, answers)
     except (engine.InterviewEngineUnavailable, ValidationError, ValueError) as exc:

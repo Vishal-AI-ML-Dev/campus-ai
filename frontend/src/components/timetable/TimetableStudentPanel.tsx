@@ -1,27 +1,34 @@
 "use client"
 
 // Student panel: read-only weekly timetable for the student's own section.
-import { useEffect, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 
-import { ApiError } from "@/lib/api"
+import { describeApiError, type DescribedApiError } from "@/lib/apiErrors"
+import { LoadFailure } from "@/components/ui/states"
 import { DAYS, TimetableEntry, formatTime, myTimetable } from "./timetableApi"
 
 export default function TimetableStudentPanel() {
   const [entries, setEntries] = useState<TimetableEntry[]>([])
   const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<DescribedApiError | null>(null)
 
-  useEffect(() => {
+  const load = useCallback(() => {
+    setLoading(true)
+    setError(null)
     myTimetable()
       .then(setEntries)
       .catch((e) =>
-        setError(e instanceof ApiError ? e.message : "Failed to load timetable")
+        setError(describeApiError(e, "We couldn't load your timetable."))
       )
       .finally(() => setLoading(false))
   }, [])
 
+  useEffect(() => {
+    load()
+  }, [load])
+
   if (loading) return <p className="text-sm text-gray-500 dark:text-slate-400">Loading...</p>
-  if (error) return <p className="text-sm text-red-600">{error}</p>
+  if (error) return <LoadFailure failure={error} onRetry={load} />
   if (entries.length === 0) {
     return (
       <p className="text-sm text-gray-500 dark:text-slate-400">
@@ -40,9 +47,9 @@ export default function TimetableStudentPanel() {
         if (dayEntries.length === 0) return null
         return (
           <div key={idx}>
-            <h3 className="mb-2 text-xs font-bold uppercase tracking-wide text-gray-500 dark:text-slate-400">
+            <h2 className="mb-2 text-xs font-bold uppercase tracking-wide text-gray-500 dark:text-slate-400">
               {dayName}
-            </h3>
+            </h2>
             <ul className="space-y-2">
               {dayEntries.map((e) => (
                 <li

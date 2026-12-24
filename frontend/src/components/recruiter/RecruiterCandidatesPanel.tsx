@@ -10,8 +10,11 @@
  * decision (interested / on-hold / rejected) and extend a formal offer.
  */
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError } from "@/lib/api";
+import { describeApiError, type DescribedApiError } from "@/lib/apiErrors";
+import { LoadFailure } from "@/components/ui/states";
+import { useModalFocus } from "@/components/ui/useModalFocus";
 import {
   DECISION_STYLES,
   STATUS_STYLES,
@@ -35,7 +38,7 @@ export default function RecruiterCandidatesPanel() {
   const [driveId, setDriveId] = useState<number | null>(null);
   const [statusFilter, setStatusFilter] = useState<Filter>("all");
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<DescribedApiError | null>(null);
   const [offerFor, setOfferFor] = useState<RecruiterCandidate | null>(null);
 
   const load = useCallback(async () => {
@@ -52,7 +55,7 @@ export default function RecruiterCandidatesPanel() {
       setDrives(d);
       setCandidates(c);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Failed to load candidates.");
+      setError(describeApiError(err, "We couldn't load the candidates."));
     } finally {
       setLoading(false);
     }
@@ -81,7 +84,7 @@ export default function RecruiterCandidatesPanel() {
     <div>
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h2 className="text-2xl font-bold">Candidates</h2>
+          <h1 className="text-2xl font-bold">Candidates</h1>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
             Shortlisted &amp; selected students on your drives. Record a
             decision or extend an offer.
@@ -89,6 +92,7 @@ export default function RecruiterCandidatesPanel() {
         </div>
         <div className="flex flex-wrap gap-2">
           <select
+            aria-label="Filter by drive"
             value={driveId ?? ""}
             onChange={(e) =>
               setDriveId(e.target.value ? Number(e.target.value) : null)
@@ -103,6 +107,7 @@ export default function RecruiterCandidatesPanel() {
             ))}
           </select>
           <select
+            aria-label="Filter by status"
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value as Filter)}
             className="rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 px-3 py-2 text-sm"
@@ -117,18 +122,16 @@ export default function RecruiterCandidatesPanel() {
       {/* KPI strip */}
       <div className="mt-6 grid grid-cols-2 gap-4 sm:grid-cols-4">
         <Kpi label="Total visible" value={summary.total} accent="text-slate-900 dark:text-slate-100" />
-        <Kpi label="Shortlisted" value={summary.shortlisted} accent="text-sky-600 dark:text-sky-300" />
-        <Kpi label="Selected" value={summary.selected} accent="text-emerald-600 dark:text-emerald-300" />
+        <Kpi label="Shortlisted" value={summary.shortlisted} accent="text-sky-700 dark:text-sky-300" />
+        <Kpi label="Selected" value={summary.selected} accent="text-emerald-700 dark:text-emerald-300" />
         <Kpi label="With live offer" value={summary.offers} accent="text-indigo-600 dark:text-indigo-300" />
       </div>
 
-      {error && (
-        <p className="mt-6 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-700 dark:text-red-300">
-          {error}
-        </p>
-      )}
-
-      {loading ? (
+      {error ? (
+        <div className="mt-6">
+          <LoadFailure failure={error} onRetry={load} />
+        </div>
+      ) : loading ? (
         <p className="mt-8 text-sm text-slate-500 dark:text-slate-400">Loading candidates...</p>
       ) : candidates.length === 0 ? (
         <div className="mt-8 rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 p-8 text-center text-slate-500 dark:text-slate-400">
@@ -249,7 +252,7 @@ function CandidateCard({
             candidate.verified_skills.map((s) => (
               <span
                 key={s}
-                className="rounded-md bg-emerald-500/15 px-2 py-0.5 text-sm text-emerald-200"
+                className="rounded-md bg-emerald-500/15 px-2 py-0.5 text-sm text-emerald-800 dark:text-emerald-200"
               >
                 {s}
               </span>
@@ -282,7 +285,7 @@ function CandidateCard({
             (candidate.verified_eca ?? []).map((a) => (
               <span
                 key={a}
-                className="rounded-md bg-sky-500/15 px-2 py-0.5 text-sm text-sky-200"
+                className="rounded-md bg-sky-500/15 px-2 py-0.5 text-sm text-sky-700 dark:text-sky-200"
               >
                 {a}
               </span>
@@ -303,7 +306,7 @@ function CandidateCard({
             (candidate.verified_internships ?? []).map((i) => (
               <span
                 key={i}
-                className="rounded-md bg-amber-500/15 px-2 py-0.5 text-sm text-amber-200"
+                className="rounded-md bg-amber-500/15 px-2 py-0.5 text-sm text-amber-800 dark:text-amber-200"
               >
                 {i}
               </span>
@@ -329,6 +332,7 @@ function CandidateCard({
       {/* Decision controls */}
       <div className="mt-4 border-t border-slate-200 dark:border-white/10 pt-4">
         <input
+          aria-label={`Decision note for ${candidate.full_name} (optional)`}
           value={note}
           onChange={(e) => setNote(e.target.value)}
           placeholder="Decision note (optional)"
@@ -357,7 +361,7 @@ function CandidateCard({
             {candidate.has_active_offer ? "Offer live" : "Extend offer"}
           </button>
         </div>
-        {err && <p className="mt-2 text-sm text-red-700 dark:text-red-300">{err}</p>}
+        {err && <p role="alert" className="mt-2 text-sm text-red-700 dark:text-red-300">{err}</p>}
       </div>
     </div>
   );
@@ -385,6 +389,10 @@ function OfferModal({
   const [note, setNote] = useState("");
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  useModalFocus(panelRef, () => {
+    if (!saving) onClose();
+  });
 
   async function submit() {
     setSaving(true);
@@ -409,8 +417,14 @@ function OfferModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
-      <div className="w-full max-w-md rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 p-6">
-        <h3 className="text-lg font-semibold">Extend offer</h3>
+      <div
+        ref={panelRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="extend-offer-title"
+        className="max-h-full w-full max-w-md overflow-y-auto rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 p-6"
+      >
+        <h2 id="extend-offer-title" className="text-lg font-semibold">Extend offer</h2>
         <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
           To {candidate.full_name} — blanks fall back to the drive&apos;s
           terms.
@@ -471,7 +485,7 @@ function OfferModal({
           </Field>
         </div>
 
-        {err && <p className="mt-3 text-sm text-red-700 dark:text-red-300">{err}</p>}
+        {err && <p role="alert" className="mt-3 text-sm text-red-700 dark:text-red-300">{err}</p>}
 
         <div className="mt-5 flex justify-end gap-2">
           <button

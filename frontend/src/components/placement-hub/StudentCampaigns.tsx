@@ -16,13 +16,13 @@ export default function StudentCampaigns() {
 	if (!items.length) return null
 	return (
 		<section aria-labelledby="mc-h" className="mt-6">
-			<h3 id="mc-h" className="text-lg font-semibold">
+			<h2 id="mc-h" className="text-lg font-semibold">
 				Interview practice assigned to you
-			</h3>
+			</h2>
 			<ul className="mt-3 grid gap-3 md:grid-cols-2">
 				{items.map((c) => (
 					<li key={c.id} className={cardClass}>
-						<h4 className="font-semibold">{c.title}</h4>
+						<h3 className="font-semibold">{c.title}</h3>
 						<p className="text-xs text-slate-600 dark:text-slate-400">
 							Due {formatDateTime(c.due_at)}
 							{c.interview_type ? ` · ${c.interview_type} interview` : ""}

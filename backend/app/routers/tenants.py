@@ -18,6 +18,7 @@ import secrets
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from app.core.config import settings
 from app.core.rate_limit import limiter
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -38,12 +39,15 @@ from app.schemas import (
 )
 from app.core.security import (
     hash_invite_token,
-    create_access_token,
+    access_token_for,
+    enforce_new_password_policy,
     get_current_user,
     hash_password,
     issue_refresh_token,
+    new_session_id,
     require_roles,
     set_auth_cookies,
+    tenant_access_denied,
 )
 
 router = APIRouter(prefix="/tenants", tags=["tenants"])
@@ -96,6 +100,12 @@ def signup_tenant(
     and every later user joins through roster import, invite links, or
     tenant-scoped student signup.
     """
+    if settings.INSTITUTE_REVIEW_ENABLED:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="New institutes are reviewed first. Please send an application.",
+        )
+    enforce_new_password_policy(payload.admin_password)  # CA-03.4 (flag-gated)
     slug = payload.institution_slug.lower().strip()
     admin_email = payload.admin_email.lower().strip()
 
@@ -124,10 +134,14 @@ def signup_tenant(
     db.add(admin)
     db.commit()
     db.refresh(admin)
-    access_token = create_access_token(subject=str(admin.id))
+    session_id = new_session_id()
+    access_token = access_token_for(admin, session_id)
     # Auto-login: set httpOnly access + rotating refresh cookies (like /auth/login).
     refresh_token = issue_refresh_token(
-        db, admin, user_agent=request.headers.get("user-agent")
+        db,
+        admin,
+        family_id=session_id,
+        user_agent=request.headers.get("user-agent"),
     )
     set_auth_cookies(response, access_token, refresh_token)
     return Token(access_token=access_token)
@@ -267,12 +281,19 @@ def accept_invite(
     db: Session = Depends(get_db),
 ) -> Token:
     """Accept a tenant invite: create the account & auto-login (public)."""
+    enforce_new_password_policy(payload.password)  # CA-03.4 (flag-gated)
     invite = db.scalar(
         select(TenantInvite).where(
             TenantInvite.token_hash == hash_invite_token(payload.token)
         )
     )
-    if invite is None or invite.status != InviteStatus.pending:
+    if (
+        invite is None
+        or invite.status != InviteStatus.pending
+        # CA-01 (flag-gated): an inactive institute takes no new members; the
+        # same answer as a bad token, and the invite is left unchanged.
+        or tenant_access_denied(db, invite.tenant_id)
+    ):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Invalid or already-used invite",
@@ -309,10 +330,14 @@ def accept_invite(
     invite.accepted_at = now
     db.commit()
     db.refresh(user)
-    access_token = create_access_token(subject=str(user.id))
+    session_id = new_session_id()
+    access_token = access_token_for(user, session_id)
     # Auto-login: set httpOnly access + rotating refresh cookies (like /auth/login).
     refresh_token = issue_refresh_token(
-        db, user, user_agent=request.headers.get("user-agent")
+        db,
+        user,
+        family_id=session_id,
+        user_agent=request.headers.get("user-agent"),
     )
     set_auth_cookies(response, access_token, refresh_token)
     return Token(access_token=access_token)

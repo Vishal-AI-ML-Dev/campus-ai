@@ -27,6 +27,7 @@ from sqlalchemy.orm import Session
 
 from ai_client import ask_mentor, stream_mentor
 from app.services import ai_circuit, ai_governance
+from app.services.career_intelligence import legacy_consent_guard
 from app.core.db import SessionLocal, get_db, set_current_tenant
 from app.models import (
     AttendanceRecord,
@@ -141,7 +142,7 @@ def _build_verified_profile(db: Session, student_id: int) -> dict:
     gp_rows = db.execute(
         select(Result.grade_point, Subject.credits).join(
             Subject, Result.subject_id == Subject.id
-        ).where(Result.student_id == student_id)
+        ).where(Result.student_id == student_id, Result.status == "published")  # CA-05.12: drafts excluded
     ).all()
     total_credits = sum(credits for _, credits in gp_rows)
     cgpa = (
@@ -351,6 +352,8 @@ def mentor_chat(
     governance on, a repeated ``Idempotency-Key`` returns the first answer
     instead of a second (paid) AI call.
     """
+    # Recorded AI consent required; the profile is sent only if they allowed it.
+    share_profile = legacy_consent_guard(db, current_user)
     feature = ai_governance.FEATURE_MENTOR
     ai_governance.precheck(feature, tenant_id=current_user.tenant_id, user_id=current_user.id)
     _refuse_if_circuit_open("mentor_chat")
@@ -360,7 +363,7 @@ def mentor_chat(
     if replay is not None:
         return replay
     try:
-        profile = _build_verified_profile(db, current_user.id)
+        profile = _build_verified_profile(db, current_user.id) if share_profile else {}
         convo = _resolve_conversation(db, payload, current_user)
         history = _load_history(db, convo.id)
         _add_message(db, convo, "user", payload.question)
@@ -396,12 +399,14 @@ def mentor_chat_stream(
     afterwards proxies the AI worker and persists the assistant turn at the end
     via its own fresh session.
     """
+    # Recorded AI consent required; the profile is sent only if they allowed it.
+    share_profile = legacy_consent_guard(db, current_user)
     # Phase 10.3: refuse with a real 429/503 BEFORE the stream starts.
     ai_governance.precheck(
         ai_governance.FEATURE_MENTOR, tenant_id=current_user.tenant_id, user_id=current_user.id
     )
     _refuse_if_circuit_open("mentor_stream")
-    profile = _build_verified_profile(db, current_user.id)
+    profile = _build_verified_profile(db, current_user.id) if share_profile else {}
     convo = _resolve_conversation(db, payload, current_user)
     history = _load_history(db, convo.id)
     _add_message(db, convo, "user", payload.question)

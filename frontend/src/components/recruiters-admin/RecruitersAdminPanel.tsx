@@ -10,9 +10,11 @@
  *   4. Link drives to a company + reveal/hide candidate contacts.
  */
 
-import { ErrorState, SkeletonList } from "@/components/ui/states";
+import { ConfirmButton } from "@/components/institute-admin/ui";
+import { LoadFailure, SkeletonList } from "@/components/ui/states";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ApiError } from "@/lib/api";
+import { describeApiError, type DescribedApiError } from "@/lib/apiErrors";
 import {
   acceptUrl,
   APP_STATUS_STYLES,
@@ -53,7 +55,9 @@ export default function RecruitersAdminPanel({
   // Only the FIRST load replaces the panel with a loading line; later refreshes
   // (after an invite, link or revoke) keep the sections and their inputs mounted.
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<DescribedApiError | null>(null);
+  // Until one load has worked, an empty list would be a false "nothing here".
+  const [loaded, setLoaded] = useState(false);
 
   const refresh = useCallback(async () => {
     setError(null);
@@ -66,8 +70,9 @@ export default function RecruitersAdminPanel({
       setCompanies(c);
       setInvites(i);
       setDrives(d);
+      setLoaded(true);
     } catch (e) {
-      setError(errText(e));
+      setError(describeApiError(e, "We couldn't load companies, invites and drives."));
     } finally {
       setLoading(false);
     }
@@ -83,21 +88,25 @@ export default function RecruitersAdminPanel({
 
   return (
     <div className="space-y-10">
-      {error && <ErrorState message={error} onRetry={refresh} />}
+      {error && <LoadFailure failure={error} onRetry={refresh} />}
 
       <OnboardSection onDone={refresh} />
 
-      <CompaniesSection companies={companies} />
+      {loaded && (
+        <>
+          <CompaniesSection companies={companies} />
 
-      <InvitesSection invites={invites} onChanged={refresh} />
+          <InvitesSection invites={invites} onChanged={refresh} />
 
-      <LinkDrivesSection
-        drives={drives}
-        companies={companies}
-        onChanged={refresh}
-      />
+          <LinkDrivesSection
+            drives={drives}
+            companies={companies}
+            onChanged={refresh}
+          />
 
-      {canRevealContacts && <RevealContactSection drives={drives} companies={companies} />}
+          {canRevealContacts && <RevealContactSection drives={drives} companies={companies} />}
+        </>
+      )}
     </div>
   );
 }
@@ -159,7 +168,7 @@ function OnboardSection({ onDone }: { onDone: () => void }) {
 
   return (
     <section>
-      <h3 className="text-lg font-semibold">🏢 Onboard a company</h3>
+      <h2 className="text-lg font-semibold">🏢 Onboard a company</h2>
       <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
         Create the company and email a single-use invite link to its first HR.
       </p>
@@ -234,26 +243,26 @@ function OnboardSection({ onDone }: { onDone: () => void }) {
           <button
             type="submit"
             disabled={submitting}
-            className="rounded-lg bg-indigo-500 px-4 py-2 font-medium text-white transition hover:bg-indigo-400 disabled:opacity-50"
+            className="rounded-lg bg-indigo-600 px-4 py-2 font-medium text-white transition hover:bg-indigo-700 disabled:opacity-50"
           >
             {submitting ? "Sending..." : "Create invite"}
           </button>
         </div>
 
         {err && (
-          <p className="sm:col-span-2 text-sm text-red-700 dark:text-red-300">{err}</p>
+          <p role="alert" className="sm:col-span-2 text-sm text-red-700 dark:text-red-300">{err}</p>
         )}
       </form>
 
       {created && (
         <div className="mt-4 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-4">
-          <p className="text-sm text-emerald-200">
+          <p className="text-sm text-emerald-700 dark:text-emerald-200">
             Invite created for <strong>{created.invite.email}</strong> at{" "}
             <strong>{created.recruiter.company_name}</strong>. Share this
             single-use link (valid till {fmtDate(created.invite.expires_at)}):
           </p>
           <div className="mt-2 flex flex-wrap items-center gap-2">
-            <code className="flex-1 break-all rounded-lg bg-white/70 px-3 py-2 text-xs text-slate-700 dark:text-slate-200">
+            <code className="flex-1 break-all rounded-lg bg-white/70 px-3 py-2 text-xs text-slate-700 dark:bg-slate-900/70 dark:text-slate-200">
               {link}
             </code>
             <button
@@ -279,7 +288,7 @@ function CompaniesSection({
 }) {
   return (
     <section>
-      <h3 className="text-lg font-semibold">💼 Companies</h3>
+      <h2 className="text-lg font-semibold">💼 Companies</h2>
       {companies.length === 0 ? (
         <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">No companies onboarded yet.</p>
       ) : (
@@ -302,7 +311,7 @@ function CompaniesSection({
                   href={c.website}
                   target="_blank"
                   rel="noreferrer"
-                  className="mt-1 block truncate text-xs text-sky-600 dark:text-sky-300 hover:underline"
+                  className="mt-1 block truncate text-xs text-sky-700 dark:text-sky-300 hover:underline"
                 >
                   {c.website}
                 </a>
@@ -350,12 +359,12 @@ function InvitesSection({
 
   return (
     <section>
-      <h3 className="text-lg font-semibold">📨 Invites</h3>
-      {err && <p className="mt-2 text-sm text-red-700 dark:text-red-300">{err}</p>}
+      <h2 className="text-lg font-semibold">📨 Invites</h2>
+      {err && <p role="alert" className="mt-2 text-sm text-red-700 dark:text-red-300">{err}</p>}
       {invites.length === 0 ? (
         <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">No invites yet.</p>
       ) : (
-        <div className="mt-3 overflow-x-auto rounded-2xl border border-slate-200 dark:border-white/10">
+        <div role="region" aria-label="Table, scrolls sideways" tabIndex={0} className="mt-3 overflow-x-auto rounded-2xl border border-slate-200 dark:border-white/10">
           <table className="w-full text-left text-sm">
             <thead className="bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400">
               <tr>
@@ -389,14 +398,15 @@ function InvitesSection({
                   </td>
                   <td className="px-4 py-2 text-right">
                     {inv.status === "pending" && (
-                      <button
-                        type="button"
-                        onClick={() => revoke(inv.id)}
-                        disabled={busyId === inv.id}
-                        className="rounded-lg border border-red-500/30 px-3 py-1 text-xs text-red-700 dark:text-red-300 hover:bg-red-500/10 disabled:opacity-50"
-                      >
-                        {busyId === inv.id ? "..." : "Revoke"}
-                      </button>
+                      <ConfirmButton
+                        label="Revoke"
+                        ariaLabel={`Revoke the invite for ${inv.email}`}
+                        prompt={`Revoke the invite for ${inv.email}? The link stops working.`}
+                        confirmLabel="Yes, revoke"
+                        busy={busyId === inv.id}
+                        busyLabel="Revoking..."
+                        onConfirm={() => revoke(inv.id)}
+                      />
                     )}
                   </td>
                 </tr>
@@ -443,16 +453,16 @@ function LinkDrivesSection({
 
   return (
     <section>
-      <h3 className="text-lg font-semibold">🔗 Link drives to a company</h3>
+      <h2 className="text-lg font-semibold">🔗 Link drives to a company</h2>
       <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
         Once linked, the company&apos;s HR can view that drive&apos;s shortlisted
         and selected candidates.
       </p>
-      {err && <p className="mt-2 text-sm text-red-700 dark:text-red-300">{err}</p>}
+      {err && <p role="alert" className="mt-2 text-sm text-red-700 dark:text-red-300">{err}</p>}
       {drives.length === 0 ? (
         <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">No drives posted yet.</p>
       ) : (
-        <div className="mt-3 overflow-x-auto rounded-2xl border border-slate-200 dark:border-white/10">
+        <div role="region" aria-label="Table, scrolls sideways" tabIndex={0} className="mt-3 overflow-x-auto rounded-2xl border border-slate-200 dark:border-white/10">
           <table className="w-full text-left text-sm">
             <thead className="bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400">
               <tr>
@@ -469,7 +479,7 @@ function LinkDrivesSection({
                   <td className="px-4 py-2 text-slate-500 dark:text-slate-400">{d.company_name}</td>
                   <td className="px-4 py-2">
                     {d.recruiter_id != null ? (
-                      <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-xs text-emerald-600 dark:text-emerald-300">
+                      <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-xs text-emerald-800 dark:text-emerald-300">
                         {companyName.get(d.recruiter_id) ?? `#${d.recruiter_id}`}
                       </span>
                     ) : (
@@ -478,6 +488,7 @@ function LinkDrivesSection({
                   </td>
                   <td className="px-4 py-2">
                     <select
+                      aria-label={`Company for ${d.role_title} (${d.company_name})`}
                       value={d.recruiter_id ?? ""}
                       disabled={busyId === d.id}
                       onChange={(e) => link(d.id, e.target.value)}
@@ -571,7 +582,7 @@ function RevealContactSection({
 
   return (
     <section>
-      <h3 className="text-lg font-semibold">👁️ Reveal candidate contacts</h3>
+      <h2 className="text-lg font-semibold">👁️ Reveal candidate contacts</h2>
       <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
         Pick a linked drive, then reveal a shortlisted candidate&apos;s contact
         so the company&apos;s HR can reach out.
@@ -585,11 +596,12 @@ function RevealContactSection({
         <>
           <div className="mt-3">
             <select
+              aria-label="Drive"
               value={driveId ?? ""}
               onChange={(e) =>
                 setDriveId(e.target.value ? Number(e.target.value) : null)
               }
-              className="rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 px-3 py-2 text-sm outline-none focus:border-indigo-400"
+              className="rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 px-3 py-2 text-sm outline-none focus:border-indigo-400 max-w-full"
             >
               <option value="">Select a drive...</option>
               {linkedDrives.map((d) => (
@@ -600,7 +612,7 @@ function RevealContactSection({
             </select>
           </div>
 
-          {err && <p className="mt-2 text-sm text-red-700 dark:text-red-300">{err}</p>}
+          {err && <p role="alert" className="mt-2 text-sm text-red-700 dark:text-red-300">{err}</p>}
 
           {driveId != null &&
             (loading ? (
@@ -610,7 +622,7 @@ function RevealContactSection({
                 No shortlisted or selected candidates on this drive yet.
               </p>
             ) : (
-              <div className="mt-3 overflow-x-auto rounded-2xl border border-slate-200 dark:border-white/10">
+              <div role="region" aria-label="Table, scrolls sideways" tabIndex={0} className="mt-3 overflow-x-auto rounded-2xl border border-slate-200 dark:border-white/10">
                 <table className="w-full text-left text-sm">
                   <thead className="bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400">
                     <tr>
@@ -643,11 +655,11 @@ function RevealContactSection({
                         </td>
                         <td className="px-4 py-2">
                           {a.contact_revealed ? (
-                            <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-xs text-emerald-600 dark:text-emerald-300">
+                            <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-xs text-emerald-800 dark:text-emerald-300">
                               Revealed
                             </span>
                           ) : (
-                            <span className="rounded-full bg-slate-500/15 px-2 py-0.5 text-xs text-slate-500 dark:text-slate-400">
+                            <span className="rounded-full bg-slate-500/15 px-2 py-0.5 text-xs text-slate-600 dark:text-slate-400">
                               Hidden
                             </span>
                           )}
@@ -660,7 +672,7 @@ function RevealContactSection({
                             className={`rounded-lg border px-3 py-1 text-xs disabled:opacity-50 ${
                               a.contact_revealed
                                 ? "border-slate-300 dark:border-white/15 hover:bg-slate-100 dark:hover:bg-white/10"
-                                : "border-emerald-500/30 text-emerald-600 dark:text-emerald-300 hover:bg-emerald-500/10"
+                                : "border-emerald-500/30 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/10"
                             }`}
                           >
                             {busyId === a.application_id

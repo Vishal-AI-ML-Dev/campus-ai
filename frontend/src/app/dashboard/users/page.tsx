@@ -14,16 +14,38 @@
  *   PATCH /admin/users/{id}/role                   body { role }
  *   PATCH /admin/users/{id}/status                 body { is_active }
  *   PATCH /admin/users/{id}/section                body { section_id }   (null clears)
+ *   POST  /admin/users/{id}/reset-password         -> { user, temporary_password, ... }  (CA-03, flag-gated)
  *   GET   /admin/departments                       -> [{ id, name, code }]
  *   GET   /admin/departments/{id}/sections          -> [{ id, name, year, department_id }]
  */
 
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { api, ApiError } from "@/lib/api";
+import { describeApiError, type DescribedApiError } from "@/lib/apiErrors";
+import { ConfirmButton } from "@/components/institute-admin/ui";
+import { LoadFailure } from "@/components/ui/states";
 import { useCurrentUser, type Role } from "@/lib/auth";
 import { BulkImportPanel } from "@/components/admin/BulkImportPanel";
+import { ResetPasswordDialog } from "@/components/admin/ResetPasswordDialog";
+import { RoleChangeControl, roleName } from "@/components/admin/RoleChangeControl";
+import {
+  adminResetPassword,
+  type AdminPasswordReset,
+} from "@/components/account/accountApi";
+import {
+  PASSWORD_MIN_CHARS,
+  passwordManagementEnabled,
+} from "@/components/account/passwordPolicy";
+import { oversightEnabled, usersPagePath } from "@/components/oversight/oversightCore";
+
+// CA-03 build flag (NEXT_PUBLIC_PASSWORD_MANAGEMENT_ENABLED, default off).
+const PASSWORD_MANAGEMENT_UI = passwordManagementEnabled();
+// CA-10 build flag (NEXT_PUBLIC_ANALYTICS_COMMUNICATION_ENABLED, default off):
+// search + real pagination instead of the silent 50-row first page (L3 / M4).
+const PAGED_USERS_UI = oversightEnabled();
+const USERS_PAGE_SIZE = 50;
 
 type User = {
   id: number;
@@ -69,20 +91,34 @@ const smallSelect =
   "rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 px-2 py-1 text-xs outline-none focus:border-indigo-400";
 
 export default function UsersPage() {
+  const fid = useId(); // label/control ids (UI audit H3)
   const { user: me } = useCurrentUser();
 
   const [users, setUsers] = useState<User[]>([]);
   const [roleFilter, setRoleFilter] = useState<"" | Role>("");
+  // CA-10 (flag on only): search text, page offset and the server's total.
+  const [search, setSearch] = useState("");
+  const [offset, setOffset] = useState(0);
+  const [total, setTotal] = useState<number | null>(null);
   // Self-registered students awaiting approval (approval_pending=true only;
   // accounts an admin disabled are NOT listed here).
   const [pendingStudents, setPendingStudents] = useState<User[]>([]);
   const [pendingLoading, setPendingLoading] = useState(true);
+  const [pendingLoadError, setPendingLoadError] = useState<DescribedApiError | null>(null);
   const [pendingError, setPendingError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<DescribedApiError | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const noticeRef = useRef<HTMLParagraphElement>(null);
   const [busyKey, setBusyKey] = useState<string | null>(null);
 
   const [sectionOptions, setSectionOptions] = useState<SectionOption[]>([]);
+  const [sectionsLoadError, setSectionsLoadError] = useState<DescribedApiError | null>(null);
+
+  // CA-03.2: the one-time reset result. Held only in memory while the dialog
+  // is open; closing it drops the temporary password.
+  const [resetResult, setResetResult] = useState<AdminPasswordReset | null>(null);
 
   // Add-user form
   const [aEmail, setAEmail] = useState("");
@@ -100,40 +136,55 @@ export default function UsersPage() {
   const [invites, setInvites] = useState<TenantInvite[]>([]);
   const [inviteLoading, setInviteLoading] = useState(true);
   const [inviteCreating, setInviteCreating] = useState(false);
+  const [invitesLoadError, setInvitesLoadError] = useState<DescribedApiError | null>(null);
   const [inviteError, setInviteError] = useState<string | null>(null);
   const [inviteSuccess, setInviteSuccess] = useState<string | null>(null);
   const [latestInviteLink, setLatestInviteLink] = useState<string | null>(null);
 
-  const loadUsers = useCallback(async () => {
-    setLoading(true);
-    setError(null);
+  // `quiet` refreshes the rows in place (after a change to one of them), so the
+  // list is not replaced by "Loading..." and keyboard focus is not lost.
+  const loadUsers = useCallback(async (quiet = false) => {
+    if (!quiet) setLoading(true);
+    setLoadError(null);
     try {
-      const path = roleFilter
-        ? `/admin/users?role=${roleFilter}`
-        : "/admin/users";
-      setUsers(await api.get<User[]>(path));
+      if (PAGED_USERS_UI) {
+        const { data, headers } = await api.getWithHeaders<User[]>(
+          usersPagePath({ role: roleFilter, q: search, limit: USERS_PAGE_SIZE, offset }),
+        );
+        setUsers(data);
+        setTotal(Number(headers.get("X-Total-Count") ?? data.length));
+      } else {
+        const path = roleFilter
+          ? `/admin/users?role=${roleFilter}`
+          : "/admin/users";
+        setUsers(await api.get<User[]>(path));
+      }
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Could not load users.");
+      setLoadError(describeApiError(err, "We couldn't load the users."));
     } finally {
       setLoading(false);
     }
-  }, [roleFilter]);
+  }, [roleFilter, search, offset]);
 
   useEffect(() => {
     loadUsers();
   }, [loadUsers]);
 
+  // A changed row can leave the filtered list, taking the focused control with
+  // it: continue from the message that says what happened.
+  useEffect(() => {
+    if (notice && document.activeElement === document.body) noticeRef.current?.focus();
+  }, [users, notice]);
+
   const loadPending = useCallback(async () => {
     setPendingLoading(true);
-    setPendingError(null);
+    setPendingLoadError(null);
     try {
       setPendingStudents(
         await api.get<User[]>("/admin/users?approval_pending=true"),
       );
     } catch (err) {
-      setPendingError(
-        err instanceof ApiError ? err.message : "Could not load requests.",
-      );
+      setPendingLoadError(describeApiError(err, "We couldn't load the sign-up requests."));
     } finally {
       setPendingLoading(false);
     }
@@ -183,13 +234,11 @@ export default function UsersPage() {
 
   const loadInvites = useCallback(async () => {
     setInviteLoading(true);
-    setInviteError(null);
+    setInvitesLoadError(null);
     try {
       setInvites(await api.get<TenantInvite[]>("/tenants/invites"));
     } catch (err) {
-      setInviteError(
-        err instanceof ApiError ? err.message : "Could not load invites.",
-      );
+      setInvitesLoadError(describeApiError(err, "We couldn't load the invites."));
     } finally {
       setInviteLoading(false);
     }
@@ -200,56 +249,59 @@ export default function UsersPage() {
   }, [loadInvites]);
 
   // Load all sections once for the assign dropdown + label lookup.
-  useEffect(() => {
-    async function loadStructure() {
-      try {
-        const depts = await api.get<Department[]>("/admin/departments");
-        const lists = await Promise.all(
-          depts.map((d) =>
-            api.get<Section[]>(`/admin/departments/${d.id}/sections`),
-          ),
-        );
-        const opts: SectionOption[] = [];
-        depts.forEach((d, i) => {
-          lists[i].forEach((s) => {
-            const label = `${d.code} - ${s.name}${
-              s.year ? ` (Y${s.year})` : ""
-            }`;
-            opts.push({ id: s.id, label });
-          });
+  const loadStructure = useCallback(async () => {
+    setSectionsLoadError(null);
+    try {
+      const depts = await api.get<Department[]>("/admin/departments");
+      const lists = await Promise.all(
+        depts.map((d) =>
+          api.get<Section[]>(`/admin/departments/${d.id}/sections`),
+        ),
+      );
+      const opts: SectionOption[] = [];
+      depts.forEach((d, i) => {
+        lists[i].forEach((s) => {
+          const label = `${d.code} - ${s.name}${
+            s.year ? ` (Y${s.year})` : ""
+          }`;
+          opts.push({ id: s.id, label });
         });
-        setSectionOptions(opts);
-      } catch {
-        // non-fatal: assign dropdown just stays empty
-      }
+      });
+      setSectionOptions(opts);
+    } catch (err) {
+      setSectionsLoadError(describeApiError(err, "We couldn't load the sections."));
     }
-    loadStructure();
   }, []);
 
+  useEffect(() => {
+    loadStructure();
+  }, [loadStructure]);
+
   async function changeRole(u: User, role: Role) {
-    if (role === u.role) return;
-    setBusyKey(`r${u.id}`);
     setError(null);
+    setNotice(null);
     try {
       await api.patch(`/admin/users/${u.id}/role`, { role });
-      await loadUsers();
+      setNotice(`${u.full_name} is now ${roleName(role)} (was ${roleName(u.role)}).`);
     } catch (err) {
       setError(
-        err instanceof ApiError ? err.message : "Could not change role.",
+        describeApiError(err, `We couldn't change the role of ${u.full_name}.`).message,
       );
-    } finally {
-      setBusyKey(null);
     }
+    // Also after a failure: if the answer got lost, this shows the real role.
+    await loadUsers(true);
   }
 
   async function toggleStatus(u: User) {
     setBusyKey(`s${u.id}`);
     setError(null);
+    setNotice(null);
     try {
       await api.patch(`/admin/users/${u.id}/status`, {
         is_active: !u.is_active,
       });
-      await loadUsers();
+      setNotice(`${u.full_name} is now ${u.is_active ? "disabled" : "enabled"}.`);
+      await loadUsers(true);
     } catch (err) {
       setError(
         err instanceof ApiError ? err.message : "Could not update status.",
@@ -260,13 +312,33 @@ export default function UsersPage() {
     }
   }
 
+  async function resetPassword(u: User) {
+    if (
+      !window.confirm(
+        `Reset the password of ${u.email}? A temporary password is generated, every session of this user is signed out, and they must choose a new password at their next sign-in.`,
+      )
+    )
+      return;
+    setBusyKey(`pw${u.id}`);
+    setError(null);
+    try {
+      setResetResult(await adminResetPassword(u.id));
+    } catch (err) {
+      setError(
+        err instanceof ApiError ? err.message : "Could not reset the password.",
+      );
+    } finally {
+      setBusyKey(null);
+    }
+  }
+
   async function assignSection(u: User, value: string) {
     setBusyKey(`sec${u.id}`);
     setError(null);
     try {
       const payload = { section_id: value ? Number(value) : null };
       await api.patch(`/admin/users/${u.id}/section`, payload);
-      await loadUsers();
+      await loadUsers(true);
     } catch (err) {
       setError(
         err instanceof ApiError ? err.message : "Could not assign section.",
@@ -355,7 +427,7 @@ export default function UsersPage() {
 
   return (
     <div>
-      <h2 className="text-2xl font-bold">Users & Roles</h2>
+      <h1 className="text-2xl font-bold">Users & Roles</h1>
       <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
         Manage accounts, roles and access. Assign students to a section to fill
         teacher rosters. You cannot change your own role or disable yourself.
@@ -364,14 +436,14 @@ export default function UsersPage() {
       {/* Student sign-up requests (pending approval) */}
       <div className="mt-6 rounded-2xl border border-amber-400/40 bg-white p-6 dark:bg-slate-900">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-lg font-semibold">
+          <h2 className="text-lg font-semibold">
             Student sign-up requests
             {!pendingLoading && pendingStudents.length > 0 && (
-              <span className="ml-2 rounded-full bg-amber-400/20 px-2 py-0.5 text-xs font-medium text-amber-700 dark:text-amber-300">
+              <span className="ml-2 rounded-full bg-amber-400/20 px-2 py-0.5 text-xs font-medium text-amber-800 dark:text-amber-300">
                 {pendingStudents.length} waiting
               </span>
             )}
-          </h3>
+          </h2>
           <button
             onClick={loadPending}
             disabled={pendingLoading}
@@ -388,11 +460,15 @@ export default function UsersPage() {
           those from the user list below.
         </p>
         {pendingError && (
-          <p className="mt-3 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-700 dark:text-red-300">
+          <p role="alert" className="mt-3 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-700 dark:text-red-300">
             {pendingError}
           </p>
         )}
-        {pendingLoading ? (
+        {pendingLoadError ? (
+          <div className="mt-3">
+            <LoadFailure failure={pendingLoadError} onRetry={loadPending} />
+          </div>
+        ) : pendingLoading ? (
           <p className="mt-3 text-sm text-slate-500 dark:text-slate-400">Loading requests...</p>
         ) : pendingStudents.length === 0 ? (
           <p className="mt-3 text-sm text-slate-500 dark:text-slate-400">No students are waiting for approval.</p>
@@ -413,14 +489,14 @@ export default function UsersPage() {
                   <button
                     onClick={() => approveStudent(u)}
                     disabled={busyKey === `ap${u.id}` || busyKey === `dc${u.id}`}
-                    className="rounded-lg border border-emerald-400/30 px-3 py-1 text-xs text-emerald-600 transition hover:bg-emerald-400/10 disabled:opacity-40 dark:text-emerald-300"
+                    className="rounded-lg border border-emerald-400/30 px-3 py-1 text-xs text-emerald-700 transition hover:bg-emerald-400/10 disabled:opacity-40 dark:text-emerald-300"
                   >
                     {busyKey === `ap${u.id}` ? "Approving..." : "Approve"}
                   </button>
                   <button
                     onClick={() => declineStudent(u)}
                     disabled={busyKey === `ap${u.id}` || busyKey === `dc${u.id}`}
-                    className="rounded-lg border border-red-400/30 px-3 py-1 text-xs text-red-600 transition hover:bg-red-400/10 disabled:opacity-40 dark:text-red-300"
+                    className="rounded-lg border border-red-400/30 px-3 py-1 text-xs text-red-700 transition hover:bg-red-400/10 disabled:opacity-40 dark:text-red-300"
                   >
                     {busyKey === `dc${u.id}` ? "Declining..." : "Decline"}
                   </button>
@@ -433,11 +509,12 @@ export default function UsersPage() {
 
       {/* Add user */}
       <div className="mt-6 rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 p-6">
-        <h3 className="text-lg font-semibold">Add a user</h3>
+        <h2 className="text-lg font-semibold">Add a user</h2>
         <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <div>
-            <label className="text-sm text-slate-500 dark:text-slate-400">Full name</label>
+            <label htmlFor={`${fid}-full-name`} className="text-sm text-slate-500 dark:text-slate-400">Full name</label>
             <input
+              id={`${fid}-full-name`}
               value={aName}
               onChange={(e) => setAName(e.target.value)}
               className={inputClass}
@@ -445,8 +522,9 @@ export default function UsersPage() {
             />
           </div>
           <div>
-            <label className="text-sm text-slate-500 dark:text-slate-400">Email</label>
+            <label htmlFor={`${fid}-email`} className="text-sm text-slate-500 dark:text-slate-400">Email</label>
             <input
+              id={`${fid}-email`}
               value={aEmail}
               onChange={(e) => setAEmail(e.target.value)}
               className={inputClass}
@@ -454,18 +532,25 @@ export default function UsersPage() {
             />
           </div>
           <div>
-            <label className="text-sm text-slate-500 dark:text-slate-400">Temp password</label>
+            <label htmlFor={`${fid}-temp-password`} className="text-sm text-slate-500 dark:text-slate-400">Temp password</label>
             <input
+              id={`${fid}-temp-password`}
               type="text"
               value={aPassword}
               onChange={(e) => setAPassword(e.target.value)}
               className={inputClass}
-              placeholder="test1234"
+              placeholder={PASSWORD_MANAGEMENT_UI ? `${PASSWORD_MIN_CHARS}+ characters` : "test1234"}
             />
+            {PASSWORD_MANAGEMENT_UI && (
+              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                At least {PASSWORD_MIN_CHARS} characters. The user must change it at first sign-in.
+              </p>
+            )}
           </div>
           <div>
-            <label className="text-sm text-slate-500 dark:text-slate-400">Role</label>
+            <label htmlFor={`${fid}-role`} className="text-sm text-slate-500 dark:text-slate-400">Role</label>
             <select
+              id={`${fid}-role`}
               value={aRole}
               onChange={(e) => setARole(e.target.value as Role)}
               className={inputClass}
@@ -479,12 +564,12 @@ export default function UsersPage() {
           </div>
         </div>
         {addError && (
-          <p className="mt-3 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-700 dark:text-red-300">
+          <p role="alert" className="mt-3 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-700 dark:text-red-300">
             {addError}
           </p>
         )}
         {addSuccess && (
-          <p className="mt-3 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-600 dark:text-emerald-300">
+          <p className="mt-3 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-700 dark:text-emerald-300">
             {addSuccess}
           </p>
         )}
@@ -499,19 +584,20 @@ export default function UsersPage() {
 
       {/* Bulk CSV import */}
       <div className="mt-6">
-        <BulkImportPanel onImported={loadUsers} />
+        <BulkImportPanel onImported={() => loadUsers()} />
       </div>
 
       {/* Invite links */}
       <div className="mt-6 rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 p-6">
-        <h3 className="text-lg font-semibold">Invite user with set-password link</h3>
+        <h2 className="text-lg font-semibold">Invite user with set-password link</h2>
         <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
           Send a single-use invite link so teachers, TPOs, admins, or students can set their own password.
         </p>
         <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <div className="lg:col-span-2">
-            <label className="text-sm text-slate-500 dark:text-slate-400">Email</label>
+            <label htmlFor={`${fid}-email-2`} className="text-sm text-slate-500 dark:text-slate-400">Email</label>
             <input
+              id={`${fid}-email-2`}
               value={inviteEmail}
               onChange={(e) => setInviteEmail(e.target.value)}
               className={inputClass}
@@ -519,8 +605,9 @@ export default function UsersPage() {
             />
           </div>
           <div>
-            <label className="text-sm text-slate-500 dark:text-slate-400">Role</label>
+            <label htmlFor={`${fid}-role-2`} className="text-sm text-slate-500 dark:text-slate-400">Role</label>
             <select
+              id={`${fid}-role-2`}
               value={inviteRole}
               onChange={(e) => setInviteRole(e.target.value as Role)}
               className={inputClass}
@@ -533,8 +620,9 @@ export default function UsersPage() {
             </select>
           </div>
           <div>
-            <label className="text-sm text-slate-500 dark:text-slate-400">Expires in days</label>
+            <label htmlFor={`${fid}-expires-in-days`} className="text-sm text-slate-500 dark:text-slate-400">Expires in days</label>
             <input
+              id={`${fid}-expires-in-days`}
               type="number"
               min={1}
               max={90}
@@ -545,12 +633,12 @@ export default function UsersPage() {
           </div>
         </div>
         {inviteError && (
-          <p className="mt-3 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-700 dark:text-red-300">
+          <p role="alert" className="mt-3 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-700 dark:text-red-300">
             {inviteError}
           </p>
         )}
         {inviteSuccess && (
-          <p className="mt-3 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-600 dark:text-emerald-300">
+          <p className="mt-3 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-700 dark:text-emerald-300">
             {inviteSuccess}
           </p>
         )}
@@ -569,8 +657,12 @@ export default function UsersPage() {
         </button>
 
         <div className="mt-5">
-          <h4 className="text-sm font-semibold">Recent invites</h4>
-          {inviteLoading ? (
+          <h3 className="text-sm font-semibold">Recent invites</h3>
+          {invitesLoadError ? (
+            <div className="mt-2">
+              <LoadFailure failure={invitesLoadError} onRetry={loadInvites} />
+            </div>
+          ) : inviteLoading ? (
             <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">Loading invites...</p>
           ) : invites.length === 0 ? (
             <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">No invites yet.</p>
@@ -588,13 +680,15 @@ export default function UsersPage() {
                     </p>
                   </div>
                   {invite.status === "pending" && (
-                    <button
-                      onClick={() => revokeInvite(invite)}
-                      disabled={busyKey === `invite${invite.id}`}
-                      className="rounded-lg border border-red-400/30 px-3 py-1 text-xs text-red-700 dark:text-red-300 transition hover:bg-red-400/10 disabled:opacity-40"
-                    >
-                      Revoke
-                    </button>
+                    <ConfirmButton
+                      label="Revoke"
+                      ariaLabel={`Revoke the invite for ${invite.email}`}
+                      prompt={`Revoke the invite for ${invite.email}? The link stops working.`}
+                      confirmLabel="Yes, revoke"
+                      busy={busyKey === `invite${invite.id}`}
+                      busyLabel="Revoking..."
+                      onConfirm={() => revokeInvite(invite)}
+                    />
                   )}
                 </div>
               ))}
@@ -604,11 +698,15 @@ export default function UsersPage() {
       </div>
 
       {/* Filter */}
-      <div className="mt-6 flex items-center gap-3">
-        <label className="text-sm text-slate-500 dark:text-slate-400">Filter by role</label>
+      <div className="mt-6 flex flex-wrap items-center gap-3">
+        <label htmlFor={`${fid}-filter-by-role`} className="text-sm text-slate-500 dark:text-slate-400">Filter by role</label>
         <select
+          id={`${fid}-filter-by-role`}
           value={roleFilter}
-          onChange={(e) => setRoleFilter(e.target.value as "" | Role)}
+          onChange={(e) => {
+            setRoleFilter(e.target.value as "" | Role);
+            setOffset(0);
+          }}
           className={smallSelect}
         >
           <option value="">All</option>
@@ -618,17 +716,69 @@ export default function UsersPage() {
             </option>
           ))}
         </select>
+        {PAGED_USERS_UI && (
+          <input
+            type="search"
+            aria-label="Search users by name or e-mail"
+            placeholder="Search name or e-mail"
+            maxLength={100}
+            value={search}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setOffset(0);
+            }}
+            className={`${smallSelect} max-w-full`}
+          />
+        )}
       </div>
+      {PAGED_USERS_UI && total !== null && total > USERS_PAGE_SIZE && (
+        <div className="mt-3 flex items-center gap-3 text-sm text-slate-500 dark:text-slate-400">
+          <button
+            type="button"
+            className="rounded-lg border border-slate-200 px-3 py-1 disabled:opacity-50 dark:border-white/10"
+            disabled={offset === 0 || loading}
+            onClick={() => setOffset(Math.max(0, offset - USERS_PAGE_SIZE))}
+          >
+            Previous
+          </button>
+          <span>
+            {offset + 1}–{Math.min(offset + USERS_PAGE_SIZE, total)} of {total}
+          </span>
+          <button
+            type="button"
+            className="rounded-lg border border-slate-200 px-3 py-1 disabled:opacity-50 dark:border-white/10"
+            disabled={offset + USERS_PAGE_SIZE >= total || loading}
+            onClick={() => setOffset(offset + USERS_PAGE_SIZE)}
+          >
+            Next
+          </button>
+        </div>
+      )}
 
       {error && (
-        <p className="mt-4 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-700 dark:text-red-300">
+        <p role="alert" className="mt-4 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-700 dark:text-red-300">
           {error}
         </p>
       )}
 
+      <p
+        ref={noticeRef}
+        tabIndex={-1}
+        role="status"
+        className={
+          notice
+            ? "mt-4 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-700 dark:text-emerald-300"
+            : "sr-only"
+        }
+      >
+        {notice}
+      </p>
+
       {/* List */}
       <div className="mt-4">
-        {loading ? (
+        {loadError ? (
+          <LoadFailure failure={loadError} onRetry={() => loadUsers()} />
+        ) : loading ? (
           <p className="text-slate-500 dark:text-slate-400">Loading users...</p>
         ) : users.length === 0 ? (
           <p className="text-slate-500 dark:text-slate-400">No users match this filter.</p>
@@ -652,7 +802,7 @@ export default function UsersPage() {
                     </p>
                     <p className="text-xs text-slate-500 dark:text-slate-400">{u.email}</p>
                     {u.approval_pending ? (
-                      <span className="text-xs text-amber-600 dark:text-amber-300">
+                      <span className="text-xs text-amber-700 dark:text-amber-300">
                         Pending approval (see sign-up requests above)
                       </span>
                     ) : (
@@ -664,21 +814,17 @@ export default function UsersPage() {
 
                   <div className="flex flex-wrap items-center gap-2">
                     {/* Role */}
-                    <select
-                      value={u.role}
-                      onChange={(e) => changeRole(u, e.target.value as Role)}
-                      disabled={isSelf || !!u.approval_pending || busyKey === `r${u.id}`}
+                    <RoleChangeControl
+                      user={u}
+                      roles={ROLES}
+                      disabled={isSelf || !!u.approval_pending}
                       className={smallSelect}
-                    >
-                      {ROLES.map((r) => (
-                        <option key={r} value={r}>
-                          {r}
-                        </option>
-                      ))}
-                    </select>
+                      onChange={(role) => changeRole(u, role)}
+                    />
 
                     {/* Section (mainly for students) */}
                     <select
+                      aria-label={`Section for ${u.full_name}`}
                       value={u.section_id ?? ""}
                       onChange={(e) => assignSection(u, e.target.value)}
                       disabled={busyKey === `sec${u.id}`}
@@ -694,18 +840,39 @@ export default function UsersPage() {
                     </select>
 
                     {/* Enable / disable (pending requests use Approve / Decline above) */}
-                    {!u.approval_pending && (
-                    <button
-                      onClick={() => toggleStatus(u)}
-                      disabled={isSelf || busyKey === `s${u.id}`}
-                      className={`rounded-lg border px-3 py-1 text-xs transition disabled:opacity-40 ${
-                        u.is_active
-                          ? "border-red-400/30 text-red-700 dark:text-red-300 hover:bg-red-400/10"
-                          : "border-emerald-400/30 text-emerald-600 dark:text-emerald-300 hover:bg-emerald-400/10"
-                      }`}
-                    >
-                      {u.is_active ? "Disable" : "Enable"}
-                    </button>
+                    {u.approval_pending ? null : u.is_active ? (
+                      <ConfirmButton
+                        label="Disable"
+                        ariaLabel={`Disable ${u.full_name}`}
+                        prompt={`Disable ${u.email}? They can no longer sign in until you enable the account again.`}
+                        confirmLabel="Yes, disable"
+                        disabled={isSelf}
+                        busy={busyKey === `s${u.id}`}
+                        busyLabel="Disabling..."
+                        onConfirm={() => toggleStatus(u)}
+                      />
+                    ) : (
+                      <button
+                        onClick={() => toggleStatus(u)}
+                        disabled={isSelf || busyKey === `s${u.id}`}
+                        aria-label={`Enable ${u.full_name}`}
+                        className="rounded-lg border border-emerald-400/30 px-3 py-1 text-xs text-emerald-700 dark:text-emerald-300 transition hover:bg-emerald-400/10 disabled:opacity-40"
+                      >
+                        Enable
+                      </button>
+                    )}
+
+                    {/* CA-03.2: reset password (not for yourself or pending requests) */}
+                    {PASSWORD_MANAGEMENT_UI && !isSelf && !u.approval_pending && (
+                      <button
+                        id={`reset-password-${u.id}`}
+                        aria-label={`Reset password of ${u.full_name}`}
+                        onClick={() => resetPassword(u)}
+                        disabled={busyKey === `pw${u.id}`}
+                        className="rounded-lg border border-slate-300 dark:border-white/15 px-3 py-1 text-xs transition hover:bg-slate-100 dark:hover:bg-white/10 disabled:opacity-40"
+                      >
+                        {busyKey === `pw${u.id}` ? "Resetting..." : "Reset password"}
+                      </button>
                     )}
                   </div>
                 </div>
@@ -715,8 +882,23 @@ export default function UsersPage() {
         )}
       </div>
 
+      {resetResult && (
+        <ResetPasswordDialog
+          result={resetResult}
+          onClose={() => {
+            setResetResult(null);
+            document.getElementById(`reset-password-${resetResult.user.id}`)?.focus();
+          }}
+        />
+      )}
+
       {/* Hint about current section labels when no structure is loaded */}
-      {sectionOptions.length === 0 && (
+      {sectionsLoadError ? (
+        <div className="mt-3">
+          <LoadFailure failure={sectionsLoadError} onRetry={loadStructure} />
+        </div>
+      ) : null}
+      {!sectionsLoadError && sectionOptions.length === 0 && (
         <p className="mt-4 text-xs text-slate-500 dark:text-slate-400">
           Tip: create departments and sections first (Departments page) so they
           show up in the section dropdown here.

@@ -19,6 +19,9 @@
 
 import { useCallback, useEffect, useState } from "react"
 import { api, ApiError } from "@/lib/api"
+import { describeApiError, type DescribedApiError } from "@/lib/apiErrors"
+import { useCurrentUser } from "@/lib/auth"
+import { LoadFailure } from "@/components/ui/states"
 
 type SkillStatus = "pending" | "verified" | "flagged"
 
@@ -74,9 +77,12 @@ type Internship = {
 }
 
 export default function VerifyPage() {
-	const [tab, setTab] = useState<
-		"skills" | "projects" | "eca" | "interns"
-	>("skills")
+	// The skill and project queues are for teachers (mentors); activities and
+	// internships are reviewed by teachers and the TPO (backend rules).
+	const isTeacher = useCurrentUser().user?.role === "teacher"
+	const [tab, setTab] = useState<"skills" | "projects" | "eca" | "interns">(
+		isTeacher ? "skills" : "eca",
+	)
 	const [skills, setSkills] = useState<Skill[]>([])
 	const [members, setMembers] = useState<MemberQueue[]>([])
 	const [ecas, setEcas] = useState<Eca[]>([])
@@ -84,17 +90,16 @@ export default function VerifyPage() {
 	const [notes, setNotes] = useState<Record<string, string>>({})
 	const [loading, setLoading] = useState(true)
 	const [busyKey, setBusyKey] = useState<string | null>(null)
+	const [loadError, setLoadError] = useState<DescribedApiError | null>(null)
 	const [error, setError] = useState<string | null>(null)
 
 	const loadSkills = useCallback(async () => {
 		setLoading(true)
-		setError(null)
+		setLoadError(null)
 		try {
 			setSkills(await api.get<Skill[]>("/skills/queue"))
 		} catch (err) {
-			setError(
-				err instanceof ApiError ? err.message : "Could not load skill queue.",
-			)
+			setLoadError(describeApiError(err, "We couldn't load the skill claims to review."))
 		} finally {
 			setLoading(false)
 		}
@@ -102,15 +107,11 @@ export default function VerifyPage() {
 
 	const loadProjects = useCallback(async () => {
 		setLoading(true)
-		setError(null)
+		setLoadError(null)
 		try {
 			setMembers(await api.get<MemberQueue[]>("/projects/queue"))
 		} catch (err) {
-			setError(
-				err instanceof ApiError
-					? err.message
-					: "Could not load project queue.",
-			)
+			setLoadError(describeApiError(err, "We couldn't load the project contributions to review."))
 		} finally {
 			setLoading(false)
 		}
@@ -118,15 +119,11 @@ export default function VerifyPage() {
 
 	const loadEca = useCallback(async () => {
 		setLoading(true)
-		setError(null)
+		setLoadError(null)
 		try {
 			setEcas(await api.get<Eca[]>("/eca/queue"))
 		} catch (err) {
-			setError(
-				err instanceof ApiError
-					? err.message
-					: "Could not load activities queue.",
-			)
+			setLoadError(describeApiError(err, "We couldn't load the activities to review."))
 		} finally {
 			setLoading(false)
 		}
@@ -134,15 +131,11 @@ export default function VerifyPage() {
 
 	const loadInterns = useCallback(async () => {
 		setLoading(true)
-		setError(null)
+		setLoadError(null)
 		try {
 			setInterns(await api.get<Internship[]>("/internships/queue"))
 		} catch (err) {
-			setError(
-				err instanceof ApiError
-					? err.message
-					: "Could not load internships queue.",
-			)
+			setLoadError(describeApiError(err, "We couldn't load the internships to review."))
 		} finally {
 			setLoading(false)
 		}
@@ -251,32 +244,40 @@ export default function VerifyPage() {
 
 	return (
 		<div>
-			<h2 className="text-2xl font-bold">Verification Queue</h2>
+			<h1 className="text-2xl font-bold">Verification Queue</h1>
 			<p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
 				Review pending claims. Only what you verify counts toward resumes and
 				placement eligibility.
 			</p>
 
-			<div className="mt-6 flex gap-2">
+			<div className="mt-6 flex flex-wrap gap-2">
+				{isTeacher && (
+					<>
+						<button
+							aria-pressed={tab === "skills"}
+							onClick={() => setTab("skills")}
+							className={tabClass(tab === "skills")}
+						>
+							Skills
+						</button>
+						<button
+							aria-pressed={tab === "projects"}
+							onClick={() => setTab("projects")}
+							className={tabClass(tab === "projects")}
+						>
+							Projects
+						</button>
+					</>
+				)}
 				<button
-					onClick={() => setTab("skills")}
-					className={tabClass(tab === "skills")}
-				>
-					Skills
-				</button>
-				<button
-					onClick={() => setTab("projects")}
-					className={tabClass(tab === "projects")}
-				>
-					Projects
-				</button>
-				<button
+					aria-pressed={tab === "eca"}
 					onClick={() => setTab("eca")}
 					className={tabClass(tab === "eca")}
 				>
 					Activities
 				</button>
 				<button
+					aria-pressed={tab === "interns"}
 					onClick={() => setTab("interns")}
 					className={tabClass(tab === "interns")}
 				>
@@ -285,13 +286,22 @@ export default function VerifyPage() {
 			</div>
 
 			{error && (
-				<p className="mt-4 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-700 dark:text-red-300">
+				<p role="alert" className="mt-4 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-700 dark:text-red-300">
 					{error}
 				</p>
 			)}
 
+			{loadError && (
+				<div className="mt-6">
+					<LoadFailure
+						failure={loadError}
+						onRetry={{ skills: loadSkills, projects: loadProjects, eca: loadEca, interns: loadInterns }[tab]}
+					/>
+				</div>
+			)}
+
 			{/* Skills queue */}
-			{tab === "skills" && (
+			{!loadError && tab === "skills" && (
 				<div className="mt-6">
 					{loading ? (
 						<p className="text-slate-500 dark:text-slate-400">Loading queue...</p>
@@ -334,13 +344,14 @@ export default function VerifyPage() {
 											value={notes[key] ?? ""}
 											onChange={(e) => setNote(key, e.target.value)}
 											className={noteClass}
+											aria-label="Review note (optional)"
 											placeholder="Review note (optional)"
 										/>
 										<div className="mt-3 flex gap-2">
 											<button
 												onClick={() => decideSkill(skill, "verified")}
 												disabled={busyKey === key}
-												className="rounded-lg border border-emerald-400/30 px-3 py-1.5 text-sm text-emerald-600 dark:text-emerald-300 transition hover:bg-emerald-400/10 disabled:opacity-40"
+												className="rounded-lg border border-emerald-400/30 px-3 py-1.5 text-sm text-emerald-700 dark:text-emerald-300 transition hover:bg-emerald-400/10 disabled:opacity-40"
 											>
 												Verify
 											</button>
@@ -361,7 +372,7 @@ export default function VerifyPage() {
 			)}
 
 			{/* Projects queue */}
-			{tab === "projects" && (
+			{!loadError && tab === "projects" && (
 				<div className="mt-6">
 					{loading ? (
 						<p className="text-slate-500 dark:text-slate-400">Loading queue...</p>
@@ -405,13 +416,14 @@ export default function VerifyPage() {
 											value={notes[key] ?? ""}
 											onChange={(e) => setNote(key, e.target.value)}
 											className={noteClass}
+											aria-label="Review note (optional)"
 											placeholder="Review note (optional)"
 										/>
 										<div className="mt-3 flex gap-2">
 											<button
 												onClick={() => decideMember(member, "verified")}
 												disabled={busyKey === key}
-												className="rounded-lg border border-emerald-400/30 px-3 py-1.5 text-sm text-emerald-600 dark:text-emerald-300 transition hover:bg-emerald-400/10 disabled:opacity-40"
+												className="rounded-lg border border-emerald-400/30 px-3 py-1.5 text-sm text-emerald-700 dark:text-emerald-300 transition hover:bg-emerald-400/10 disabled:opacity-40"
 											>
 												Verify
 											</button>
@@ -432,7 +444,7 @@ export default function VerifyPage() {
 			)}
 
 			{/* Activities (ECA) queue */}
-			{tab === "eca" && (
+			{!loadError && tab === "eca" && (
 				<div className="mt-6">
 					{loading ? (
 						<p className="text-slate-500 dark:text-slate-400">Loading queue...</p>
@@ -479,13 +491,14 @@ export default function VerifyPage() {
 											value={notes[key] ?? ""}
 											onChange={(e) => setNote(key, e.target.value)}
 											className={noteClass}
+											aria-label="Review note (optional)"
 											placeholder="Review note (optional)"
 										/>
 										<div className="mt-3 flex gap-2">
 											<button
 												onClick={() => decideEca(eca, "verified")}
 												disabled={busyKey === key}
-												className="rounded-lg border border-emerald-400/30 px-3 py-1.5 text-sm text-emerald-600 dark:text-emerald-300 transition hover:bg-emerald-400/10 disabled:opacity-40"
+												className="rounded-lg border border-emerald-400/30 px-3 py-1.5 text-sm text-emerald-700 dark:text-emerald-300 transition hover:bg-emerald-400/10 disabled:opacity-40"
 											>
 												Verify
 											</button>
@@ -505,7 +518,7 @@ export default function VerifyPage() {
 				</div>
 			)}
 
-			{tab === "interns" && (
+			{!loadError && tab === "interns" && (
 				<div className="mt-6">
 					{loading ? (
 						<p className="text-slate-500 dark:text-slate-400">Loading queue...</p>
@@ -564,13 +577,14 @@ export default function VerifyPage() {
 											value={notes[key] ?? ""}
 											onChange={(e) => setNote(key, e.target.value)}
 											className={noteClass}
+											aria-label="Review note (optional)"
 											placeholder="Review note (optional)"
 										/>
 										<div className="mt-3 flex gap-2">
 											<button
 												onClick={() => decideIntern(it, "verified")}
 												disabled={busyKey === key}
-												className="rounded-lg border border-emerald-400/30 px-3 py-1.5 text-sm text-emerald-600 dark:text-emerald-300 transition hover:bg-emerald-400/10 disabled:opacity-40"
+												className="rounded-lg border border-emerald-400/30 px-3 py-1.5 text-sm text-emerald-700 dark:text-emerald-300 transition hover:bg-emerald-400/10 disabled:opacity-40"
 											>
 												Verify
 											</button>

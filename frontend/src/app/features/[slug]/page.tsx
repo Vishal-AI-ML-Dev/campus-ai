@@ -85,20 +85,20 @@ export default async function FeaturePage({ params }: FeatureParams) {
 				<div className="rounded-3xl border border-slate-200 dark:border-white/10 bg-gradient-to-r from-indigo-500/15 to-violet-500/15 p-8 text-center">
 					<h2 className="text-2xl font-bold">See {feature.title} in action</h2>
 					<p className="mx-auto mt-2 max-w-xl text-slate-600 dark:text-slate-300">
-						Book a walkthrough or jump straight into the platform.
+						Send the Campus AI team a message, or sign in if your institute already uses Campus AI.
 					</p>
 					<div className="mt-6 flex flex-wrap justify-center gap-4">
 						<Link
 							href="/contact"
 							className="rounded-lg bg-gradient-to-r from-indigo-500 to-violet-500 px-6 py-3 text-sm font-medium text-white transition hover:opacity-90"
 						>
-							Request a demo
+							Contact us
 						</Link>
 						<Link
 							href="/login"
 							className="rounded-lg border border-slate-300 dark:border-white/15 px-6 py-3 text-sm font-medium text-slate-700 dark:text-slate-200 transition hover:bg-slate-100 dark:hover:bg-white/10"
 						>
-							Get started
+							Sign in
 						</Link>
 					</div>
 				</div>

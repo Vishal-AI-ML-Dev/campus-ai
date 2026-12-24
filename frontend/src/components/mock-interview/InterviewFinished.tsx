@@ -22,6 +22,8 @@ export default function InterviewFinished({
 	reportExists?: boolean
 }) {
 	const abandoned = session.status === "abandoned"
+	// CA-09 M7: a pending interview not started within 30 minutes expires.
+	const expired = abandoned && session.end_reason === "pending_expired"
 	const headingRef = useRef<HTMLHeadingElement>(null)
 	// Phase 6.6: when the interview ends (or a past one opens) focus the result
 	// heading, so screen readers announce it and keyboard focus is not lost.
@@ -37,7 +39,7 @@ export default function InterviewFinished({
 		>
 			<div>
 				<h2 id="mi-finished-title" ref={headingRef} tabIndex={-1} className="text-lg font-semibold focus:outline-none">
-					{abandoned ? "Interview cancelled" : "Interview complete"}
+					{expired ? "Interview expired" : abandoned ? "Interview cancelled" : "Interview complete"}
 				</h2>
 				{session.closing_message ? (
 					<p className="mt-2 whitespace-pre-wrap text-sm text-slate-700 dark:text-slate-200">
@@ -46,7 +48,11 @@ export default function InterviewFinished({
 				) : null}
 				<p className="mt-2 text-sm text-slate-500 dark:text-slate-400">
 					{answered} question{answered === 1 ? "" : "s"} answered.
-					{abandoned ? " Cancelled interviews don't get a feedback report." : ""}
+					{expired
+						? " It was not started within 30 minutes of being set up, so it expired and no longer counts toward your limits. Set up a new interview to continue."
+						: abandoned
+							? " Cancelled interviews don't get a feedback report."
+							: ""}
 				</p>
 			</div>
 
@@ -72,9 +78,9 @@ export default function InterviewFinished({
 									Q{t.seq}. <span className="whitespace-pre-wrap">{t.question}</span>
 								</p>
 								<p className="mt-1 whitespace-pre-wrap text-slate-600 dark:text-slate-300">
-									{t.answer_text ?? <em className="text-slate-400">Not answered</em>}
+									{t.answer_text ?? <em className="text-slate-500 dark:text-slate-400">Not answered</em>}
 									{t.answer_source === "stt" ? (
-										<span className="ml-2 text-[11px] uppercase tracking-wide text-slate-400">· spoken</span>
+										<span className="ml-2 text-[11px] uppercase tracking-wide text-slate-500 dark:text-slate-400">· spoken</span>
 									) : null}
 								</p>
 							</li>

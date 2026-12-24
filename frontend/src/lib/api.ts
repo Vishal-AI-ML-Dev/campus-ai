@@ -21,6 +21,8 @@
  *   const me = await api.get<User>("/auth/me")
  */
 
+import { publicServerMessage } from "@/lib/apiErrors";
+
 // Base URL of the backend. Configured via .env.local (NEXT_PUBLIC_API_BASE_URL).
 const BASE_URL =
   process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000";
@@ -84,6 +86,9 @@ function formatDetail(data: unknown, status: number): string {
     .map((item) => {
       if (typeof item === "string") return item;
       if (!item || typeof item !== "object") return null;
+      // CA-04: structured conflicts ({message, ...}) carry a readable message.
+      const { message } = item as { message?: unknown };
+      if (typeof message === "string" && message) return message;
       const { loc, msg } = item as { loc?: unknown; msg?: unknown };
       if (typeof msg !== "string") return null;
       const text = msg.replace(/^Value error,\s*/i, "");
@@ -105,7 +110,8 @@ function toApiError(res: Response, data: unknown): ApiError {
     (data && typeof data === "object" && "request_id" in data
       ? String((data as JsonBody).request_id)
       : res.headers.get("X-Request-ID")) ?? undefined;
-  return new ApiError(res.status, formatDetail(data, res.status), requestId);
+  const message = publicServerMessage(res.status, formatDetail(data, res.status));
+  return new ApiError(res.status, message, requestId);
 }
 
 // --- 401 -> refresh -> retry (single-flight) --------------------------------

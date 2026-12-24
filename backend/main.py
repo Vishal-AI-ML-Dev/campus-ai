@@ -92,6 +92,7 @@ from app.core.csrf import make_csrf_middleware
 from app.core.security_headers import hsts_value, make_security_headers_middleware
 from app.core.staging_gate import make_staging_gate_middleware
 from app.core.db import engine, runtime_role_issues
+from app.observability.db_errors import register_database_exception_handlers
 from app.observability.errors import register_exception_handlers
 from app.observability.health import readiness
 from app.observability.metrics import metrics_middleware, render_latest
@@ -107,6 +108,15 @@ from app.routers.eca import router as eca_router
 from app.routers.face import router as face_router
 from app.routers.files import router as files_router
 from app.routers.institute import router as institute_router
+from app.routers.institute_admin import router as institute_admin_router
+from app.routers.classroom import router as classroom_router
+from app.routers.student_experience import router as student_experience_router
+from app.routers.placement_recruitment import router as placement_recruitment_router
+from app.routers.career_intelligence import router as career_intelligence_router
+from app.routers.oversight import router as oversight_router
+from app.routers.ai_consent import router as ai_consent_router
+from app.routers.institute_applications import router as institute_applications_router
+from app.routers.lecture_adjustments import router as lecture_adjustments_router
 from app.routers.internship import router as internship_router
 from app.routers.leads import router as leads_router
 from app.routers.leaveod import router as leaveod_router
@@ -201,6 +211,7 @@ app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 # validation, and any unhandled exception. slowapi's 429 handler above stays
 # more specific and keeps winning for rate-limit errors.
 register_exception_handlers(app)
+register_database_exception_handlers(app)
 
 
 @app.exception_handler(AIRefused)
@@ -355,6 +366,28 @@ FEATURE_ROUTERS = [
     placement_insights_router,
     # Phase 10.5: content-free browser error reports (CLIENT_ERROR_REPORTING_ENABLED; 404 when off).
     client_errors_router,
+    # CA-04: institute administration & academic structure (INSTITUTE_ADMIN_ENABLED; 404 when off).
+    institute_admin_router,
+    # CA-05: teaching & classroom management (TEACHING_CLASSROOM_ENABLED +
+    # TEACHING_CLASSROOM_TENANT_IDS; 404 when off).
+    classroom_router,
+    # CA-06: student experience & lifecycle (STUDENT_EXPERIENCE_ENABLED +
+    # STUDENT_EXPERIENCE_TENANT_IDS; 404 when off).
+    student_experience_router,
+    # CA-07: placement & recruitment management (PLACEMENT_RECRUITMENT_ENABLED +
+    # PLACEMENT_RECRUITMENT_TENANT_IDS + Placement Hub v2 on; 404 when off).
+    placement_recruitment_router,
+    # CA-08: AI career intelligence & RAG (AI_CAREER_INTELLIGENCE_ENABLED +
+    # AI_CAREER_INTELLIGENCE_TENANT_IDS; 404 when off).
+    career_intelligence_router,
+    # CA-10: analytics, communication & platform optimization
+    # (ANALYTICS_COMMUNICATION_ENABLED + ANALYTICS_COMMUNICATION_TENANT_IDS; 404 when off).
+    oversight_router,
+    # Milestone 2: recorded AI consent for mentor, resume, ATS and proof scoring.
+    ai_consent_router,
+    # Milestone 2: reviewed onboarding and one-day substitute lectures (flags, default off).
+    institute_applications_router,
+    lecture_adjustments_router,
 ]
 
 for _feature_router in FEATURE_ROUTERS:

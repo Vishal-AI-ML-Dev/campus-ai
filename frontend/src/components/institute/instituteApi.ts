@@ -4,13 +4,6 @@ import { api } from "@/lib/api";
 
 export type Role = "student" | "teacher" | "tpo" | "admin" | "recruiter";
 
-export type MeUser = {
-  id: number;
-  email: string;
-  full_name: string;
-  role: Role;
-};
-
 export type InstituteUsers = {
   total: number;
   active: number;
@@ -88,10 +81,6 @@ export type InstituteDashboard = {
 // Show "\u2014" for missing numbers; otherwise append an optional suffix.
 export function fmt(value: number | null | undefined, suffix = ""): string {
   return value == null ? "\u2014" : `${value}${suffix}`;
-}
-
-export function getMe(): Promise<MeUser> {
-  return api.get("/auth/me") as Promise<MeUser>;
 }
 
 export function getDashboard(): Promise<InstituteDashboard> {

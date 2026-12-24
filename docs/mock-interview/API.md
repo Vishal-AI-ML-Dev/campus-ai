@@ -423,3 +423,34 @@ Teachers and recruiters: **403** on every route. Another institute's profile or 
 - Worker `/interview/plan` and `/interview/turn`: optional `company_context` (generation only). `/interview/report`
   is unchanged: the evaluation payload is identical with and without a profile; no company-fit or competency score.
 - Worker `POST /interview/jd/skills` (`{job_description}` → `{skills: [{skill, category, importance, evidence}]}`).
+
+## CA-09 M5 — per-session AI-processing consent (2026-12-02)
+
+Student only (staff 403), own session only (404 otherwise), 404 when the feature is off for the institute.
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/mock-interview/sessions/{id}/consent` | `{session_id, notice_version, purpose, processor, data_sent[], limits[], decision: null\|"granted"\|"declined", decided_notice_version, decided_at, message, can_decide}` — `data_sent` lists exactly what this session sends to the AI (the selected résumé is named by title, never copied) |
+| POST | `/mock-interview/sessions/{id}/consent` | body `{decision: "granted"\|"declined", notice_version}` (extra fields 422). Only while `status = setup` (else 409). Same decision again = 200 no-op; different decision = 409; stale `notice_version` = 409. `declined` cancels the session (`abandoned`, `end_reason = consent_declined`) with no AI processing |
+
+Every AI step for a session (`start`, `answer`/`next`, `report`, coding start/hint/explanation/feedback) requires a
+`granted` decision; without it the step returns **409** "Please read the AI-processing notice …" (coding hint and
+explanation follow-up fall back exactly as for an AI outage) and nothing is sent to the worker.
+
+### JD skill mapping acknowledgement and daily quota (owner decisions 2026-12-02)
+
+- `POST /mock-interview/company/jd-skills` additionally requires `ai_notice_version: "jd-ai-notice-v1"` (the student's
+  explicit acknowledgement for this request). Missing → 409 "… Nothing was sent"; stale → 409; checked before any
+  lookup or AI call. Only the job-description text is sent to the worker; nothing is stored.
+- Daily limit (built-in 10, institute may lower): interviews **started** in the last 24 h plus the one pending
+  (`setup`) interview. A declined, cancelled or failed-before-start interview does not count. `POST …/start` can return
+  **429** when the limit was reached (checked after consent, before any AI call). `/usage/me` `used_today` follows the
+  same rule.
+
+### Pending-interview expiry (CA-09 M7, owner decision 2026-12-02)
+
+- A session still `setup` expires at `created_at + 30 min` (UTC). On the next access it becomes `abandoned` with
+  `end_reason = "pending_expired"`; it stops counting toward the daily and monthly limits at `expires_at` already.
+- `POST …/start` and `POST …/consent` on an expired session → **409** "This interview expired because it was not started
+  within 30 minutes of being set up. …". `GET …/consent` returns `expires_at` (null once started or ended).
+- Started interviews never expire by this rule (the in-progress time-out is separate and unchanged).

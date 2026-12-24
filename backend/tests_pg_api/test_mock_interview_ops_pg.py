@@ -220,3 +220,83 @@ def test_pg_unreported_usage_summary_and_alert_under_rls(campus, sql, ops_flags,
     [(_, msg, kw)] = [s for s in sent if s[0] == "mock_interview_token_usage_unreported"]
     assert (kw["tenant_id"], kw["calls"], kw["percent"]) == (a.tenant, 4, 75)  # 3 of A's 4 calls
     assert set(kw) == {"severity", "key", "tenant_id", "percent", "calls"} and "@" not in msg
+
+
+def test_pg_institute_monthly_cap_lifecycle_under_parallel_requests(campus, sql, ops_flags, monkeypatch):
+    """CA-09 owner decision 2026-12-02: declined consent releases the institute's
+    monthly reservation; only STARTED interviews consume it; parallel creates,
+    declines and (duplicate) starts never exceed the cap or charge twice."""
+    import app.services.mock_interview_ai as engine
+    from app.services import mock_interview_policy as policy
+    from app.services.mock_interview_consent import NOTICE_VERSION
+    from flowkit import mi_grant
+    from test_mock_interview_pg import FakeEngine
+
+    fake = FakeEngine()
+    monkeypatch.setattr(engine, "plan_interview", fake.plan)
+    monkeypatch.setattr(engine, "interview_turn", fake.turn)
+    a = campus.a
+    assert a.admin.put(f"{ADMIN}/controls", json={"limits": {"tenant_sessions_per_month": 3}}).status_code == 200
+    real = policy.tenant_sessions_this_month
+
+    def slow_count(db, tenant_id, **kw):
+        n = real(db, tenant_id, **kw)
+        time.sleep(0.3)  # widen check-then-act; only the institute row lock keeps the cap
+        return n
+
+    monkeypatch.setattr(policy, "tenant_sessions_this_month", slow_count)
+    students = _make_students(campus, 6, "mcap")
+
+    def parallel(fn, n):
+        barrier = threading.Barrier(n)
+        out: list = [None] * n
+
+        def run(i):
+            barrier.wait()
+            out[i] = fn(i)
+
+        threads = [threading.Thread(target=run, args=(i,)) for i in range(n)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join(120)
+        return out
+
+    def create(i):
+        return students[i].post(f"{BASE}/sessions", json={
+            "interview_type": "hr", "target_role": "Engineer", "duration_minutes": 15})
+
+    def usage():
+        return sql("SELECT count(*) AS n FROM mock_interview_sessions WHERE tenant_id = :t AND "
+                   "(status = 'setup' OR started_at >= date_trunc('month', now() AT TIME ZONE 'utc') AT TIME ZONE 'utc')",
+                   {"t": a.tenant}, tenant=a.tenant)[0]["n"]
+
+    # 1. Six parallel creates at a cap of 3: exactly three pending reservations.
+    r1 = parallel(create, 6)
+    assert sorted(r.status_code for r in r1) == [201, 201, 201, 429, 429, 429]
+    pending = [(i, r.json()["id"]) for i, r in enumerate(r1) if r.status_code == 201]
+    assert usage() == 3
+    # 2. They all decline in parallel, each twice: reservations released, idempotently.
+    body = {"decision": "declined", "notice_version": NOTICE_VERSION}
+    codes = parallel(lambda k: students[pending[k // 2][0]].post(
+        f"{BASE}/sessions/{pending[k // 2][1]}/consent", json=body).status_code, 6)
+    assert codes == [200] * 6
+    assert usage() == 0
+    # 3. Capacity is back: again exactly three of six parallel creates succeed.
+    r2 = parallel(create, 6)
+    assert sorted(r.status_code for r in r2) == [201, 201, 201, 429, 429, 429]
+    pending = [(i, r.json()["id"]) for i, r in enumerate(r2) if r.status_code == 201]
+    for i, sid in pending:
+        mi_grant(students[i], sid)
+    # 4. Duplicate parallel starts (two per session): each starts once, the cap is never exceeded.
+    codes = parallel(lambda k: students[pending[k // 2][0]].post(
+        f"{BASE}/sessions/{pending[k // 2][1]}/start").status_code, 6)
+    assert codes.count(200) >= 3 and set(codes) <= {200, 409}, codes
+    started = sql("SELECT count(*) AS n FROM mock_interview_sessions WHERE tenant_id = :t AND started_at IS NOT NULL",
+                  {"t": a.tenant}, tenant=a.tenant)
+    assert started == [{"n": 3}] and usage() == 3
+    assert fake.plan_calls == 3  # one plan per started interview, none for declined ones
+    # 5. Full: the other students' parallel creates are all refused.
+    others = [i for i in range(6) if i not in {p[0] for p in pending}]
+    codes = parallel(lambda k: create(others[k]).status_code, 3)
+    assert codes == [429, 429, 429], codes

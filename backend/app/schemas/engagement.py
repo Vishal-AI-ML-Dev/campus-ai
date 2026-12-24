@@ -5,6 +5,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.models import SubmissionStatus, MaterialCategory, DoubtStatus
+from app.schemas.links import SafeLink
 
 
 class AnnouncementCreate(BaseModel):
@@ -90,7 +91,7 @@ class SubmissionCreate(BaseModel):
     """A student turns in work: free text and/or a link (at least one)."""
 
     content: str | None = Field(default=None, max_length=10000)
-    link: str | None = Field(default=None, max_length=500)
+    link: SafeLink | None = Field(default=None, max_length=500)
 
 
 class SubmissionGrade(BaseModel):
@@ -130,7 +131,7 @@ class MaterialCreate(BaseModel):
     )
     description: str | None = Field(default=None, max_length=2000)
     content: str | None = Field(default=None, max_length=20000)
-    link: str | None = Field(
+    link: SafeLink | None = Field(
         default=None,
         max_length=500,
         examples=["https://drive.google.com/notes"],

@@ -4,7 +4,7 @@
  * Place this file at: src/app/dashboard/applications/page.tsx
  *
  * Pick a drive, see its applicants (with a verified-data snapshot), filter by
- * status, and shortlist / select / reject. This is the dedicated workspace
+ * status, and shortlist / select / reject (reject asks first). This is the dedicated workspace
  * version of the applicants tab on a single drive.
  *
  * Backend endpoints:
@@ -15,10 +15,13 @@
 
 "use client"
 
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import Link from "next/link"
 import { api, ApiError } from "@/lib/api"
+import { describeApiError, type DescribedApiError } from "@/lib/apiErrors"
+import { LoadFailure } from "@/components/ui/states"
 import LegacyDecisionButtons from "@/components/applications/LegacyDecisionButtons"
+import RejectApplicationDialog from "@/components/applications/RejectApplicationDialog"
 import { isWithdrawn } from "@/lib/legacyApplicationActions"
 
 type Drive = {
@@ -45,11 +48,11 @@ type Applicant = {
 
 const STATUS_STYLES: Record<AppStatus, string> = {
 	applied: "bg-slate-500/15 text-slate-600 dark:text-slate-300",
-	shortlisted: "bg-amber-500/15 text-amber-600 dark:text-amber-300",
-	selected: "bg-emerald-500/15 text-emerald-600 dark:text-emerald-300",
+	shortlisted: "bg-amber-500/15 text-amber-800 dark:text-amber-300",
+	selected: "bg-emerald-500/15 text-emerald-800 dark:text-emerald-300",
 	rejected: "bg-red-500/15 text-red-700 dark:text-red-300",
 	// Phase 9.2: only set by a student withdrawal (placement management).
-	withdrawn: "bg-slate-500/10 text-slate-500 dark:text-slate-400",
+	withdrawn: "bg-slate-500/10 text-slate-600 dark:text-slate-400",
 }
 
 export default function ApplicationsPage() {
@@ -59,26 +62,31 @@ export default function ApplicationsPage() {
 	const [applicants, setApplicants] = useState<Applicant[]>([])
 	const [loading, setLoading] = useState(true)
 	const [loadingApps, setLoadingApps] = useState(false)
+	const [drivesError, setDrivesError] = useState<DescribedApiError | null>(null)
+	const [appsError, setAppsError] = useState<DescribedApiError | null>(null)
 	const [error, setError] = useState<string | null>(null)
+	const [rejecting, setRejecting] = useState<Applicant | null>(null)
+	const [notice, setNotice] = useState("")
+	const noticeRef = useRef<HTMLParagraphElement>(null)
 
 	// Load the drive list once; default-select the first drive.
-	useEffect(() => {
-		;(async () => {
-			setLoading(true)
-			setError(null)
-			try {
-				const rows = await api.get<Drive[]>("/drives")
-				setDrives(rows)
-				if (rows.length > 0) setSelectedDriveId(rows[0].id)
-			} catch (err) {
-				setError(
-					err instanceof ApiError ? err.message : "Could not load drives.",
-				)
-			} finally {
-				setLoading(false)
-			}
-		})()
+	const loadDrives = useCallback(async () => {
+		setLoading(true)
+		setDrivesError(null)
+		try {
+			const rows = await api.get<Drive[]>("/drives")
+			setDrives(rows)
+			if (rows.length > 0) setSelectedDriveId(rows[0].id)
+		} catch (err) {
+			setDrivesError(describeApiError(err, "We couldn't load the drives."))
+		} finally {
+			setLoading(false)
+		}
 	}, [])
+
+	useEffect(() => {
+		loadDrives()
+	}, [loadDrives])
 
 	const loadApplicants = useCallback(async () => {
 		if (selectedDriveId == null) {
@@ -86,7 +94,7 @@ export default function ApplicationsPage() {
 			return
 		}
 		setLoadingApps(true)
-		setError(null)
+		setAppsError(null)
 		try {
 			const qs = statusFilter ? `?status_filter=${statusFilter}` : ""
 			setApplicants(
@@ -95,9 +103,7 @@ export default function ApplicationsPage() {
 				),
 			)
 		} catch (err) {
-			setError(
-				err instanceof ApiError ? err.message : "Could not load applicants.",
-			)
+			setAppsError(describeApiError(err, "We couldn't load the applicants."))
 		} finally {
 			setLoadingApps(false)
 		}
@@ -111,6 +117,7 @@ export default function ApplicationsPage() {
 		// L2: a withdrawal is final; never send a staff decision for it.
 		if (isWithdrawn(applicant.status)) return
 		setError(null)
+		setNotice("")
 		try {
 			await api.patch(
 				`/drives/applications/${applicant.application_id}/status`,
@@ -124,23 +131,54 @@ export default function ApplicationsPage() {
 		}
 	}
 
+	// Reject is confirmed in a dialog first; a failure is shown there.
+	async function reject(applicant: Applicant) {
+		await api.patch(
+			`/drives/applications/${applicant.application_id}/status`,
+			{ status: "rejected" },
+		)
+		await loadApplicants()
+		setRejecting(null)
+		setNotice(`The application of ${applicant.full_name} was rejected.`)
+	}
+
+	// The Reject button is now disabled or gone, so focus moves to the result.
+	useEffect(() => {
+		if (notice) noticeRef.current?.focus()
+	}, [notice])
+
+	const drive = drives.find((d) => d.id === selectedDriveId)
+
 	const selectClass =
 		"rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 px-3 py-2 text-sm outline-none focus:border-indigo-400"
 
 	return (
 		<div>
-			<h2 className="text-2xl font-bold">Applications</h2>
+			<h1 className="text-2xl font-bold">Applications</h1>
 			<p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
 				Review applicants per drive and decide who moves forward.
 			</p>
 
+			<p
+				ref={noticeRef}
+				role="status"
+				tabIndex={-1}
+				className={notice ? "mt-4 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-800 dark:text-emerald-300" : "sr-only"}
+			>
+				{notice}
+			</p>
+
 			{error && (
-				<p className="mt-4 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-700 dark:text-red-300">
+				<p role="alert" className="mt-4 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-700 dark:text-red-300">
 					{error}
 				</p>
 			)}
 
-			{loading ? (
+			{drivesError ? (
+				<div className="mt-6">
+					<LoadFailure failure={drivesError} onRetry={loadDrives} />
+				</div>
+			) : loading ? (
 				<p className="mt-6 text-slate-500 dark:text-slate-400">Loading drives...</p>
 			) : drives.length === 0 ? (
 				<p className="mt-6 text-slate-500 dark:text-slate-400">
@@ -196,7 +234,9 @@ export default function ApplicationsPage() {
 
 					{/* Applicants */}
 					<div className="mt-6">
-						{loadingApps ? (
+						{appsError ? (
+							<LoadFailure failure={appsError} onRetry={loadApplicants} />
+						) : loadingApps ? (
 							<p className="text-slate-500 dark:text-slate-400">Loading applicants...</p>
 						) : applicants.length === 0 ? (
 							<p className="text-slate-500 dark:text-slate-400">
@@ -226,7 +266,12 @@ export default function ApplicationsPage() {
 										<LegacyDecisionButtons
 											applicationId={applicant.application_id}
 											status={applicant.status}
-											onDecide={(target) => decide(applicant, target)}
+											onDecide={(target) => {
+												if (target !== "rejected") return void decide(applicant, target)
+												setError(null)
+												setNotice("")
+												setRejecting(applicant)
+											}}
 										/>
 									</div>
 								))}
@@ -234,6 +279,15 @@ export default function ApplicationsPage() {
 						)}
 					</div>
 				</>
+			)}
+
+			{rejecting && (
+				<RejectApplicationDialog
+					applicant={rejecting}
+					driveName={drive ? `${drive.company_name} — ${drive.role_title}` : "This drive"}
+					onReject={() => reject(rejecting)}
+					onClose={() => setRejecting(null)}
+				/>
 			)}
 		</div>
 	)

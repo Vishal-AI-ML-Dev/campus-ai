@@ -66,6 +66,14 @@ if settings.is_production:
     _face_issue = production_face_issue(get_face_settings())
     if _face_issue:
         _issues.append(_face_issue)
+    # CA-08: the deterministic test embedder must never serve production.
+    if settings.CAREER_INTELLIGENCE_ENABLED:
+        from career_kb import get_settings as get_career_kb_settings
+        from career_kb import production_issue as career_production_issue
+
+        _career_issue = career_production_issue(get_career_kb_settings())
+        if _career_issue:
+            _issues.append(_career_issue)
     if _issues:
         raise RuntimeError(
             "Insecure AI worker configuration: " + " ".join(_issues)
@@ -162,6 +170,14 @@ if settings.MOCK_INTERVIEW_ENABLED:
         from interview.company import router as company_router
 
         app.include_router(company_router)
+
+
+# CA-08 AI Career Intelligence: mounted ONLY when CAREER_INTELLIGENCE_ENABLED
+# is true (default off); behind the worker-token middleware like every route.
+if settings.CAREER_INTELLIGENCE_ENABLED:
+    from career import router as career_router
+
+    app.include_router(career_router)
 
 
 @app.get("/")

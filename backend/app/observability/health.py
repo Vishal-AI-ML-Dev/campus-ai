@@ -13,6 +13,8 @@ Policy
 ------
 * Postgres is REQUIRED: if the DB is unreachable the service can't do useful
   work, so readiness fails (HTTP 503) and an alert is emitted (alerts.py).
+* Migrations are REQUIRED on Postgres: a database behind this code's migrations
+  cannot serve sign-in, so readiness fails until they have run.
 * Redis is OPTIONAL (cache + rate-limit degrade to an in-process no-op), so it
   is reported for visibility but never fails readiness.
 
@@ -24,6 +26,8 @@ from __future__ import annotations
 
 import logging
 import time
+from functools import lru_cache
+from pathlib import Path
 
 from sqlalchemy import text
 
@@ -50,6 +54,42 @@ def _check_database() -> dict:
         # host/port/role names; it goes to the server log instead (Phase 6).
         _log.warning("readiness: database check failed: %s", exc)
         return {"status": "down", "required": True, "error": type(exc).__name__}
+
+
+@lru_cache(maxsize=1)
+def _known_revisions() -> tuple[str, frozenset[str]]:
+    """(head, every revision) of the migrations shipped with THIS code."""
+    from alembic.script import ScriptDirectory
+
+    script = ScriptDirectory(str(Path(__file__).resolve().parents[2] / "alembic"))
+    return script.get_current_head() or "", frozenset(r.revision for r in script.walk_revisions())
+
+
+def _check_migrations() -> dict:
+    """REQUIRED: the database has every migration this code needs.
+
+    Without it, an API deployed before its migrations looks healthy while every
+    sign-in fails. A revision this code does not know means the database is
+    AHEAD (code rolled back; migrations are additive), which is fine. An
+    unreadable ``alembic_version`` is reported but does not fail readiness.
+    Postgres only (tests build their SQLite schema from the models).
+    """
+    if engine.dialect.name != "postgresql":
+        return {"status": "ok", "required": True, "state": "not_applicable"}
+    try:
+        head, known = _known_revisions()
+        with engine.connect() as conn:
+            if conn.execute(text("SELECT to_regclass('public.alembic_version')")).scalar() is None:
+                return {"status": "behind", "required": True, "state": "no_migrations"}
+            current = set(conn.execute(text("SELECT version_num FROM public.alembic_version")).scalars())
+    except Exception as exc:  # noqa: BLE001 - report, don't crash the probe
+        _log.warning("readiness: migration check failed: %s", exc)
+        return {"status": "unknown", "required": False, "error": type(exc).__name__}
+    if head in current:
+        return {"status": "ok", "required": True, "state": "current"}
+    if current and not current <= known:
+        return {"status": "ok", "required": True, "state": "newer"}
+    return {"status": "behind", "required": True, "state": "behind" if current else "no_migrations"}
 
 
 def _check_redis() -> dict:
@@ -118,10 +158,14 @@ def readiness() -> tuple[dict, bool]:
     dependency is down. Emits an alert on failure."""
     checks = {
         "database": _check_database(),
+        "migrations": {"status": "unknown", "required": False},
         "redis": _check_redis(),
         "queue": _check_queue(),
         "ai": _check_ai(),
     }
+    # Asking a database that is already down would only wait a second time.
+    if checks["database"]["status"] == "ok":
+        checks["migrations"] = _check_migrations()
     ready = all(
         c["status"] == "ok"
         for c in checks.values()
@@ -136,7 +180,7 @@ def readiness() -> tuple[dict, bool]:
         ]
         emit_alert(
             "readiness_failed",
-            f"Readiness check failed: {', '.join(down)} unreachable.",
+            f"Readiness check failed: {', '.join(down)}.",
             severity="critical",
             components=down,
         )

@@ -162,3 +162,50 @@ def create_signed_download_url(
         if relative.startswith("/")
         else relative
     )
+
+
+# --- CA-05.7: server-side upload (bytes pass through the API, validated first) -
+# Used only by the CA-05 submission-attachment flow, where the API itself must
+# enforce the size limit and check the file signature before anything is
+# stored. The existing signed-URL routes above are unchanged.
+def upload_object(path: str, data: bytes, content_type: str) -> None:
+    """Store ``data`` at ``path`` (never overwrites an existing object)."""
+    if not storage_enabled():
+        raise StorageError("storage_not_configured")
+    url = f"{_base_url()}/storage/v1/object/{_bucket()}/{path}"
+    headers = {**_headers(), "Content-Type": content_type, "x-upsert": "false"}
+    try:
+        resp = httpx.post(url, headers=headers, content=data, timeout=_TIMEOUT)
+        resp.raise_for_status()
+    except httpx.HTTPError as exc:
+        logger.warning("object upload failed for %s: %s", path, exc)
+        raise StorageError("upload_failed") from exc
+
+
+def bucket_settings() -> dict:
+    """Read-only: the bucket's privacy and limits, as configured in Supabase."""
+    if not storage_enabled():
+        raise StorageError("storage_not_configured")
+    try:
+        resp = httpx.get(
+            f"{_base_url()}/storage/v1/bucket/{_bucket()}", headers=_headers(), timeout=_TIMEOUT
+        )
+        resp.raise_for_status()
+        data = resp.json()
+    except httpx.HTTPError as exc:
+        raise StorageError(f"bucket_read_failed ({type(exc).__name__})") from exc
+    return {k: data.get(k) for k in ("public", "file_size_limit", "allowed_mime_types")}
+
+
+def delete_object(path: str) -> bool:
+    """Best-effort removal of an object this API just stored (orphan cleanup)."""
+    if not storage_enabled():
+        return False
+    url = f"{_base_url()}/storage/v1/object/{_bucket()}/{path}"
+    try:
+        resp = httpx.delete(url, headers=_headers(), timeout=_TIMEOUT)
+        resp.raise_for_status()
+        return True
+    except httpx.HTTPError as exc:
+        logger.warning("object delete failed for %s: %s", path, exc)
+        return False

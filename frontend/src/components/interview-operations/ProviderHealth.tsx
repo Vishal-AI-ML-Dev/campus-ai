@@ -24,7 +24,7 @@ export default function ProviderHealth() {
 				{h.steps.map((s) => (
 					<li key={s.step} className="rounded-lg border border-slate-100 p-3 text-sm dark:border-white/5">
 						<p className="font-medium">{STEP_LABELS[s.step] ?? s.step}</p>
-						<p className={s.state === "open" ? "text-amber-600 dark:text-amber-300" : "text-slate-600 dark:text-slate-300"}>
+						<p className={s.state === "open" ? "text-amber-700 dark:text-amber-300" : "text-slate-600 dark:text-slate-300"}>
 							{breakerLabel(s.state)}
 							{s.retry_in_seconds !== null ? ` · retry in ${s.retry_in_seconds}s` : ""}
 						</p>

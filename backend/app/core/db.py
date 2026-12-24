@@ -13,7 +13,32 @@ from app.core.config import settings
 
 # `pool_pre_ping` checks a connection is alive before using it - important for
 # cloud databases (like Supabase) that may close idle connections.
-engine = create_engine(settings.DATABASE_URL, pool_pre_ping=True, future=True)
+def _connect_args(url: str) -> dict:
+    """Postgres: give up on a server that does not answer.
+
+    ``connect_timeout`` bounds connecting. The keepalive settings make the
+    kernel drop an established connection whose peer has gone silent;
+    ``tcp_user_timeout`` (ms) does the same for unacknowledged data and is
+    ignored by libpq on platforms without it. None of them limit how long a
+    healthy query may run.
+    """
+    if not url.startswith("postgresql"):
+        return {}
+    return {
+        "connect_timeout": max(2, int(settings.DB_CONNECT_TIMEOUT_SECONDS)),
+        "keepalives_idle": 30,
+        "keepalives_interval": 10,
+        "keepalives_count": 3,
+        "tcp_user_timeout": 30_000,
+    }
+
+
+engine = create_engine(
+    settings.DATABASE_URL,
+    pool_pre_ping=True,
+    future=True,
+    connect_args=_connect_args(settings.DATABASE_URL),
+)
 
 # Session factory. Each request gets its own short-lived session (see get_db).
 SessionLocal = sessionmaker(

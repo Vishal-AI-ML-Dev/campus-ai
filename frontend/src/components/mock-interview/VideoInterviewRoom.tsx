@@ -435,7 +435,7 @@ export default function VideoInterviewRoom({
 							type="button"
 							onClick={fetchNext}
 							disabled={busy !== null}
-							className="inline-flex items-center gap-2 rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50"
+							className="inline-flex items-center gap-2 rounded-lg bg-amber-700 px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50"
 						>
 							{busy === "next" ? <Spinner className="h-3 w-3" /> : null}
 							Get next question
@@ -460,7 +460,7 @@ export default function VideoInterviewRoom({
 								<p className="mt-1 whitespace-pre-wrap text-slate-600 dark:text-slate-300">
 									{t.answer_text}
 									{t.answer_source === "stt" ? (
-										<span className="ml-2 text-[11px] uppercase tracking-wide text-slate-400">· spoken</span>
+										<span className="ml-2 text-[11px] uppercase tracking-wide text-slate-500 dark:text-slate-400">· spoken</span>
 									) : null}
 								</p>
 							</li>

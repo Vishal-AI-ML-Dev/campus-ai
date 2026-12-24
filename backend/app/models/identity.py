@@ -1,15 +1,19 @@
 """Identity, tenancy & auth ORM models."""
 
-from datetime import datetime
+from datetime import datetime, timezone
 from sqlalchemy import (
     Boolean,
     DateTime,
     Enum,
     ForeignKey,
+    Integer,
     String,
     UniqueConstraint,
+    event,
     false,
     func,
+    inspect,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -34,12 +38,27 @@ class Tenant(Base):
         String(63), unique=True, index=True, nullable=False
     )
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    # When the institute was deactivated (NULL while active). Existing sessions
+    # end 30 minutes after this. Stamped by the listener below and, on Postgres,
+    # by a trigger, so a plain SQL UPDATE of is_active is covered too.
+    deactivated_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
 
     def __repr__(self) -> str:
         return f"<Tenant id={self.id} slug={self.slug!r}>"
+
+
+@event.listens_for(Tenant, "before_update")
+def _stamp_tenant_deactivation(_mapper, _connection, tenant: Tenant) -> None:
+    """Keep ``deactivated_at`` in step with ``is_active`` for ORM writes."""
+    change = inspect(tenant).attrs.is_active.history
+    if not change.has_changes():
+        return
+    tenant.deactivated_at = None if tenant.is_active else datetime.now(timezone.utc)
 
 
 class User(Base):
@@ -85,6 +104,24 @@ class User(Base):
     )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    # CA-03 (PASSWORD_MANAGEMENT_ENABLED): True while the account holds a
+    # password someone else chose (admin-created, bulk-imported, admin reset).
+    # Enforced by get_current_user only while the flag is on. Every
+    # pre-existing row is False (migration b8d4f6a2c1e3).
+    must_change_password: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=false(), nullable=False
+    )
+    # When the password was last changed or reset (None = never, pre-CA-03).
+    password_changed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    # Session version: copied into every access token as the ``tv`` claim and
+    # compared on each request. A password change/reset increments it, so all
+    # earlier access tokens stop working at once (no timestamp comparison).
+    # Tokens minted before CA-03 carry no claim and count as version 0.
+    token_version: Mapped[int] = mapped_column(
+        Integer, default=0, server_default=text("0"), nullable=False
     )
 
     def __repr__(self) -> str:
@@ -186,6 +223,11 @@ class RefreshToken(Base):
     # Optional context for session listing / debugging.
     user_agent: Mapped[str | None] = mapped_column(String(255), nullable=True)
     revoked_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    # Set on every row of the family by logout: access tokens of that login
+    # (``sid`` claim) are refused from then on.
+    logged_out_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
     expires_at: Mapped[datetime] = mapped_column(

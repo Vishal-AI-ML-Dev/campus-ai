@@ -30,6 +30,7 @@ export async function uploadFile(file: File, kind: UploadKind): Promise<string> 
 	const signed = await api.post<SignUploadResponse>("/files/sign-upload", {
 		filename: file.name,
 		kind,
+		size_bytes: file.size,
 	})
 
 	// PUT the raw bytes straight to Supabase Storage (absolute signed URL,
