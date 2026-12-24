@@ -86,3 +86,100 @@ No privacy or terms page is published, and nothing links to one, until that cont
 - `/skills|eca|internships|projects/student/{id}` answers an empty list, not 404, for another institute's student.
 - Recruiters can read the department and subject names of the institute that invited them.
 - All 24 coding interview problems are drafts; coding interviews stay off.
+
+## Final Staging Verification — Serials 1–5
+
+Read-only run on this PC, branch `feature/student-approval`, code `3651373`. No secret was read or recorded, and nothing
+hosted was changed. Results from before this run are marked "earlier".
+
+### Serial 1: Python environment
+
+| Field | Result |
+|---|---|
+| Serial | 1 |
+| Status | COMPLETE |
+| Date/time | 2026-12-24 05:41 +0530 |
+| Action | Located `python`; checked `backend/.venv` with `uv sync --check --frozen --offline`; compared the Python 3.14 environment with `uv.lock`; imported both check scripts |
+| Result | `python` is the system Python 3.12.10, which has no project packages: that caused the earlier `sqlalchemy` and `httpx` errors. `backend/.venv` (3.13.13) is the intended environment, but Windows Application Control blocks its `python.exe` (not bypassed). A Python 3.14.10 environment, allowed by Windows and by `requires-python >=3.13`, has all 61 locked packages at the locked versions |
+| Evidence | `.venv` exit 126, os error 4551, on two attempts; 3.14 environment: 61 matching, 0 mismatched; SQLAlchemy 2.0.51, httpx 0.28.1, psycopg 3.3.4; both scripts import, exit 0 (with placeholder settings, no connection) |
+| Remaining issue | The 3.14 environment is in a temporary folder, and production uses 3.13. The blocked `.venv` is unchanged |
+| Next action | To rebuild it, use the commands below |
+
+From `backend/` in PowerShell. The environment is outside the repository:
+
+```powershell
+py -3.14 -m venv "$env:LOCALAPPDATA\campusai-venv314"
+uv export --frozen --no-dev --no-hashes --no-emit-project -o "$env:TEMP\campusai-req.txt"
+& "$env:LOCALAPPDATA\campusai-venv314\Scripts\python.exe" -m pip install -r "$env:TEMP\campusai-req.txt"
+& "$env:LOCALAPPDATA\campusai-venv314\Scripts\python.exe" -m scripts.check_database
+```
+
+### Serial 2: staging database
+
+| Field | Result |
+|---|---|
+| Serial | 2 |
+| Status | BLOCKED |
+| Date/time | 2026-12-24 05:41 +0530 |
+| Action | Read `scripts/check_database.py`: it only selects, inside a READ ONLY transaction that is rolled back. Ran `python -m scripts.check_database` once with the Serial 1 interpreter |
+| Result | It stopped before connecting: required settings are missing. Connectivity, the applied migration, tables, row security and role permissions on staging are all unverified |
+| Evidence | Exit 1: `DATABASE_URL` and `SECRET_KEY` "Field required". No `.env` in `backend/` and no matching user, machine or session variable. The three migrations exist in the code; whether staging has them is unknown |
+| Remaining issue | `DATABASE_URL` (the restricted app role, not the owner role) and `SECRET_KEY` are not configured on this PC. The script does not list individual table grants |
+| Next action | Owner sets both in a private terminal and runs the check. Before the release migrations it should report "the migration is not this code's version" |
+
+### Serial 3: staging Storage
+
+| Field | Result |
+|---|---|
+| Serial | 3 |
+| Status | BLOCKED |
+| Date/time | 2026-12-24 05:42 +0530 |
+| Action | Read `scripts/check_storage_bucket.py` and `storage.bucket_settings()`: one GET of the bucket's settings, no writes. Ran `python -m scripts.check_storage_bucket`, then again with placeholder values for the two unrelated settings. Sent two GET requests without a key to the staging project |
+| Result | The check could not run: Storage is not configured on this PC. Whether the bucket exists, is private, and has a size or type limit is unverified. A public read under the default name `campus-uploads` was refused with "Bucket not found". That fits a private bucket or one that does not exist, so it proves neither |
+| Evidence | Script exit 1 (settings missing), then exit 1 `storage_not_configured`. Public object read: HTTP 400, body `NoSuchBucket`. Bucket settings without a key: HTTP 400, authorization required |
+| Code reading only, not staging evidence | File types are checked per upload kind by extension; the 25 MB check uses the size the browser declares, so only the bucket limit enforces it; downloads need a path in the caller's institute and a record the caller may read |
+| Remaining issue | `SUPABASE_URL` and `SUPABASE_SERVICE_KEY` are not set (also `SUPABASE_STORAGE_BUCKET` if the name is not `campus-uploads`), plus the two settings from Serial 2. Isolation between institutes needs two staging sign-ins |
+| Next action | Owner sets them in a private terminal and runs the check, or reads the bucket's Public, size limit and MIME type settings in the Supabase dashboard |
+
+### Serial 4: Qdrant
+
+| Field | Result |
+|---|---|
+| Serial | 4 |
+| Status | BLOCKED |
+| Date/time | 2026-12-24 05:42 +0530 |
+| Action | Read the Qdrant code in `ai-worker/`; checked whether its settings are present (yes/no only) with the project's client library; sent one GET to `/collections` without a key |
+| Result | No endpoint or key is configured on this PC, so no authenticated request was possible. Collections on the cluster are unverified |
+| Evidence | `QDRANT_URL` set: no; `QDRANT_API_KEY` set: no; no `ai-worker/.env`. Request without a key: HTTP 403 |
+| Collections the code expects (defaults) | `student_faces` (faces), `career_kb` (shared career tips, no student data), `campus_career_kb__sentence-transformers-all-minilm-l6-v2__384` (institute documents) |
+| Code reading only, not staging evidence | Face matching and document search always filter by `tenant_id`, and also drop any hit from another institute. `career_kb` has no tenant filter because its content is the same for everyone |
+| Remaining issue | `QDRANT_URL` and `QDRANT_API_KEY` are not configured here |
+| Next action | Owner sets both in a private terminal, preferably with a read-only key, then lists the collections with a plain `QdrantClient`. Do not use the app's own helpers for this check: they create missing collections, and `rag.py` can delete and rebuild `career_kb` |
+
+### Serial 5: Render staging API
+
+| Field | Result |
+|---|---|
+| Serial | 5 |
+| Status | PARTIAL |
+| Date/time | 2026-12-24 05:42 +0530 |
+| Action | Read the routes and `core/staging_gate.py`; sent one GET each to `/health`, `/health/ready` and `/version`, no retries; compared the reported deployed commit with the repository |
+| Result | The API is up and there was no 429. `/health` returned the expected answer after a 48-second wait, which fits a sleeping free service waking up. The other two were refused by the application's own staging gate, so readiness (including its database check) is unverified |
+| Evidence | `/health`: HTTP 200, `{"status":"healthy"}`, 48.1 s. `/health/ready`: HTTP 403 in 0.5 s. `/version`: HTTP 403 in 0.4 s. All three carry `x-render-origin-server: uvicorn`, so they came from the application |
+| Why 403 | With `STAGING_GATE_TOKEN` set, the application refuses every request except `/health` unless it carries the `X-Staging-Gate` header, with exactly the body seen at `/`. This is intended |
+| Earlier 429 | Seen at Render's edge in the earlier audit; not reproduced in this run. Cause not confirmed, because Render's logs are not accessible here |
+| Deployed commit | Reported by the owner: `a1e35647`. It exists in the repository, is on `origin/main` and is an ancestor of this branch, which is 105 commits ahead. Not confirmed from the service: `/version` is gated and the dashboard is not accessible. The health-check path set in Render is also unconfirmed (no Render file in the repository) |
+| Remaining issue | `STAGING_GATE_TOKEN` is not available on this PC, so readiness and an application API request could not succeed |
+| Next action | Owner sends one GET each to `/health/ready` and `/version` with the `X-Staging-Gate` header from a private terminal, and reads the commit and health-check path in the Render dashboard |
+
+### Summary of Serials 1–5
+
+| Serial | Status | Main evidence | Still needed |
+|---|---|---|---|
+| 1 Python environment | COMPLETE | 61 of 61 locked packages; both scripts import | Nothing for these checks |
+| 2 Staging database | BLOCKED | Exit 1, settings missing; no connection made | `DATABASE_URL`, `SECRET_KEY` |
+| 3 Staging Storage | BLOCKED | Exit 1, `storage_not_configured` | `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`, and the two above |
+| 4 Qdrant | BLOCKED | No key here; HTTP 403 without one | `QDRANT_URL`, `QDRANT_API_KEY` |
+| 5 Render API | PARTIAL | `/health` 200; `/health/ready` and `/version` 403 from the staging gate | `STAGING_GATE_TOKEN` |
+
+Serial 6 and later were not started.
