@@ -253,44 +253,141 @@ variables and in `.env`, `backend/.env` and `ai-worker/.env` (none of these file
 | 4 Qdrant | BLOCKED | `QDRANT_URL`, `QDRANT_API_KEY` |
 | 5 Render API | PARTIAL | `STAGING_GATE_TOKEN`, an existing staging test user |
 
-### Owner block: run the outstanding checks privately
+### Owner block: APPROVED staging check script (2026-12-24)
 
-Only four values are secret: `DATABASE_URL`, `SUPABASE_SERVICE_KEY`, `QDRANT_API_KEY` and `STAGING_GATE_TOKEN`. The scripts need
-`SECRET_KEY` to load but never use it, so a placeholder is enough. Do not put staging values in `backend/.env`: local tests and
-Alembic read that file. Save the block outside the repository as a `.ps1` file and run it in a private terminal. It
-prompts for the four values without showing them, only reads, and clears them at the end. Tested against a local dummy
-server only. It does not cover individual table grants, isolation between institutes, or a signed-in API request.
+> **Warning: never run the earlier version of this script.** It is in this file's history at commit `cb37b3e` and in the
+> temporary file `staging_checks_old.ps1`. If `DATABASE_URL` was mistyped, it could print part of the password.
+> For the same reason, do not run `scripts.check_database` or `scripts.check_storage_bucket` directly with real values,
+> as the staging order and Serial 1 above suggest: use this script, which hides error details.
+
+Status: approved by the owner for this document; **not yet run against staging**. Its functions were tested separately with
+fake values and a local dummy server. SHA-256 of the approved file: `d9abb9d9976641c02c3d300b3150d2633f6ba0b49dd59b316e12817c428afc67`.
+
+- Four values are secret: `DATABASE_URL` (restricted app role), `SUPABASE_SERVICE_KEY`, `QDRANT_API_KEY` and
+  `STAGING_GATE_TOKEN`. It asks for each without showing it, only reads, and clears them at the end. Enter nothing to skip a check.
+- `SECRET_KEY` is needed to load the scripts but not used by them, so a placeholder is enough.
+- Do not put staging values in `backend/.env`: local tests and Alembic read that file.
+- Save it outside the repository as a `.ps1` file, run it in a private PowerShell window, and close the window afterwards.
+- `$py` points to a temporary folder. If that folder is gone, rebuild the environment (Serial 1) and change only that line.
+- Expected before the release: the migration is not this code's version, and `campus_career_kb__…` is probably MISSING.
+- Not covered: a signed-in API request, isolation between institutes (data, files, AI answers), a refused oversized
+  upload, and individual table grants.
 
 ```powershell
-Set-Location D:\Campus_Ai\backend
-$py = "$env:LOCALAPPDATA\campusai-venv314\Scripts\python.exe"   # see Serial 1
+# CampusAI staging checks, Serials 2-5. Read-only: SELECTs and GET requests only.
+# Run in a private PowerShell window. Enter nothing to skip a check.
+# /health is not called: it already passed.
+
+$root = "D:\Campus_Ai"
+$py = "C:\Users\visha\AppData\Local\Temp\claude\s\021965066549\scratchpad\vb\Scripts\python.exe"
 $qdrant = "https://fb3ecdf5-75ed-48e5-95df-ff758a450299.sa-east-1-0.aws.cloud.qdrant.io"
 $api = "https://campus-ai-staging-api.onrender.com"
-function Read-Secret($n) { [Net.NetworkCredential]::new('', (Read-Host $n -AsSecureString)).Password }
-function Get-Safe($url, $h) {
-  try { Invoke-RestMethod $url -Headers $h -TimeoutSec 90 }
-  catch { "failed: HTTP $($_.Exception.Response.StatusCode.value__) for $(([uri]$url).AbsolutePath)" }
+
+function Read-Secret($name) {
+  $secure = Read-Host $name -AsSecureString
+  try { [Net.NetworkCredential]::new('', $secure).Password.Trim() }
+  finally { $secure.Dispose() }
 }
-try {
-  $env:SECRET_KEY = "placeholder-not-used-by-these-checks"
-  $env:SUPABASE_URL = "https://gzaxpunvzufzwigpdnid.supabase.co"
-  $env:DATABASE_URL = Read-Secret "DATABASE_URL (restricted app role)"
-  $env:SUPABASE_SERVICE_KEY = Read-Secret "SUPABASE_SERVICE_KEY"
-  $q = @{ "api-key" = Read-Secret "QDRANT_API_KEY" }
-  $g = @{ "X-Staging-Gate" = Read-Secret "STAGING_GATE_TOKEN" }
-  "== Serial 2"; & $py -m scripts.check_database; "exit $LASTEXITCODE"
-  "== Serial 3"; & $py -m scripts.check_storage_bucket; "exit $LASTEXITCODE"
-  "== Serial 4"
-  $c = Get-Safe "$qdrant/collections" $q
-  if ($c -is [string]) { $c } else {
-    foreach ($n in $c.result.collections.name) {
-      $i = Get-Safe "$qdrant/collections/$n" $q
-      if ($i -is [string]) { $i } else { "$n status=$($i.result.status) points=$($i.result.points_count) indexes=$($i.result.payload_schema.PSObject.Properties.Name -join ',')" }
-    }
+
+# Shows the check's own report. Error details are hidden, because a Python
+# traceback can contain part of a mistyped URL or password.
+function Invoke-Check($module) {
+  $ErrorActionPreference = "Continue"
+  $class = $null
+  & $py -m $module 2>&1 | ForEach-Object {
+    if ($_ -is [Management.Automation.ErrorRecord]) {
+      if ("$_" -match '^([A-Za-z_][\w.]*(Error|Exception))\b') { $class = $Matches[1] }
+    } else { "$_" }
   }
-  "== Serial 5"
-  foreach ($p in "/health/ready", "/version") { "$p"; $r = Get-Safe "$api$p" $g; if ($r -is [string]) { $r } else { $r | ConvertTo-Json -Depth 5 -Compress } }
+  $code = $LASTEXITCODE
+  if ($class) { "Stopped by $class. Details hidden; check the format of the values entered." }
+  "exit $code"
+}
+
+# GET only. Redirects are refused so a key is never sent to another host.
+function Get-Safe($url, $headers) {
+  try { Invoke-RestMethod $url -Method Get -Headers $headers -TimeoutSec 90 -MaximumRedirection 0 -ErrorAction Stop }
+  catch {
+    $status = $_.Exception.Response.StatusCode.value__
+    if (-not $status) { $status = "no answer" }
+    "failed: $status for $(([uri]$url).AbsolutePath)"
+  }
+}
+
+function Get-Default($file, $name) {
+  $m = Select-String -Path "$root\ai-worker\$file" -Pattern "^\s+${name}: str = `"([^`"]+)`"" | Select-Object -First 1
+  if ($m) { $m.Matches[0].Groups[1].Value } else { throw "$name not found in $file" }
+}
+
+function Test-Qdrant($base, $headers) {
+  # Names come from the worker's settings. Staging may override them.
+  $slug = ((Get-Default "career_kb.py" "CAREER_EMBED_MODEL").ToLower() -replace '[^a-z0-9]+', '-').Trim('-')
+  $expected = @(
+    (Get-Default "face.py" "FACE_COLLECTION"),
+    (Get-Default "rag.py" "RAG_COLLECTION"),
+    "$(Get-Default "career_kb.py" "CAREER_COLLECTION_PREFIX")__${slug}__*"
+  )
+  $list = Get-Safe "$base/collections" $headers
+  if ($list -is [string]) { $list; return }
+  if ($null -eq $list.result) { "unexpected answer from /collections"; return }
+  $names = @($list.result.collections | Where-Object { $_ } | ForEach-Object { $_.name })
+  "collections found: $($names.Count)"
+  foreach ($e in $expected) {
+    $hit = @($names | Where-Object { $_ -like $e })
+    if ($hit.Count) { "expected ${e}: present" } else { "expected ${e}: MISSING" }
+  }
+  foreach ($n in $names) {
+    $i = Get-Safe "$base/collections/$([uri]::EscapeDataString($n))" $headers
+    if ($i -is [string]) { $i; continue }
+    $vectors = $i.result.config.params.vectors | ConvertTo-Json -Depth 4 -Compress
+    $indexes = @($i.result.payload_schema.PSObject.Properties | ForEach-Object { $_.Name }) -join ','
+    "$n status=$($i.result.status) points=$($i.result.points_count) indexes=[$indexes] vectors=$vectors"
+  }
+}
+
+$db = $key = $bucket = $q = $g = $null
+try {
+  if (-not (Test-Path $py)) { throw "Python environment not found. See Serial 1 in the release document." }
+  Set-Location "$root\backend" -ErrorAction Stop
+  $env:PYTHONDONTWRITEBYTECODE = "1"
+  $env:SECRET_KEY = "placeholder-not-used-by-these-checks"
+
+  $db = Read-Secret "DATABASE_URL (restricted app role)"
+  $key = Read-Secret "SUPABASE_SERVICE_KEY"
+  $bucket = (Read-Host "SUPABASE_STORAGE_BUCKET as set on Render (not secret; Enter = campus-uploads, the code default)").Trim()
+  if (-not $bucket) { $bucket = "campus-uploads" }
+  $q = @{ "api-key" = (Read-Secret "QDRANT_API_KEY") }
+  $g = @{ "X-Staging-Gate" = (Read-Secret "STAGING_GATE_TOKEN") }
+
+  "== Serial 2: database"
+  if ($db) { $env:DATABASE_URL = $db; Invoke-Check "scripts.check_database" } else { "skipped: nothing entered" }
+
+  "== Serial 3: Storage bucket '$bucket'"
+  if ($key) {
+    $env:DATABASE_URL = "sqlite://"   # needed to load, not used; keeps the real value out of this check
+    $env:SUPABASE_URL = "https://gzaxpunvzufzwigpdnid.supabase.co"
+    $env:SUPABASE_STORAGE_BUCKET = $bucket
+    $env:SUPABASE_SERVICE_KEY = $key
+    Invoke-Check "scripts.check_storage_bucket"
+  } else { "skipped: nothing entered" }
+
+  "== Serial 4: Qdrant"
+  if ($q["api-key"]) { Test-Qdrant $qdrant $q } else { "skipped: nothing entered" }
+
+  "== Serial 5: Render"
+  if ($g["X-Staging-Gate"]) {
+    foreach ($p in "/health/ready", "/version") {
+      $r = Get-Safe "$api$p" $g
+      if ($r -is [string]) { $r } else { "$p HTTP 200 $($r | ConvertTo-Json -Depth 5 -Compress)" }
+    }
+  } else { "skipped: nothing entered" }
 } finally {
-  Remove-Item Env:DATABASE_URL, Env:SUPABASE_SERVICE_KEY, Env:SUPABASE_URL, Env:SECRET_KEY -ErrorAction SilentlyContinue
+  if ($q) { $q.Clear() }
+  if ($g) { $g.Clear() }
+  $db = $key = $bucket = $q = $g = $null
+  foreach ($n in "DATABASE_URL", "SECRET_KEY", "SUPABASE_URL", "SUPABASE_SERVICE_KEY", "SUPABASE_STORAGE_BUCKET",
+                 "QDRANT_URL", "QDRANT_API_KEY", "STAGING_GATE_TOKEN", "PYTHONDONTWRITEBYTECODE") {
+    Remove-Item "Env:$n" -ErrorAction SilentlyContinue
+  }
 }
 ```
