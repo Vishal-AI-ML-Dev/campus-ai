@@ -11,7 +11,7 @@ from app.core.config import Settings, settings
 from app.core.db import _connect_args
 from app.core.security import create_access_token
 from app.observability import health
-from app.observability.errors import _is_database_outage
+from app.observability.db_errors import _is_database_outage, register_database_exception_handlers
 from app.services import career_intelligence as ci
 
 PW = "secret123"
@@ -207,6 +207,7 @@ def test_outage_response(error, status):
 
     app = FastAPI()
     register_exception_handlers(app)
+    register_database_exception_handlers(app)
 
     @app.get("/x")
     def _x():

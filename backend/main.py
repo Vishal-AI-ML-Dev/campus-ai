@@ -92,6 +92,7 @@ from app.core.csrf import make_csrf_middleware
 from app.core.security_headers import hsts_value, make_security_headers_middleware
 from app.core.staging_gate import make_staging_gate_middleware
 from app.core.db import engine, runtime_role_issues
+from app.observability.db_errors import register_database_exception_handlers
 from app.observability.errors import register_exception_handlers
 from app.observability.health import readiness
 from app.observability.metrics import metrics_middleware, render_latest
@@ -210,6 +211,7 @@ app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 # validation, and any unhandled exception. slowapi's 429 handler above stays
 # more specific and keeps winning for rate-limit errors.
 register_exception_handlers(app)
+register_database_exception_handlers(app)
 
 
 @app.exception_handler(AIRefused)
