@@ -12,10 +12,10 @@
 ## 1. Git and worktree
 | Item | Value |
 |---|---|
-| Worktree | `D:\Campus_Ai-ca-06` (new; `git worktree add -b feature/ca-06-student-experience D:/Campus_Ai-ca-06 8ab18ef`) |
+| Worktree | `<worktrees-dir>\Campus_Ai-ca-06` (new; `git worktree add -b feature/ca-06-student-experience <worktrees-dir>/Campus_Ai-ca-06 8ab18ef` — historical example; supply your own local path) |
 | Branch | `feature/ca-06-student-experience` (no upstream) |
 | Base | `8ab18ef` = HEAD of `feature/ca-05-teaching-classroom` ("docs: close CA-05 with verification evidence"), verified as the CA-05 worktree HEAD with a clean status; verified to contain CA-03 HEAD `2c6b93c` and CA-04 HEAD `220f987` |
-| Other worktrees | `D:\Campus_Ai`, `D:\Campus_Ai-tenant-hardening`, `D:\Campus_Ai-mock-interview`, `D:\Campus_Ai-ca-04`, `D:\Campus_Ai-ca-05` — not modified |
+| Other worktrees | `<repo-root>`, `<worktrees-dir>\Campus_Ai-tenant-hardening`, `<worktrees-dir>\Campus_Ai-mock-interview`, `<worktrees-dir>\Campus_Ai-ca-04`, `<worktrees-dir>\Campus_Ai-ca-05` — not modified |
 | Protected files | `backend/scripts/reset_password.py`, owner `CLAUDE.md` edit, `.claude/`, `docker-compose.override.yml`, `frontend/AGENTS.md`, Mock Interview Phase 7/8/9 handoffs, `.env*`, `ai-worker/qdrant_data/` — not touched |
 
 ## 2. Initial gap analysis (from `8ab18ef`, read-only inspection)

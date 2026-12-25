@@ -4,14 +4,17 @@ import { test, expect, type Page } from "@playwright/test";
  * Campus AI frontend smoke test.
  *
  * STATUS: restored from the old project in Phase 3 with the hard-coded demo
- * password, old account addresses and deployment URLs removed. It has NOT been
- * run since restoration.
+ * password, old account addresses and deployment URLs removed. Since then it
+ * passed 4 of 4 in local runs in phases CA-04 to CA-07 (last recorded run:
+ * 2026-12-01, see e2e/README.md). That is history: no run is recorded on the
+ * current code or on staging.
  *
  * For each role it logs in through the API, then opens every dashboard page for
  * that role and records: HTTP 4xx/5xx, uncaught JS errors, console.error output
  * and error-boundary text.
  *
- * Auth note (UNVERIFIED): the old spec injected a token into localStorage, but
+ * Auth note (cookie login worked in those local runs; this spec has not
+ * verified it on staging): the old spec injected a token into localStorage, but
  * the frontend now authenticates with httpOnly cookies (see src/lib/api.ts).
  * This version logs in with the browser context's own request client so the
  * auth cookies land in the context's cookie jar. Use `localhost` for BOTH the

@@ -1,10 +1,18 @@
 # AI Mock Interview — operations runbooks (Phase 7)
 
+> **For any release, migration, rollback or recovery, follow [deploy/README.md](../../../deploy/README.md).** It is the only current procedure.
+> The Phase 7 rollout and rollback steps, mainly runbook 9, are **historical** (November 2026). Do not follow them, and never downgrade a hosted
+> database. The runbooks for daily operation (usage, alerts, limits, privacy, AI governance) still describe the current controls.
+
 Operational guides for the AI Mock Interview production-operations foundation
 (spec: `../specs/phase-7-production-operations.md`). Every procedure here is
 **manual and needs an explicit, approved change** before it touches a shared
-environment. Nothing in these runbooks has been executed against staging or
-production; live drills are part of the Phase 10 final-acceptance milestone.
+environment. When Phase 7 was written, nothing in these runbooks had been
+executed against staging or production. Since then, two staging backups were
+restored locally and the staging database was migrated (2026-12-24) with
+one-off tools, not with runbook 9; see the
+[migration record](../../../deploy/README.md#staging-migration-record-december-2026).
+Live drills of the other runbooks are still not recorded.
 
 | # | Runbook | Use it when |
 |---|---|---|
@@ -16,7 +24,7 @@ production; live drills are part of the Phase 10 final-acceptance milestone.
 | 6 | [pricing.md](pricing.md) | Supplying the approved model price table |
 | 7 | [privacy-observability.md](privacy-observability.md) | What telemetry contains (and never contains) |
 | 8 | [data-retention.md](data-retention.md) | The 400-day usage-ledger purge |
-| 9 | [deployment-migrations.md](deployment-migrations.md) | Rolling Phase 7 out, flags, migrations, rollback |
+| 9 | [deployment-migrations.md](deployment-migrations.md) | **Historical:** how Phase 7 was rolled out. For releases use [deploy/README.md](../../../deploy/README.md) |
 | 10 | [incident-investigation.md](incident-investigation.md) | Tracing one failed interview by request id; kill switch |
 | 11 | [code-runner.md](code-runner.md) | Phase 8.5b gVisor code runner: host baseline, pack install, tokens, compromise (nothing executed yet) |
 | 12 | [ai-governance.md](ai-governance.md) | Phase 10.3: Rs 0 AI budget - caps, kill switches, quota exhaustion, safe retries |

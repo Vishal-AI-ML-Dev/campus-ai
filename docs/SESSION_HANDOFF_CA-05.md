@@ -13,11 +13,11 @@ Flags default **off**. Committed locally only: no push, no PR, no merge, no depl
 ## 1. Git and worktree
 | Item | Value |
 |---|---|
-| Worktree | `D:\Campus_Ai-ca-05` (new; `git worktree add -b feature/ca-05-teaching-classroom D:\Campus_Ai-ca-05 220f987`) |
+| Worktree | `<worktrees-dir>\Campus_Ai-ca-05` (new; `git worktree add -b feature/ca-05-teaching-classroom <worktrees-dir>\Campus_Ai-ca-05 220f987` — historical example; supply your own local path) |
 | Branch | `feature/ca-05-teaching-classroom` (no upstream) |
 | Base | `220f987` = HEAD of `feature/ca-04-institute-administration` ("docs: close CA-04 with verification evidence"); verified to contain CA-03 HEAD `2c6b93c` |
 | Local commits | `c12fad4` backend, `9824790` tests, `41f8953` frontend, `5116370` docs, `a1fb016` acceptance corrections (§14), plus a docs commit for §14. Not pushed |
-| Other worktrees | `D:\Campus_Ai`, `D:\Campus_Ai-tenant-hardening`, `D:\Campus_Ai-mock-interview`, `D:\Campus_Ai-ca-04` — not modified. The CA-03 worktree's backend venv interpreter was *used* (read-only) to run Python from the CA-05 directory; `frontend/AGENTS.md` was read from the CA-03 worktree |
+| Other worktrees | `<repo-root>`, `<worktrees-dir>\Campus_Ai-tenant-hardening`, `<worktrees-dir>\Campus_Ai-mock-interview`, `<worktrees-dir>\Campus_Ai-ca-04` — not modified. The CA-03 worktree's backend venv interpreter was *used* (read-only) to run Python from the CA-05 directory; `frontend/AGENTS.md` was read from the CA-03 worktree |
 | Protected files | `backend/scripts/reset_password.py`, owner `CLAUDE.md` edit, `.claude/`, `docker-compose.override.yml`, `frontend/AGENTS.md`, Mock Interview Phase 7/8/9 handoffs, `.env*`, `ai-worker/qdrant_data/` — not touched; no `.env` value read |
 
 ## 2. Owner decisions taken in this session (2026-11-30)
@@ -315,11 +315,11 @@ corrections**; no frontend file changed after the earlier frontend/browser runs.
 ### 15.6 Commits (local, `feature/ca-05-teaching-classroom`, no upstream)
 `c12fad4` backend · `9824790` tests · `41f8953` frontend · `5116370` documentation · `a1fb016` final corrections and
 tests · `5f09eb7` updated documentation · plus the closure commit `docs: close CA-05 with verification evidence`
-(documentation only). Not pushed, no PR, not merged, not deployed. Worktree `D:\Campus_Ai-ca-05` clean after the
+(documentation only). Not pushed, no PR, not merged, not deployed. Worktree `<worktrees-dir>\Campus_Ai-ca-05` clean after the
 closure commit; other worktrees and owner files untouched.
 
 ### 15.7 Next phase
 **CA-06 — Student Experience & Lifecycle: PLANNED — NOT STARTED.** Base: the latest committed CA-05 closure HEAD on
 `feature/ca-05-teaching-classroom` (not `origin/main`). Proposed branch `feature/ca-06-student-experience`, proposed
-worktree `D:\Campus_Ai-ca-06` — **not created**. Starts only with separate owner approval. Scope: `docs/ROADMAP.md` CA-06.
+worktree `<worktrees-dir>\Campus_Ai-ca-06` — **not created**. Starts only with separate owner approval. Scope: `docs/ROADMAP.md` CA-06.
 

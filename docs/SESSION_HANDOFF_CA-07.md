@@ -11,11 +11,11 @@
 ## 1. Git and worktree
 | Item | Value |
 |---|---|
-| Worktree | `D:\Campus_Ai-ca-07` (new; `git worktree add -b feature/ca-07-placement-recruitment D:/Campus_Ai-ca-07 85d9f7e`) |
+| Worktree | `<worktrees-dir>\Campus_Ai-ca-07` (new; `git worktree add -b feature/ca-07-placement-recruitment <worktrees-dir>/Campus_Ai-ca-07 85d9f7e` — historical example; supply your own local path) |
 | Branch | `feature/ca-07-placement-recruitment` (no upstream) |
 | Base | `85d9f7e` "docs(ca-06): close student experience phase" = HEAD of `feature/ca-06-student-experience` (verified; the CA-06 worktree is at the same commit) |
 | Backend venv | `backend/.venv` created in this worktree with `uv sync --frozen` (lockfile unchanged) |
-| Other worktrees | `D:\Campus_Ai`, `D:\Campus_Ai-tenant-hardening`, `D:\Campus_Ai-mock-interview`, `D:\Campus_Ai-ca-04/05/06` — not modified |
+| Other worktrees | `<repo-root>`, `<worktrees-dir>\Campus_Ai-tenant-hardening`, `<worktrees-dir>\Campus_Ai-mock-interview`, `<worktrees-dir>\Campus_Ai-ca-04/05/06` — not modified |
 
 ## 2. Initial gap analysis (read-only inspection of `85d9f7e`)
 CampusAI already contains three placement layers. CA-07 **extends** them; it does not add a fourth drive model or a
@@ -284,7 +284,7 @@ Scenarios 2–7 and 12 are verified at API level only (no browser test).
 
 ### 17.6 Test evidence (sequential; exact context; output in the session scratchpad)
 **Full backend run (the only full-suite figure):** HEAD `50e51ea`, started 2026-12-01 09:30:08 +05:30, worktree
-`D:\Campus_Ai-ca-07\backend`, command
+`<worktrees-dir>\Campus_Ai-ca-07\backend`, command
 `env -u RLS_TEST_DATABASE_URL .venv/Scripts/python -m pytest -p no:cacheprovider -rfEs --tb=short --junitxml=…`
 (normal capture/logging; nothing else running) → **1074 collected: 1038 passed, 0 failed, 0 errors, 36 skipped**, 15 warnings,
 6731.5 s (1:52:11), exit 0. The 36 skips are the opt-in Postgres RLS files (no `RLS_TEST_DATABASE_URL`) and the 2 opt-in live
@@ -367,7 +367,7 @@ browser assertion flaky (not CA-07 code).
 ### 18.4 Flags, Git and next phase
 - `PLACEMENT_RECRUITMENT_ENABLED` off by default, `PLACEMENT_RECRUITMENT_TENANT_IDS` empty, `NEXT_PUBLIC_PLACEMENT_RECRUITMENT_ENABLED`
   off; Placement Hub v2 requirement/gate unchanged. No real institute enabled.
-- Branch `feature/ca-07-placement-recruitment` (worktree `D:\Campus_Ai-ca-07`, from `85d9f7e`); commits `441e96c` … `b25cec4`
+- Branch `feature/ca-07-placement-recruitment` (worktree `<worktrees-dir>\Campus_Ai-ca-07`, from `85d9f7e`); commits `441e96c` … `b25cec4`
   + closure commit. Not pushed, no PR, not merged, not deployed.
 - **CA-08 — AI Career Intelligence & RAG Engineering: PLANNED / NOT STARTED.** No CA-08 branch or worktree; it needs separate,
   explicit owner approval.

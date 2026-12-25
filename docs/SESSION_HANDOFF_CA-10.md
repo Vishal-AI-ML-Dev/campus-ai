@@ -7,10 +7,10 @@ and scope discovery as they were at the start of the phase.)
 ## 1. Preflight (2026-12-02)
 - Owner approval to start CA-10: given in the kickoff message (2026-12-02).
 - Baseline: CA-09 closure `045d1182e21102d40e37695606fa56b76abdc8d6` (verified present).
-- Worktree `D:\Campus_Ai-ca-10`, branch `feature/ca-10-analytics-communication-optimization`, created from that
+- Worktree `<worktrees-dir>\Campus_Ai-ca-10`, branch `feature/ca-10-analytics-communication-optimization`, created from that
   commit with `git worktree add -b`; neither existed before. Working tree clean at creation.
-- Other worktrees untouched: `D:\Campus_Ai` (protected), `D:\Campus_Ai-mock-interview` (CA-03, owner changes),
-  `D:\Campus_Ai-ca-04` … `-ca-09`, `D:\Campus_Ai-tenant-hardening` (CA-01, deferred).
+- Other worktrees untouched: `<repo-root>` (protected), `<worktrees-dir>\Campus_Ai-mock-interview` (CA-03, owner changes),
+  `<worktrees-dir>\Campus_Ai-ca-04` … `-ca-09`, `<worktrees-dir>\Campus_Ai-tenant-hardening` (CA-01, deferred).
 - Not opened / not touched: `.env` values, `docker-compose.override.yml`, `ai-worker/qdrant_data/`.
 
 ## 2. Official scope (source: `docs/ROADMAP.md` § CA-10)
@@ -247,7 +247,7 @@ in-process quota window without `REDIS_URL`, limits untuned; A7 analytics not lo
 A8 Departments page asks for 200 rows without a pager; A9 no announcement department targeting; A10 browser
 verification on a local throwaway stack, not staging. Details: `docs/KNOWN_ISSUES.md` (CA-10 section).
 
-**Final Git state:** worktree `D:\Campus_Ai-ca-10`, branch `feature/ca-10-analytics-communication-optimization` from
+**Final Git state:** worktree `<worktrees-dir>\Campus_Ai-ca-10`, branch `feature/ca-10-analytics-communication-optimization` from
 `045d118`; commits `625d2d0`, `84376d1`, `8f215f4`, `7efd0c9`, `1474f5e`, `4bc76cf`, `f256ddb`, `9038edf`, `c8e5515`,
 `c1c5b43`, `cc463fa`, `55801e3`, plus this documentation-only closure commit
 (`docs(ca-10): close phase with documented limitations`; its hash is reported in the closure message, since a commit

@@ -387,7 +387,7 @@ Environment for every result below: Windows 11 workstation, branch `feature/ai-m
 uncommitted Phase 10 working tree; Python 3.13 (backend/worker venvs), Node v24.22.1; disposable Docker containers
 (`postgres:16@sha256:63e83b5a…` = 16.16, `redis:7.4.12-alpine3.22@sha256:7f7d30b7…`, `qdrant/qdrant:v1.18.3@sha256:0bd98fa7…`)
 on `127.0.0.1` only, tmpfs data, removed afterwards (Docker volume count 31 before and after). Synthetic data only.
-No hosted service, staging, provider or `D:\Campus_Ai` was touched. `docker-compose.override.yml` was never opened.
+No hosted service, staging, provider or `<repo-root>` was touched. `docker-compose.override.yml` was never opened.
 Pulled public images (no account): `qdrant/qdrant:v1.18.3`, `redis:7.4.12-alpine3.22`.
 
 ### 10.2 Configuration (gate G1) — DONE (repo level)
