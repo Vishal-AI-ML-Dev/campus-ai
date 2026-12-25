@@ -8,8 +8,10 @@ import { test, expect, type Page, type Route } from "@playwright/test";
  * need no backend, no accounts and no real data - only the frontend dev/prod
  * server at FRONTEND_URL (default http://localhost:3000).
  *
- * STATUS: written in Phase 5K; NOT yet run (Playwright browsers are not
- * installed locally and installing them requires a download).
+ * STATUS: written in Phase 5K. Last recorded run: 10 of 10 passed locally on
+ * 2026-12-01 (CA-07, docs/SESSION_HANDOFF_CA-07.md section 17.6). This file was
+ * edited after that run. No run is recorded on the current code or on staging,
+ * and a mocked run never verifies the real backend.
  *
  *   npx playwright test e2e/recruiter-invite-and-offers.spec.ts
  */

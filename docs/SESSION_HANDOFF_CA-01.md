@@ -6,13 +6,13 @@ Nothing pushed, merged or deployed. Flags off by default; tenant allow-lists emp
 
 ## 1. Preflight (2026-12-02)
 - Kickoff authorized by the owner ("CA-01 Phase Kickoff"): branch `feature/ca-01-multi-tenant-security-isolation`,
-  worktree `D:\Campus_Ai-ca-01`. Neither existed before this session.
+  worktree `<worktrees-dir>\Campus_Ai-ca-01`. Neither existed before this session.
 - **Base established from Git history (owner-confirmed):** the closed phases form one linear local chain
   `origin/main 9a11af7` → CA-03 `2c6b93c` → CA-04 `220f987` → … → CA-10 `acec1a7` (91 commits ahead of `origin/main`,
   0 behind; every phase CA-04…CA-10 started from the previous closure commit). `origin/main` is the only pushed
   baseline but contains none of CA-03…CA-10. The owner chose **CA-10 tip `acec1a7`** so CA-01 hardens the code that
   will ship. CA-01 is therefore stacked on 91 unpushed commits.
-- **Deferred CA-01 work** (uncommitted in `D:\Campus_Ai-tenant-hardening`, branch `fix/tenant-section-hardening`
+- **Deferred CA-01 work** (uncommitted in `<worktrees-dir>\Campus_Ai-tenant-hardening`, branch `fix/tenant-section-hardening`
   @ `9a11af7`): copied read-only and **ported by hand** (owner choice). The tenant-hardening worktree was not
   modified. Against `acec1a7` its `security.py`, `doubts.py`, `face.py` and test hunks applied; `admin.py`,
   `assignments.py`, `attendance.py`, `materials.py`, `people.py` conflicted (CA-03…CA-10 changes) and were re-applied

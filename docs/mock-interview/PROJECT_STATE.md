@@ -1,6 +1,12 @@
 # AI Mock Interview — Project State
 
-> **CA-09 (2026-12-02, in progress — awaiting owner acceptance):** this subsystem is the scope of CampusAI phase CA-09. Verified on the integrated CA-08 baseline; finish/abandon lost-update defect fixed (`end_session`, KNOWN_ISSUES M1); browser spec `frontend/e2e/mock-interview.spec.ts` + stub `scripts/e2e/stub_interview_worker.py` added. Current status and evidence: `docs/SESSION_HANDOFF_CA-09.md` (supersedes the release table below for CA-09).
+> **HISTORICAL RECORD — not the current status.** This page is the working log of the Mock Interview's own Phases 1–10 (November 2026) and
+> the start of CA-09. **CA-09 closed on 2026-12-02**, accepted by the owner with documented limitations:
+> [closure record](../SESSION_HANDOFF_CA-09.md). Words such as "in progress", "uncommitted", "not pushed" or "latest" describe the day they
+> were written. The code has since been merged and is off by default; interviews have **not** been verified on staging.
+> **Current:** [project state](../PROJECT_STATE.md), [modules](../MODULES.md#9-ai-mock-interview), [known issues](../KNOWN_ISSUES.md).
+
+> **CA-09 (note written on 2026-12-02 before its closure, when it was awaiting owner acceptance):** this subsystem is the scope of CampusAI phase CA-09. Verified on the integrated CA-08 baseline; finish/abandon lost-update defect fixed (`end_session`, KNOWN_ISSUES M1); browser spec `frontend/e2e/mock-interview.spec.ts` + stub `scripts/e2e/stub_interview_worker.py` added. Current status and evidence: `docs/SESSION_HANDOFF_CA-09.md` (supersedes the release table below for CA-09).
 
 _Last updated: 2026-11-25 (later). **PHASE 10 — BATCHES 10.2–10.10 EXECUTED LOCALLY, UNCOMMITTED; VERDICT: NOT
 PRODUCTION READY** (`specs/phase-10-production-readiness.md` §10–§11). Owner decisions this session: OQ-2 = off in
@@ -10,7 +16,7 @@ templates + policy check, CI workflow (not run on GitHub), readiness queue/AI st
 reports (flags off), encrypted DB+Storage backup and restore drill (local PASS), staging-verify and load/drill scripts.
 Two defects found by drills and fixed (circuit refusals consumed AI budget; login 500 when Redis down). Blocked on the
 owner: D7, monitors/e-mail, provider limits/billing check, OQ-3/OQ-5/OQ-6/D9/OQ-1, deployment + staging migration
-authorization, real devices. Nothing committed, pushed or deployed; `D:\Campus_Ai` untouched.
+authorization, real devices. Nothing committed, pushed or deployed; `<repo-root>` untouched.
 Earlier on 2026-11-25: **PHASE 5 D3 COMPLETE — committed locally as `12029d6`** ("fix(frontend): finalize Phase 5
 interview permissions", parent `a336bb1`, exactly 4 files: `frontend/Dockerfile`, `frontend/next.config.ts`,
 `frontend/tests/unit/mockInterviewVideoFoundations.test.mjs`, `frontend/tests/unit/cameraMedia.test.mjs`; not pushed).
@@ -95,7 +101,7 @@ block wins.
 
 Roadmap re-numbered 2026-11-20 (P7-D1); old-to-new mapping: `IMPLEMENTATION_PLAN.md` §6a.
 
-- **Branch:** `feature/ai-mock-interview` in the worktree `D:/Campus_Ai-mock-interview`. Phase 5 is committed as `34fd3a9`; a docs-only commit recording it follows. Phase 6.1
+- **Branch:** `feature/ai-mock-interview` in the worktree `<worktrees-dir>/Campus_Ai-mock-interview`. Phase 5 is committed as `34fd3a9`; a docs-only commit recording it follows. Phase 6.1
   is committed as `1ad5628`. Nothing is pushed, merged or deployed.
 - **Flags:** every flag defaults to OFF: `AI_MOCK_INTERVIEW_ENABLED`, `AI_MOCK_INTERVIEW_TENANT_IDS`,
   `AI_MOCK_INTERVIEW_VOICE_ENABLED` (Phase 5), `AI_MOCK_INTERVIEW_VIDEO_ENABLED` + `AI_MOCK_INTERVIEW_VIDEO_TENANT_IDS`
@@ -881,11 +887,11 @@ skip marker to `ai-worker/tests/test_face_qdrant_server.py`.
 ## Where the work lives
 | | |
 |---|---|
-| Worktree | `D:/Campus_Ai-mock-interview` |
+| Worktree | `<worktrees-dir>/Campus_Ai-mock-interview` |
 | Branch | `feature/ai-mock-interview`, based on `7f99e0b` |
 | Base commit `7f99e0b` | "Require admin approval for student self-registration" on `feature/student-approval` (local only; `main` is its parent `2d0d9ac`) |
 | Alembic head | **`b4d8f2a6c9e1`** (Phase 2, single head) → `a7c3e9d2b4f1`. Phases 3–5 and 6.1 added no migration |
-| Original folder | `D:/Campus_Ai`, on `feature/student-approval`. Phases ≤5 used its `backend/.venv`; Phase 6.1 tests ran with the worktree's own `backend/.venv` (the worktree has no `.env`) |
+| Original folder | `<repo-root>`, on `feature/student-approval`. Phases ≤5 used its `backend/.venv`; Phase 6.1 tests ran with the worktree's own `backend/.venv` (the worktree has no `.env`) |
 
 ## Phase 5 — detailed record: initial implementation and verification (2026-11-19; committed in `34fd3a9`)
 
@@ -1046,7 +1052,7 @@ Details are in spec §5b; the verification record is in spec §8.
 - Stopped the scratch backend and `next dev` processes I started.
 - Removed the `ai-worker/qdrant_data/` that the existing face test created during my worker run (created 12:22:35 and not present at session start).
 - Stopped the `campus_p5_pgtest` container (`--rm`, so it was removed) and deleted the throwaway passwords and the smoke-test password. **Not mine and left untouched:** a Docker Compose stack `campus-ai-mock-local-*` (7 containers: db, redis, qdrant, backend, worker, ai-worker, frontend; plus volumes such as `campus-ai-mock-local_pgdata`) was created at 12:45 by something outside this session, while my tests ran. It raised the volume count from 27 to 30. Please check that it is yours
-- `D:/Campus_Ai` is untouched.
+- `<repo-root>` is untouched.
 
 **Notes:**
 - `next dev` again printed the Next.js "known security vulnerability / run `next upgrade`" notice, and it exits once after printing it, so it needed a retry. I did **not** run any upgrade; dependencies are unchanged. That decision is yours.
@@ -1187,7 +1193,7 @@ No High findings. No IDOR or tenant leak: every query is filtered by tenant and 
 - Deleted the throwaway passwords.
 - Removed the empty `ai-worker/qdrant_data/` created by the existing face test.
 - Stopped the `next dev` processes I had started.
-- `D:/Campus_Ai` is untouched (`feature/student-approval` at `7f99e0b`, same untracked files).
+- `<repo-root>` is untouched (`feature/student-approval` at `7f99e0b`, same untracked files).
 
 **Dependency-security note (for a separate review; no change made):**
 - The installed Next.js is **16.4.4**, pinned exactly in `frontend/package.json`.
@@ -1219,24 +1225,24 @@ No High findings. No IDOR or tenant leak: every query is filtered by tenant and 
 ## Phase 3 — text interview engine
 
 **Final verification (2026-11-19 08:56–09:12):**
-- Worktree `D:/Campus_Ai-mock-interview`, branch `feature/ai-mock-interview`, HEAD `0ac3efc`. The changes match the checkpoint (6 modified, 19 new files + `specs/`).
+- Worktree `<worktrees-dir>/Campus_Ai-mock-interview`, branch `feature/ai-mock-interview`, HEAD `0ac3efc`. The changes match the checkpoint (6 modified, 19 new files + `specs/`).
 - No `python.exe` was running before the run; the full backend suite ran as the only test process.
-- **Imports resolve to the worktree.** The shared interpreter `D:/Campus_Ai/backend/.venv` (and `ai-worker/.venv`) only supplies third-party packages; its only `.pth` is `_virtualenv.pth`. Checked module paths:
-  - `main`, `ai_client`, `app`, `app.services.mock_interview`, `app.routers.mock_interview`, `conftest` → `D:\Campus_Ai-mock-interview\backend\...`
-  - worker `main`, `interview.graph` → `D:\Campus_Ai-mock-interview\ai-worker\...`
+- **Imports resolve to the worktree.** The shared interpreter `<repo-root>/backend/.venv` (and `ai-worker/.venv`) only supplies third-party packages; its only `.pth` is `_virtualenv.pth`. Checked module paths:
+  - `main`, `ai_client`, `app`, `app.services.mock_interview`, `app.routers.mock_interview`, `conftest` → `<worktrees-dir>\Campus_Ai-mock-interview\backend\...`
+  - worker `main`, `interview.graph` → `<worktrees-dir>\Campus_Ai-mock-interview\ai-worker\...`
 - One transient event: the first import attempt was refused by Windows Application Control (`_sqlite3` DLL blocked). It loaded normally on immediate retries; nothing was changed.
 - `ai-worker/qdrant_data/`: the existing `test_worker_security` face test recreates an empty local face store on every run (here at 09:10:46: `.lock`, `meta.json`, a 12 KB empty `storage.sqlite`). It was removed again after inspection; nothing else was deleted.
-- `D:/Campus_Ai` is untouched (the same branch, commit and untracked files as at the checkpoint).
+- `<repo-root>` is untouched (the same branch, commit and untracked files as at the checkpoint).
 
 **Recovery checks (2026-11-19, before the final run):**
 - The worktree is on `feature/ai-mock-interview`, with HEAD `0ac3efc` (Phase 2 docs commit); the Phase 1 and Phase 2 commits are intact.
 - **No `python.exe` process is running** (checked with `Win32_Process`), so no test run holds the shared `%TEMP%\campus_ai_test.db`.
-  - The interrupted run was `backend/.venv` (from `D:/Campus_Ai`) `python -m pytest -p no:cacheprovider -q -rfEs`, started in `D:/Campus_Ai-mock-interview/backend` and writing to the session scratchpad file `p3_backend_full.txt`.
+  - The interrupted run was `backend/.venv` (from `<repo-root>`) `python -m pytest -p no:cacheprovider -q -rfEs`, started in `<worktrees-dir>/Campus_Ai-mock-interview/backend` and writing to the session scratchpad file `p3_backend_full.txt`.
   - It used the default SQLite DB `%TEMP%\campus_ai_test.db` (last written 2026-11-18 22:54:52).
 - `ai-worker/qdrant_data/` is **absent** from the worktree.
   - It was an empty local face store, created at 22:34 by the existing `test_worker_security` face kill-switch test during this phase's worker test run. It was removed in the previous session.
   - Nothing else was deleted.
-- **The original `D:/Campus_Ai` is untouched:**
+- **The original `<repo-root>` is untouched:**
   - still on `feature/student-approval` at `7f99e0b`;
   - its untracked files (`CAMPUS_AI_COMPLETE_GAP_ANALYSIS.md`, `ai-worker/qdrant_data/`, `backend/pgtest.out`, `docs/`, `frontend/AGENTS.md`) all date from 09:27–18:41 on 2026-11-18, before this phase's work.
   - Its `.venv`s were only used as interpreters.
@@ -1292,7 +1298,7 @@ Spec: `specs/phase-3-interview-engine.md` (design, then "6a. Changes after the i
 ### Tests (final results on the final code, 2026-11-19)
 | Suite | Command | Result |
 |---|---|---|
-| **Full backend regression (SQLite)**, run alone | `cd backend && D:/Campus_Ai/backend/.venv/Scripts/python -m pytest -p no:cacheprovider -rfEs` | **Exit 0: 243 passed, 12 skipped, 0 failed** (1 warning: the pre-existing Starlette/httpx deprecation), 803 s, 08:56:24–09:09:53. Phase 2 had 212 passed, so this adds 31 Phase 3 tests, which include the mentor regression (`test_mentor_memory.py`) and the Phase 1 flag tests. The 12 skips are the same opt-in Postgres tests as Phase 2 (8 `test_mock_interview_rls_postgres.py` + 4 `test_rls_postgres.py`), which need `RLS_TEST_DATABASE_URL` |
+| **Full backend regression (SQLite)**, run alone | `cd backend && <repo-root>/backend/.venv/Scripts/python -m pytest -p no:cacheprovider -rfEs` (historical example; supply your own local path) | **Exit 0: 243 passed, 12 skipped, 0 failed** (1 warning: the pre-existing Starlette/httpx deprecation), 803 s, 08:56:24–09:09:53. Phase 2 had 212 passed, so this adds 31 Phase 3 tests, which include the mentor regression (`test_mentor_memory.py`) and the Phase 1 flag tests. The 12 skips are the same opt-in Postgres tests as Phase 2 (8 `test_mock_interview_rls_postgres.py` + 4 `test_rls_postgres.py`), which need `RLS_TEST_DATABASE_URL` |
 | AI worker (no pytest in the worker venv; a plain runner calls each `test_*`) | `ENVIRONMENT=test ai-worker/.venv python run_worker_tests.py test_interview_engine test_interview_flag test_worker_security` | **Exit 0: 29 passed, 0 failed, 0 skipped** (21 engine + 2 flag + 6 existing security) |
 | Frontend typecheck (whole project) | `npx tsc --noEmit` | **Exit 0** |
 | Frontend lint (whole project) | `npm run lint` | **Exit 0: 0 errors**, 2 pre-existing warnings in `e2e/smoke.spec.ts` (untouched file) |
@@ -1355,7 +1361,7 @@ Phase 3 backend tests (`test_mock_interview_sessions.py`) cover:
 | ↳ finish beats a late AI result: AI held mid-step, finish → completed; late result dropped (no turn 2) | PASS |
 | **Mutation checks** (scratch-only plugins, one run each, to prove the tests detect the bugs): `FOR UPDATE` disabled → parallel-create test **fails** (6×201); lease check disabled → parallel-start (2 plans) and one-AI-step (2 calls) tests **fail** | PASS (the tests are meaningful) |
 | **Full `tests_pg_api`** as `app_user` (includes the 6 new tests) | **PASS: exit 0, 222 passed, 2 skipped** (the same Redis-queue skips as Phase 2; Phase 2 had 216 passed); preflight and cleanup checks OK (non-RLS counts back to baseline, 0 marked rows left) |
-| **Live LLM smoke test** (HR + technical, structured output, relevance, follow-ups, no fabrication, Hindi/Hinglish, latency, timeouts) | **NOT RUN.** No development LLM credential exists: no `.env` in the worktree or `D:/Campus_Ai` (only `.env.example`), and no `GROQ_*`, `GOOGLE_API_KEY`, `GEMINI_*` or `LLM_PROVIDER` variable in the shell, user or machine environment (names checked only). Nothing was invented or configured |
+| **Live LLM smoke test** (HR + technical, structured output, relevance, follow-ups, no fabrication, Hindi/Hinglish, latency, timeouts) | **NOT RUN.** No development LLM credential exists: no `.env` in the worktree or `<repo-root>` (only `.env.example`), and no `GROQ_*`, `GOOGLE_API_KEY`, `GEMINI_*` or `LLM_PROVIDER` variable in the shell, user or machine environment (names checked only). Nothing was invented or configured |
 | **Browser smoke test** (headless Chromium 1248 via the project's Playwright; local backend on a scratch SQLite file with the flag on and a **scripted fake engine**; local `next dev`) | **PASS for 21 of 21 functional checks.** Details below |
 
 **Browser checks that passed:**
@@ -1517,7 +1523,7 @@ No high findings.
 - **Test environment:**
   - The backend suite shares `%TEMP%\campus_ai_test.db`; never run two at once.
   - Windows reserves port 55432 on this machine; use 15433 for the throwaway Postgres.
-- **Cleanup:** stray file `D:\mi_t.txt` from Phase 1 (safe to delete by hand).
+- **Cleanup:** stray file `<drive-root>\mi_t.txt` from Phase 1 (safe to delete by hand).
 - **Local ports:** your Docker stack `campus-ai-mock-local-*` uses 3000 and 8000. Scratch test servers used 3101 and 8101.
 
 ## Rollback

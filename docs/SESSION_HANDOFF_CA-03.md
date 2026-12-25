@@ -93,12 +93,12 @@ every accepted step has evidence and the owner closes it.
 `backend/scripts/reset_password.py`; anything from CA-01, CA-02 or later phases.
 
 ## 5. Protected files and resources
-- `D:\Campus_Ai` (original checkout) and `D:\Campus_Ai-tenant-hardening` (deferred CA-01 work): never modify, never
+- `<repo-root>` (original checkout) and `<worktrees-dir>\Campus_Ai-tenant-hardening` (deferred CA-01 work): never modify, never
   switch branches there.
 - `backend/scripts/reset_password.py` (owner's uncommitted changes).
 - `.env` files (list key names only, never values), `docker-compose.override.yml` (never open),
   `ai-worker/qdrant_data/` (never touch).
-- Owner's untracked files in `D:\Campus_Ai-mock-interview`: `.claude/`, `docs/mock-interview/PHASE_7/8/9_MASTER_HANDOFF.md`,
+- Owner's untracked files in `<worktrees-dir>\Campus_Ai-mock-interview`: `.claude/`, `docs/mock-interview/PHASE_7/8/9_MASTER_HANDOFF.md`,
   `frontend/AGENTS.md`; the uncommitted 2026-11-29 documentation (`docs/ROADMAP.md`, `docs/PROJECT_STATE.md`,
   `docs/KNOWN_ISSUES.md`, this file, the `CLAUDE.md` edit).
 
@@ -143,11 +143,11 @@ Superseded: the first package was implemented on 2026-11-29 (§10–§14). Next:
 CA-03.7–CA-03.9 explicitly deferred. Release actions (commit, push, PR, merge, deploy) **not** authorized.
 
 ### Git
-- Worktree `D:\Campus_Ai-mock-interview`, new branch **`feature/ca-03-account-password`** created with
+- Worktree `<worktrees-dir>\Campus_Ai-mock-interview`, new branch **`feature/ca-03-account-password`** created with
   `git switch --no-track -c … origin/main` from **`origin/main` = `9a11af7`** (tree identical to the previous
   `fix/frontend-ui-stability` @ `e9a34de`, verified with `git diff --quiet`, so every uncommitted owner file carried
   over unchanged). No upstream. Nothing committed, staged, pushed or merged.
-- Other worktrees (`D:\Campus_Ai`, `D:\Campus_Ai-tenant-hardening`) not touched. Owner files untouched:
+- Other worktrees (`<repo-root>`, `<worktrees-dir>\Campus_Ai-tenant-hardening`) not touched. Owner files untouched:
   `backend/scripts/reset_password.py`, `CLAUDE.md` edit, `.claude/`, `docker-compose.override.yml`,
   `frontend/AGENTS.md`, `docs/mock-interview/PHASE_7/8/9_MASTER_HANDOFF.md`, `.env*`, `ai-worker/qdrant_data/`.
 

@@ -1,4 +1,10 @@
-# CampusAI — Unified Product Release Handoff (source of truth)
+# CampusAI — Unified Product Release Handoff (historical snapshot, November 2026)
+
+> **HISTORICAL SNAPSHOT of 2026-11-25 — not the current source of truth.** It was the main handoff on that day. Since then the CA phases and
+> Milestone 2 were added, merged and deployed to staging. Its Git state, blockers, gates, "next task" and statements about precedence apply only to
+> that date. The owner decisions in section 5 remain a useful record; [DECISIONS.md](DECISIONS.md) lists the main ones with their status.
+> **Current:** [project state](PROJECT_STATE.md), [known issues](KNOWN_ISSUES.md), [roadmap](ROADMAP.md),
+> [release procedure](../deploy/README.md).
 
 **Last verified:** 2026-11-25 (repository state re-inspected while writing this file; no tests were run for it).
 **Updated 2026-11-25 (later, documentation only):** backend code freeze; the **full backend suite passed once on the

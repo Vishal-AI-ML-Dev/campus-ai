@@ -1203,7 +1203,7 @@ not chosen. **Actual code execution remains deferred until the sandbox gates G2�
 | P8-S3 | §4.4 values are **starting ceilings**; calibration may tighten them and may never raise one without the owner's explicit approval; Java factors are measured, not invented |
 | P8-S5 | one content-free JSON log line per execution; sanitized error codes; no source, output, hidden data or token in logs or metrics; no Sentry or AI tracing; token-protected `/metrics`; source only in tmpfs/memory; admin actions over SSH with an audit record |
 | P8-S6 | dedicated job in the existing `ci.yml`, path-filtered, pinned gVisor with checksum, synthetic data only, no Actions secrets; plus private-repository CI for the reference solutions. **CI acceptance is claimed only after a real run**; no push, PR or merge is authorized yet |
-| P8-S7 | separate private repository; local-only at `D:\campus-ai-testpack` (no remote) until the owner creates the private GitHub repository (suggested `campus-ai-interview-testpack`: named maintainers, 2FA required, protected default branch, forks disabled, no unnecessary Actions secrets) |
+| P8-S7 | separate private repository; local-only at `<test-pack-root>` (no remote) until the owner creates the private GitHub repository (suggested `campus-ai-interview-testpack`: named maintainers, 2FA required, protected default branch, forks disabled, no unnecessary Actions secrets) |
 
 Batch 3 scope (approved the same day): **8.5a + 8.5b** exactly as recorded in §18. Batch 4 = 8.5c + 8.6. Not
 approved: P8-S1/S1b/S4 (G3), any provisioning, spend, push, PR, merge, deploy, publication of problems, or execution
@@ -1488,7 +1488,7 @@ Desktop and pulling the three digest-pinned toolchain images to compile and run 
 (never student code, never hostile fixtures); and declined installing Ubuntu WSL2 + Docker Engine + gVisor locally
 ("not now"), so the real escape suite stays blocked until a verified gVisor host exists.
 
-### 18.1 8.5a — private test pack (`D:\campus-ai-testpack`, local Git, no remote, nothing committed)
+### 18.1 8.5a — private test pack (`<test-pack-root>`, local Git, no remote, nothing committed)
 
 - Format v1 (`tools/packformat.py`, byte-identical to `code-runner/runner/packformat.py`; shared golden vector):
   `manifest.json`, `problems/<key>/problem.lock.json`, `tests/{visible,basic,edge,performance}/NN.{in,out}`; plus

@@ -8,7 +8,7 @@ Date: 2026-11-18 · Mode: read-only inspection · Author: Claude Code session
 |---|---|
 | Branch | `main` (tracks `origin/main`; only local branch) |
 | HEAD | `2d0d9ac` "Show a notice on face pages when face recognition is off" |
-| Stashes / worktrees | none / one (`D:/Campus_Ai`) |
+| Stashes / worktrees | none / one (`<repo-root>`) |
 | Uncommitted work | **Yes — an in-progress "student approval" feature** (see below) |
 
 Uncommitted, modified (must not be touched or overwritten):

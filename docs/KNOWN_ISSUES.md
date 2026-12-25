@@ -1,26 +1,103 @@
-# CampusAI — Known Issues (product gaps)
+# CampusAI — Known Issues
 
-**Last updated:** 2026-12-02 (CA-10 closed by the owner with documented limitations — limitations A1–A10 below, still open; final Playwright verification 9/9 passed twice, no CA-10 regression; CA-10 notes on S5, S6, P3, P7, P14, L3; CA-08 closed by the owner with documented limitations — limitations R1–R26 below, still open where marked, M8 addressed for CA-08-enabled institutes; CA-07 closed by the owner with documented limitations — P2, P6, P8, P9 resolved during CA-07, P1, P3–P5, P7, P10–P15 still open; CA-06 closed by the owner with documented limitations S1–S8 below — still open; CA-05 closed by the owner with documented limitations; CA-04 closed with documented limitations; CA-03 closed; notes below). Source: read-only product gap discovery audit of the release
-baseline (`origin/main` `9a11af7`), checked against source code. Nothing listed here has been fixed on `main`; CA-03 branch notes are marked inline.
+**Last updated:** 2026-12-25. All CA phases and Milestone 2 are merged to `main`, and CampusAI is deployed to staging. Only the
+**backend** build is confirmed there (`b4684dc`). Which commit the Vercel frontend and the AI worker run, and which feature flags are on, is
+**not verified**, so a fix in those parts, or one that depends on a flag, may not be active there.
 
-**Release blockers, pilot limitations and risks** (AI caps, dependency advisories, CI, staging, email alerts, backups,
-Mock Interview subsystem Phase 8 gates) are tracked in `docs/CAMPUSAI_UNIFIED_RELEASE_HANDOFF.md` §6 and are not
-repeated here. Phase IDs below use the official CampusAI `CA-` scheme (`docs/ROADMAP.md`).
+- **Open:** a known gap or defect. **Not verified:** nobody has checked it on the hosted system.
+- **Resolved (flag):** fixed only while the named flag is on. **Resolved:** fixed in the code for everyone.
+- Release blockers B-1 to B-8 and pilot limitations of November: [release handoff, section 6](CAMPUSAI_UNIFIED_RELEASE_HANDOFF.md#6-known-issues-risks-and-classification)
+  (a snapshot of 2026-11-25).
 
-## Pilot-blocking product gaps (MUST)
+IDs repeat between phases (for example M1 in "Must" and CA-09 M1). Always quote the phase with the ID.
 
-| ID | Gap | Evidence | CA phase |
+## Open: blocking a pilot or public launch
+
+| Issue | Needed | Ref |
+|---|---|---|
+| No privacy notice, terms of use or institute data agreement | Owner / legal | Must M7 |
+| AI provider terms on training, retention and region not confirmed; AI notice wording not approved | Owner | OQ-3 |
+| No scheduled backup, no destination, no hosted restore | Owner decision, then a rehearsal | D7 |
+| Dependency advisories, including `python-jose` / `ecdsa` with no fixed version when last reviewed (2026-11-25) | Review; CI only reports them | B-3 |
+| AI limits not derived from verified provider limits | Owner / provider check | B-2 |
+| No live test of all AI features on the default model; mock interviews never run against a live provider | Approved run with synthetic data | CA-08 R25, CA-09 M2 |
+| Linux job worker with Redis not run on staging | Staging run | CA-08 R20 |
+| Pasted résumé text can inflate the ATS score | Label or restrict | CA-08 R24 |
+| Voice and video not tested on real devices | Device checklist | CA-09 M3 |
+| All 24 coding problems are drafts; security gates G2–G5 open | Human reviewer | CA-09 M4 |
+
+## Open: other
+
+| Issue | Ref |
+|---|---|
+| Code can go live before its migrations. This happened on 2026-12-24. `/health/ready` reports it, but nothing prevents it | [record](../deploy/README.md#staging-migration-record-december-2026) |
+| No repository procedure for backing up staging, and no lock timeout set for migrations | [deploy/README.md](../deploy/README.md#release--migration-runbook-each-step-needs-explicit-approval) |
+| Restore scripts may fail on a new Supabase project | [backup runbook](mock-interview/runbooks/backup-restore.md#restore-disaster-new-free-project--unverified) |
+| The free Render service sleeps. The first request can be slow, and Render has answered 429 at its edge. The login page has no clear message for a 429 | Milestone 2 |
+| Without Redis, jobs run in the web process and are lost on restart; rate limits are per process | CA-10 A6 |
+| Public signup stays open unless `INSTITUTE_REVIEW_ENABLED` is on | Milestone 2 |
+| Password minimum is 6 characters unless `PASSWORD_MANAGEMENT_ENABLED` is on (then 12) | Must M1 |
+| No account lockout, forgot-password, session list or "log out everywhere" | CA-03.7–.9 |
+| `backend/scripts/reset_password.py` does not end existing sessions | Must M2 |
+| No e-mail provider and no scheduler: no e-mail reminders or alerts, no automatic clean-up | CA-10 A1, A2 |
+| Teachers can open the doubts of any section of their institute | CA-06 S5 |
+| Attendance is one record per student per day, not per period | Milestone 2 |
+| Identical leave requests, doubts or announcements sent at the same moment are both saved | Milestone 2 |
+| Old attendance and gradebook pages stop at 50 rows | Must M4 |
+| `departments.code` has no index of its own in the database (speed only; it is unique per institute) | CA-04 L5 |
+| UI audit items H1, H3 and H5 were only partly addressed in the first Milestone 1 batch; whether anything remains is not recorded | commit `db49cd6` |
+
+## Not verified on staging
+
+| Item | What is known |
+|---|---|
+| Storage bucket name, privacy and size limit | The check of 2026-12-25 failed for the bucket name entered: Storage answered with an error. Uploads may be affected if the server uses the same settings |
+| Final result line of the 2026-12-24 migration, including its row and permission checks | User-confirmed execution output: all 12 migrations succeeded, final revision a7c9e1f3b5d8, and the migration script reported zero missing or changed existing rows. Not independently reverified. Login and `migrations: current` were confirmed afterwards |
+| Exact commit of the Vercel frontend | The site is available and login works, but nothing recorded shows its commit |
+| Exact commit of the AI worker | Nothing recorded. The backend's `/health/ready` does not contact the worker |
+| Signed-in pages that use the new tables | Only login (with an admin account) and logout were tried |
+| Isolation between two institutes on the hosted system | Automated tests only |
+| Row-level security and table privileges after the migrations | Last hosted check was 2026-11-17, with 39 tables |
+| Feature flags, `TRUSTED_PROXY_HOPS`, automatic deploys on Render | Not visible from the repository |
+| Whether Vercel builds of feature branches are public | One was reachable without a Vercel sign-in on 2026-12-24; the current setting is unknown |
+| The database check with a correct connection string | The check of 2026-12-25 stopped because the value entered could not be read as a database URL. This points to the value on the PC, not to staging |
+
+## Resolved
+
+| Issue | Resolution | Basis |
+|---|---|---|
+| Login returned 500 on staging (2026-12-24) | The 12 missing migrations were run | Owner-confirmed login |
+| Users of a deactivated institute could still sign in (OQ-1 login part, CA-04 L2) | `TENANT_ACTIVE_ENFORCEMENT_ENABLED` is now on by default | Repository; not tried on staging |
+| Student data sent to AI without consent (Must M8) | `AI_CONSENT_REQUIRED` is now on by default for mentor, résumé, ATS and scoring; interviews have their own consent | Repository |
+| No platform-operator role | Operator role and reviewed onboarding exist (onboarding is off by default) | Repository |
+| GitHub CI had never run (B-4) | All 10 jobs passed on `b4684dc` | GitHub, 2026-12-24 |
+| Staging backend ran an older build (B-5) | Backend `b4684dc` deployed; migrations current. Frontend and AI worker commits: see above | Owner-confirmed, backend only |
+| Face attendance could be on by default (B-8) | Default is off | Repository |
+| Announcement shown twice on the student Overview (CA-07 P15) | Shown once (`03a3f40`) | Repository |
+| Health check stayed green when migrations were missing | `/health/ready` returns 503 when the schema is behind | Repository |
+| Resubmission erased a grade (Must M5) | Graded work is locked, with the flag on or off | Repository |
+
+---
+
+# Issue register by phase
+
+Detail and history. Text such as "on branch …", "not merged" or "not on `main`" describes the day it was written: **every CA branch
+has since been merged**. Conditions such as "flag on" still apply. If this register and the tables above differ, the tables above are newer.
+
+## Must-have product gaps from the November audit
+
+| ID | Gap | Status 2026-12-25 | Phase |
 |---|---|---|---|
-| M1 | No self-service password change; no forced change after a temporary password — **addressed by CA-03 (closed; committed locally on `feature/ca-03-account-password`, flag off, not on `main`)** | `backend/app/routers/auth.py` (register, login, refresh, logout, me only) | CA-03 |
-| M2 | No admin "reset password" action (only the CLI `backend/scripts/reset_password.py`, which needs DB access and does not end sessions) — **addressed by CA-03 (closed; committed locally, flag off, not on `main`); the CLI still does not end sessions** | `backend/app/routers/admin.py` | CA-03 |
-| M3 | Admin cannot correct a user's name or login email — **addressed by CA-04 (closed; `PATCH /institute-admin/users/{id}/profile`; committed locally on `feature/ca-04-institute-administration`, flag off, not on `main`)** | `admin.py` has only role/status/section/approve updates | CA-04 |
-| M4 | Lists silently stop at 50 rows: Users page, attendance and gradebook rosters, other lists (API pages at 50 by default; these pages send no `limit` and ignore `X-Total-Count`) — **CA-04 (closed): the Institute Control Center Users tab paginates with `X-Total-Count`; the old Users and Departments pages and rosters still stop at 50 rows — accepted CA-04 limitation; rosters → CA-05. **CA-05 (branch, flag on): the Classroom roster, attendance sheet, submissions, results and reports paginate with `X-Total-Count`; the legacy attendance/gradebook pages are unchanged** — **CA-10 (branch, flag on): old Users page searchable + paged; old Departments page asks for 200 rows; legacy attendance/gradebook pages still unchanged** | `backend/pagination.py`; `frontend/src/app/dashboard/users/page.tsx`, `attendance/page.tsx`, `gradebook/page.tsx` | CA-04 / CA-05 |
-| M5 | Resubmitting an assignment after grading erases marks and feedback; deadlines not enforced or flagged — **addressed by CA-05 on `feature/ca-05-teaching-classroom` while `TEACHING_CLASSROOM_ENABLED` is on for the institute (graded work locked unless the teacher allows one resubmission; old version + grade kept; server-side deadlines and late flag). Acceptance correction `a1fb016`: also fixed with the flag off — the legacy route locks graded work (409) and archives earlier versions; legacy grading records every grade/overwrite** | `backend/app/routers/assignments.py` `submit_assignment` | CA-05 |
-| M6 | No verified server-side size limit for signed uploads (extension allow-list only) — bucket setting **needs verification**. CA-05 assignment attachments (flag on) are uploaded through the API with a server-side size cap and signature check, verified against a local Supabase Storage server (`docs/SESSION_HANDOFF_CA-05.md` §14.3); the hosted bucket limit for the legacy signed-URL routes is still unverified | `backend/app/routers/files.py`; `README.md` §7 | CA-02 / CA-10 |
-| M7 | No privacy policy, terms or consent at registration | no such routes under `frontend/src/app/` | not yet assigned |
-| M8 | No notice/consent for student data sent to third-party LLMs (mentor, résumé, ATS, proof score); only a video privacy notice exists — **CA-08 branch (flag on for the institute): versioned AI notice + recorded, revocable consent enforced on CA-08 and on the legacy mentor / résumé / ATS routes; unchanged while CA-08 is off; provider terms OQ-3 still open** | `VideoPrivacyNotice.tsx` only; provider terms OQ-3 open | CA-08 |
+| M1 | No self-service password change; no forced change after a temporary password | **Resolved (flag):** `PASSWORD_MANAGEMENT_ENABLED` | CA-03 |
+| M2 | No admin password reset; only the CLI `backend/scripts/reset_password.py` | **Resolved (flag):** same flag. The CLI still does not end sessions | CA-03 |
+| M3 | Admin cannot correct a user's name or login e-mail | **Resolved (flag):** `INSTITUTE_ADMIN_ENABLED` | CA-04 |
+| M4 | Lists stop at 50 rows without saying so | **Partly resolved (flags):** Institute Admin, Classroom and the Users page (CA-10) are paged. Old attendance and gradebook pages are unchanged | CA-04 / CA-05 / CA-10 |
+| M5 | Resubmitting after grading erases marks; deadlines not enforced | **Resolved** for grade loss (`a1fb016`, flag on or off). Deadlines and late status: with `TEACHING_CLASSROOM_ENABLED` | CA-05 |
+| M6 | No verified server-side size limit for signed uploads | **Open, reduced.** The API refuses a *declared* size over 25 MB, but only the bucket's own limit enforces it, and that is not verified. Classroom attachments (flag) go through the API with a real check | CA-02 |
+| M7 | No privacy policy, terms or consent at registration | **Open** | owner / legal |
+| M8 | No consent for student data sent to AI providers | **Resolved:** `AI_CONSENT_REQUIRED`, on by default. Provider terms (OQ-3) still open | CA-08 / Milestone 2 |
 
-## Other confirmed gaps (selection; full list in the audit report)
+## Other gaps from the November audit (selection)
 - Password minimum is 6 characters; bcrypt silently ignores bytes beyond 72 (`backend/app/core/security.py`). → CA-03
   (CA-03 branch: 12 characters / 72-byte rejection on new passwords **only while `PASSWORD_MANAGEMENT_ENABLED` is on**)
 - No per-account login throttling (per-IP only); no logout-everywhere or session list. → CA-03.7 / CA-03.9 (deferred)
@@ -33,7 +110,7 @@ repeated here. Phase IDs below use the official CampusAI `CA-` scheme (`docs/ROA
   backend-only concurrency fixes.
 - CA-03 deferred: CA-03.7 account lockout, CA-03.8 forgot-password email (no email provider), CA-03.9 session list /
   logout everywhere.
-- `Tenant.is_active` is checked at registration/invite only, not at login or per request; public institute sign-up
+- **(Resolved: enforcement is on by default since Milestone 2, 2026-12-23. The rest of this entry is history.)** `Tenant.is_active` is checked at registration/invite only, not at login or per request; public institute sign-up
   is open. → owner decision OQ-1 (**kept deferred by the owner during CA-04**, 2026-11-29). **Security / pilot-readiness
   concern:** users of an inactive institute can still log in. **CA-01 branch (closed with documented limitations 2026-12-02, flag off):** `TENANT_ACTIVE_ENFORCEMENT_ENABLED` locks an inactive institute out of login, every request, refresh and invite
   acceptance; unchanged while off. Enabling it, and who may deactivate an institute (no API; operator DB action), are
@@ -42,7 +119,7 @@ repeated here. Phase IDs below use the official CampusAI `CA-` scheme (`docs/ROA
 - Recruiter `suspended` status is enforced but no API sets it; offer `expires_on` is stored but not enforced. → CA-07
   (**CA-07 branch, flag on:** company deactivation sets `suspended`; offer expiry is enforced on every response route and
   offers move to `expired` in the institute's time zone — `docs/SESSION_HANDOFF_CA-07.md`; unchanged while the flag is off)
-- Notifications cover 7 event types; leave, verification, new-assignment, offer and approval events notify no one. → CA-10
+- (Partly addressed by CA-10, flag on.) Notifications cover 7 event types; leave, verification, new-assignment, offer and approval events notify no one. → CA-10
 - No email provider and no scheduler exist anywhere (blocks forgot-password, reminders, auto-expiry). → CA-03.8 / CA-02
 - Marks, attendance edits, grading and leave/verification decisions are not audited; upserts overwrite silently. → CA-05
   (**CA-05 branch, flag on:** attendance corrections, grading/corrections, result publication/corrections and leave
@@ -52,10 +129,10 @@ repeated here. Phase IDs below use the official CampusAI `CA-` scheme (`docs/ROA
 | # | Limitation | Next |
 |---|---|---|
 | L1 | Teacher attendance and grading access is **not restricted to assigned sections** (CA-04.11 mappings stored, not enforced) | **CA-05: implemented and verified on `feature/ca-05-teaching-classroom`, active only with `TEACHING_CLASSROOM_ENABLED` + the institute listed** |
-| L2 | **OQ-1:** inactive-institute users can still log in — security / pilot-readiness concern — **CA-01 branch: enforcement implemented and tested behind `TENANT_ACTIVE_ENFORCEMENT_ENABLED` (default off)** | owner decision to enable |
+| L2 | **OQ-1:** inactive-institute users can still log in — security / pilot-readiness concern — **CA-01 branch: enforcement implemented and tested behind `TENANT_ACTIVE_ENFORCEMENT_ENABLED`** (default off then) | **Resolved:** on by default since Milestone 2 |
 | L3 | Old Users and Departments pages still have the **50-row** pagination limit — **CA-10 (branch, flag on): Users page searchable + paged with `X-Total-Count`; Departments/sections lists request 200 rows (no pager)** | CA-05 / CA-10 |
 | L4 | An incorrect student promotion **cannot be undone through the UI** (history rows are kept) | future |
-| L5 | `departments.code` declares an index in the model but **no migration creates `ix_departments_code`** (predates CA-04) | future additive migration |
+| L5 | `departments.code` declares an index in the model but the database at head has no `ix_departments_code`: `b3c4d5e6f7a8` replaced it with a per-institute unique constraint | future additive migration |
 
 Other CA-04 notes (`docs/SESSION_HANDOFF_CA-04.md` §9): legacy list endpoints still return archived
 departments/sections/subjects; exports are not rate-limited.
@@ -109,7 +186,7 @@ P1–P10 are issue identifiers (not severities) and are distinct from CA-06 S1�
 | P12 | Mutation on read: offer lists, the journey and reports run the idempotent expiry sweep (writes expiries + reminders during GET) because no scheduler exists | CA-10 (scheduler) |
 | P13 | Foreign keys from CA-07 tables to drives / applications / offers / departments are single-column (application code enforces the institute; RLS stamps the row); composite tenant FKs would need unique `(id, tenant_id)` on existing tables | future hardening |
 | P14 | Reports aggregate in SQL but still load one small row per placed student / placement record (no pagination of totals); not load-tested — **CA-10: unchanged for CA-07 reports (not load-tested); the new CA-10 analytics run a fixed number of grouped queries (test-proven), also not load-tested on a real dataset** | CA-10 |
-| P15 | Not CA-07 code — found during the CA-07 browser regression: the student Overview can show a section announcement in two widgets (generic `AnnouncementsFeed` and the CA-06 Home "Announcements" card), so `classroom.spec.ts` E+F (strict `getByText(annTitle)`) failed once in three runs (passed 4/4 alone and in the other two serial runs). No CA-05/CA-06 file changed on the CA-07 branch | CA-05/CA-06 owner: decide whether both widgets should show it; make the spec assertion scoped |
+| P15 | Not CA-07 code — found during the CA-07 browser regression: the student Overview can show a section announcement in two widgets (generic `AnnouncementsFeed` and the CA-06 Home "Announcements" card), so `classroom.spec.ts` E+F (strict `getByText(annTitle)`) failed once in three runs (passed 4/4 alone and in the other two serial runs). No CA-05/CA-06 file changed on the CA-07 branch | **Resolved** in `03a3f40`: each announcement is shown once |
 
 Note (closure, 2026-12-01): round Rename / History controls exist in the CA-07 drive rounds UI since `50e51ea`; their API routes are tested, but no browser or unit test exercises the two controls (`docs/SESSION_HANDOFF_CA-07.md` §18.1).
 
@@ -177,13 +254,12 @@ CA-09 is **CLOSED — Owner Accepted with Documented Limitations (2026-12-02)**;
 | A10 | Browser verification ran on a local throwaway stack (Postgres + backend in Linux containers because Windows Application Control blocks psycopg/libpq on the dev machine); not on staging, not with Redis-backed quotas in the browser run | staging |
 
 ## CA-01 pilot/production gates (recorded 2026-12-02 — still open; CA-01 CLOSED — Owner Accepted with Documented Limitations, 2026-12-02; `docs/SESSION_HANDOFF_CA-01.md` §7, §10)
-Deployment verification gates found in the CA-01 review. Neither has been verified on a hosted environment; nothing
-below claims that either is configured.
+Deployment verification gates found in the CA-01 review. Status updated 2026-12-25: G1 partly verified on staging, G2 not verified.
 
 | ID | Gate | Required before pilot |
 |---|---|---|
-| G1 | **Qdrant access.** Tenant filters exist in code (face and career KB filter every upsert/search/delete on a mandatory `tenant_id`), but `QDRANT_API_KEY` is optional (`ai-worker/face.py`, `career_kb.py`, `rag.py` default it to empty and connect without a key). Anyone who can reach an unauthenticated Qdrant can read every tenant's vectors, bypassing the filters | Authenticated Qdrant access with an API key, **or** verified private-network-only access (Qdrant not reachable outside the worker's network). **Not yet verified** |
-| G2 | **Supabase Storage bucket privacy.** The backend uses the service-role key (`SUPABASE_SERVICE_KEY`), which bypasses Storage policies; tenant isolation of files relies on the app-layer path checks in `/files/sign-download` (CA-01 R13) and on the bucket not being public | Verify on the hosted project that the `campus-uploads` bucket is **private** and not publicly accessible (no public bucket, no public object URLs); authorized downloads must use expiring signed URLs issued by `/files/sign-download` (after its tenant and access checks). Explicit deployment verification gate. **Not yet verified** |
+| G1 | **Qdrant access.** Tenant filters exist in code (face and career KB filter every upsert/search/delete on a mandatory `tenant_id`), but `QDRANT_API_KEY` is optional (`ai-worker/face.py`, `career_kb.py`, `rag.py` default it to empty and connect without a key). Anyone who can reach an unauthenticated Qdrant can read every tenant's vectors, bypassing the filters | Authenticated Qdrant access with an API key, **or** verified private-network-only access (Qdrant not reachable outside the worker's network). **Partly verified on staging:** on 2026-12-24 a request to `/collections` without a key was refused (403). Any other environment: not verified |
+| G2 | **Supabase Storage bucket privacy.** The backend uses the service-role key (`SUPABASE_SERVICE_KEY`), which bypasses Storage policies; tenant isolation of files relies on the app-layer path checks in `/files/sign-download` (CA-01 R13) and on the bucket not being public | Verify on the hosted project that the `campus-uploads` bucket is **private** and not publicly accessible (no public bucket, no public object URLs); authorized downloads must use expiring signed URLs issued by `/files/sign-download` (after its tenant and access checks). Explicit deployment verification gate. **Not yet verified:** the check of 2026-12-25 failed for the bucket name entered |
 
 ## Redundancies (for CA-10 cleanup)
 **CA-10 (flag on):** the three legacy placement pages are hidden from the sidebar when Placement Hub v2 is available

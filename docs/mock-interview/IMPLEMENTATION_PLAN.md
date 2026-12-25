@@ -9,7 +9,7 @@ Your uncommitted student-approval work sits on `main` and owns the Alembic head 
 
 | Option | How | Pros | Cons |
 |---|---|---|---|
-| **A (recommended)** | You commit the approval work first (its own branch or `main`, your call). I then create `feature/ai-mock-interview` from that commit, in a **separate git worktree** (`D:/Campus_Ai-mock-interview`). | Your working tree is never touched again; migration chains cleanly onto a committed head; tests run in isolation. | Needs one action from you. |
+| **A (recommended)** | You commit the approval work first (its own branch or `main`, your call). I then create `feature/ai-mock-interview` from that commit, in a **separate git worktree** (`<worktrees-dir>/Campus_Ai-mock-interview`). | Your working tree is never touched again; migration chains cleanly onto a committed head; tests run in isolation. | Needs one action from you. |
 | B | Worktree from committed `HEAD` (`2d0d9ac`); my migration revises `f0a1b2c3d4e5`. | Zero action needed from you now. | Two Alembic heads once both land → needs a merge migration later; my tree won't include your approval changes. |
 | C | `git switch -c` in the current tree. | Simple. | Mixes my files with your uncommitted work in one tree — **not recommended**. |
 

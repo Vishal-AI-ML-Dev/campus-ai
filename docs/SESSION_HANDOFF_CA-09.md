@@ -7,7 +7,7 @@
 | Item | Result |
 |---|---|
 | Baseline | CA-08 closure `420ac892ef88f7a01162d19b260cbbde5b1c7f23` ("docs(ca-08): close phase with documented limitations") — exists; its history contains every CA-08 commit (`93404fc` … `420ac89`, incl. corrections `ee0431d`, `182b0cb`, `3119484`, `2415f52`, `5a47fbd`) on top of CA-07 closure `4bbc8eb` |
-| Branch / worktree | `feature/ca-09-ai-mock-interview-assessment` in `D:\Campus_Ai-ca-09`, created with `git worktree add -b … 420ac89`; neither existed before. No other worktree was touched (the CA-08 worktree is clean at `420ac89`) |
+| Branch / worktree | `feature/ca-09-ai-mock-interview-assessment` in `<worktrees-dir>\Campus_Ai-ca-09`, created with `git worktree add -b … 420ac89`; neither existed before. No other worktree was touched (the CA-08 worktree is clean at `420ac89`) |
 | Environments | `backend/.venv`, `ai-worker/.venv` via `uv sync --frozen`; `frontend/node_modules` via `npm ci` (all exit 0) |
 | Docker | 29.10.1 available (for disposable Postgres) |
 
@@ -445,7 +445,7 @@ All three suites ran **on `7006e97` (the latest code)**, strictly one at a time;
 ## 14. Closure record — CLOSED, Owner Accepted with Documented Limitations (2026-12-02)
 
 **Decision:** the owner approved closing CA-09 as **"Owner Accepted with Documented Limitations"** on **2026-12-02**.
-Worktree `D:\Campus_Ai-ca-09`, branch `feature/ca-09-ai-mock-interview-assessment` from CA-08 closure `420ac89`. Final
+Worktree `<worktrees-dir>\Campus_Ai-ca-09`, branch `feature/ca-09-ai-mock-interview-assessment` from CA-08 closure `420ac89`. Final
 code commit `7006e97`; final pre-closure documentation commit `fc7a3c6`; this closure is a documentation-only local
 commit. Not pushed, no PR, not merged, not deployed; all flags off; all institute allow-lists empty; no institute enabled.
 

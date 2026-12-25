@@ -1,8 +1,35 @@
 # Milestone 2 release notes
 
-State: implemented and tested locally on `feature/student-approval`. **Not released.** Nothing here has been
-pushed, deployed or applied to a hosted database. CampusAI is not production-ready until the items under
-"Blocked" are closed and the owner approves the release.
+**State on 2026-12-25: on staging and usable; not production-ready.** The code was merged to `main` (pull request #4, `b4684dc`)
+on 2026-12-24, and CampusAI is deployed to staging. The **backend** build is confirmed as `b4684dc`; the exact commits of the Vercel frontend
+and the AI worker are not verified. The database migrations were applied that evening, and login and logout work. Several staging
+checks are still open (below), and the items under "Blocked" must be closed before a pilot or public release.
+
+## Staging outcome (2026-12-24 and 2026-12-25)
+
+What happened: the code went live **before** its migrations, which is the wrong order. Staging was 12 migrations behind
+(`f3a5c7e9b1d2`: nine from the CA phases and three from Milestone 2), and login returned 500. After two verified backups and a local rehearsal, the owner
+ran the migrations once as `campus_owner`. Full record: [deploy/README.md](../deploy/README.md#staging-migration-record-december-2026).
+
+| Result | Basis |
+|---|---|
+| Migration run: all 12 migrations completed; final revision `a7c9e1f3b5d8`; 98 tables, 1109 columns, 441 indexes, 547 constraints, 93 policies; 55 existing tables compared, 0 rows missing, 0 existing rows changed. Final line: "SUCCESS. All 12 migrations applied and every check passed." | **User-confirmed execution output** of the 2026-12-24 run; not independently reverified against the database |
+| Login and logout work; login confirmed with an admin account | Owner, manual test, 2026-12-24; admin account stated 2026-12-25 |
+| `/health/ready` 200: database ok, migrations `current`; Redis disabled and jobs in-process (neither is required) | Owner's output, 2026-12-25 |
+| Its AI entry is also `ok`, but this does **not** contact the AI worker | Owner's output; code reading |
+| Backend `/version` reports `b4684dc`. This covers the backend only | Owner's output, 2026-12-25 |
+| Revision `a7c9e1f3b5d8` | Migration output above; consistent with `migrations: current` on `b4684dc` |
+| Signed out: 16 public pages load; of 170 protected GET routes 167 answered 401 and 3 answered 404 (feature off); none answered 500; direct backend calls are refused | Read-only requests, 2026-12-24 |
+| All 10 GitHub CI jobs passed on `b4684dc` | GitHub, 2026-12-24 |
+| Qdrant has `career_kb` (11 points). `student_faces` and `campus_career_kb__…` do not exist; both belong to features that are off by default | Owner's output, 2026-12-25; code reading |
+
+Still **not verified** on staging:
+
+- the exact commits of the Vercel frontend and the AI worker (that the site is available does not show its commit);
+- an independent check of the migrated database. The script's own checks passed, but they do not test every permission;
+- the storage bucket: the check failed for the bucket name entered, so name, privacy and size limit are unknown;
+- the database check script: it stopped because the connection value entered was not a readable database URL;
+- which feature flags are on; signed-in pages for each role; isolation between two institutes; AI answers.
 
 ## New settings
 
@@ -17,12 +44,16 @@ pushed, deployed or applied to a hosted database. CampusAI is not production-rea
 
 ## Staging order (each step needs owner approval)
 
+Progress: steps 1, 3 and 6 were done on 2026-12-24, but **the code went out before step 3** (the frontend's exact commit was not checked). Steps 2 and 4 have no
+successful run recorded. Steps 5 and 7 have no record. Step 8 is only started (login, logout). For the next release use
+[deploy/README.md](../deploy/README.md#release--migration-runbook-each-step-needs-explicit-approval).
+
 1. Take a backup (`docs/mock-interview/runbooks/backup-restore.md`) and restore it into a separate database.
-2. With the staging settings loaded, run from `backend/`. Both are read-only and print no secrets:
-   `python -m scripts.check_database` and `python -m scripts.check_storage_bucket`.
+2. Run the read-only checks `scripts.check_database` and `scripts.check_storage_bucket`. With real values use only the
+   [approved script below](#owner-block-approved-staging-check-script-2026-12-24): run directly, an error message could show part of a mistyped URL.
 3. With the owner database role, run `alembic upgrade head`. New: `e5a7c9d1f3b6`, `f6b8d0e2a4c7`, `a7c9e1f3b5d8`
    (all additive). **Migrations go first**: the new code reads the new columns at every sign-in.
-4. Run `python -m scripts.check_database` again; it must print `OK`.
+4. Run the database check again (same script); it must print `OK`.
 5. Set a file size limit of 25 MB or less on the storage bucket and keep it private.
 6. Deploy the backend, then the frontend. `/health/ready` must show `migrations: current`.
 7. With the owner role: `python -m scripts.platform_operator add <e-mail> "<name>"`. Then set
@@ -70,7 +101,9 @@ been run on it. Leave every other institute on the existing drives. Nothing is r
 2. **Terms of use** for institutes and users, and a data-processing agreement for institutes.
 3. **AI notice**: approve the wording shown before consent (version `2026-12-23`, `services/career_intelligence.py`),
    and confirm the AI provider's terms on training, retention and region. No guarantee is claimed today.
-4. **Backups**: destination, retention, key custody (D7), and a restore drill from the hosted project.
+4. **Backups**: destination, retention, key custody (D7), and a restore into a hosted project. Two staging backups were restored
+   locally on 2026-12-24 without differences; hosted recovery is
+   [unverified](mock-interview/runbooks/backup-restore.md#restore-disaster-new-free-project--unverified).
 5. **Pilot**: the institute, its contact person and the acceptance criteria.
 6. The list of 14 completion conditions is not in the repository or the evidence folder.
 
@@ -78,7 +111,8 @@ No privacy or terms page is published, and nothing links to one, until that cont
 
 ## Known limitations
 
-- Hosted: the free Render service sleeps and has answered 429 at its edge. Uptime cannot be promised on this plan.
+- Hosted: the free Render service sleeps and has answered 429 at its edge. Uptime cannot be promised on this plan. The login
+  page has no clear message for a 429.
 - Background jobs run in the web process unless Redis is configured; a restart loses jobs in progress.
 - `TRUSTED_PROXY_HOPS` must be measured per host. At 0 behind a proxy, rate limits are shared by all visitors.
 - The password minimum is 6 characters unless `PASSWORD_MANAGEMENT_ENABLED` is on (then 12). Turn it on for the pilot.
@@ -88,6 +122,9 @@ No privacy or terms page is published, and nothing links to one, until that cont
 - All 24 coding interview problems are drafts; coding interviews stay off.
 
 ## Final Staging Verification — Serials 1–5
+
+> **Historical: morning of 2026-12-24, before the merge, the deployment and the migrations.** "BLOCKED" below means blocked at that time.
+> For the current result see [Staging outcome](#staging-outcome-2026-12-24-and-2026-12-25).
 
 Read-only run on this PC, branch `feature/student-approval`, code `3651373`. No secret was read or recorded, and nothing
 hosted was changed. Results from before this run are marked "earlier".
@@ -243,7 +280,7 @@ variables and in `.env`, `backend/.env` and `ai-worker/.env` (none of these file
 | Remaining issue | `STAGING_GATE_TOKEN`, and an authorized staging test user. `/version` shows the commit only if `BUILD_COMMIT` is set on Render; otherwise read it in the dashboard |
 | Next action | Owner runs the block below, then signs in to the staging site with an existing test user and opens the dashboard |
 
-### Current summary of Serials 1–5 (after the second run, 2026-12-24)
+### Summary of Serials 1–5 after the second run (2026-12-24, before the deployment)
 
 | Serial | Status | Still needed |
 |---|---|---|
@@ -260,16 +297,23 @@ variables and in `.env`, `backend/.env` and `ai-worker/.env` (none of these file
 > For the same reason, do not run `scripts.check_database` or `scripts.check_storage_bucket` directly with real values,
 > as the staging order and Serial 1 above suggest: use this script, which hides error details.
 
-Status: approved by the owner for this document; **not yet run against staging**. Its functions were tested separately with
+Status: approved by the owner for this document. **Run by the owner on 2026-12-25** with mixed results (see Staging outcome). Its functions were tested separately with
 fake values and a local dummy server. SHA-256 of the approved file: `d9abb9d9976641c02c3d300b3150d2633f6ba0b49dd59b316e12817c428afc67`.
+The checksum belongs to the original external script file. The embedded copy below has placeholders and therefore does not
+match the original file. All five placeholders must be filled with the correct environment-specific values before the embedded
+copy can be used.
 
 - Four values are secret: `DATABASE_URL` (restricted app role), `SUPABASE_SERVICE_KEY`, `QDRANT_API_KEY` and
   `STAGING_GATE_TOKEN`. It asks for each without showing it, only reads, and clears them at the end. Enter nothing to skip a check.
 - `SECRET_KEY` is needed to load the scripts but not used by them, so a placeholder is enough.
 - Do not put staging values in `backend/.env`: local tests and Alembic read that file.
 - Save it outside the repository as a `.ps1` file, run it in a private PowerShell window, and close the window afterwards.
-- `$py` points to a temporary folder. If that folder is gone, rebuild the environment (Serial 1) and change only that line.
-- Expected before the release: the migration is not this code's version, and `campus_career_kb__…` is probably MISSING.
+- Before execution, replace all five placeholders with appropriate values: `<path-to-repository>`, `<path-to-python>`, `<QDRANT_URL>`,
+  `<STAGING_API_URL>` and `<SUPABASE_URL>`. `$py` must point to the Python environment from Serial 1; rebuild it if it is gone.
+- Reading the result: the migration must now be this code's version. The script does not know which features are on, so
+  `student_faces` and `campus_career_kb__…` show as MISSING while face attendance and career intelligence are off. That is not a fault.
+- "Stopped by ArgumentError" means the database URL entered could not be read: check for quotes, a leading `DATABASE_URL=`, a missing
+  `postgresql+psycopg://` or stray characters. Never paste the value into a chat or a document.
 - Not covered: a signed-in API request, isolation between institutes (data, files, AI answers), a refused oversized
   upload, and individual table grants.
 
@@ -278,10 +322,10 @@ fake values and a local dummy server. SHA-256 of the approved file: `d9abb9d9976
 # Run in a private PowerShell window. Enter nothing to skip a check.
 # /health is not called: it already passed.
 
-$root = "D:\Campus_Ai"
-$py = "C:\Users\visha\AppData\Local\Temp\claude\s\021965066549\scratchpad\vb\Scripts\python.exe"
-$qdrant = "https://fb3ecdf5-75ed-48e5-95df-ff758a450299.sa-east-1-0.aws.cloud.qdrant.io"
-$api = "https://campus-ai-staging-api.onrender.com"
+$root = "<path-to-repository>"
+$py = "<path-to-python>"
+$qdrant = "<QDRANT_URL>"
+$api = "<STAGING_API_URL>"
 
 function Read-Secret($name) {
   $secure = Read-Host $name -AsSecureString
@@ -365,7 +409,7 @@ try {
   "== Serial 3: Storage bucket '$bucket'"
   if ($key) {
     $env:DATABASE_URL = "sqlite://"   # needed to load, not used; keeps the real value out of this check
-    $env:SUPABASE_URL = "https://gzaxpunvzufzwigpdnid.supabase.co"
+    $env:SUPABASE_URL = "<SUPABASE_URL>"
     $env:SUPABASE_STORAGE_BUCKET = $bucket
     $env:SUPABASE_SERVICE_KEY = $key
     Invoke-Check "scripts.check_storage_bucket"

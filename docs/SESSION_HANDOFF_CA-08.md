@@ -9,11 +9,11 @@ Flags default **off**; no institute enabled. Local commits only: no push, no PR,
 ## 1. Git and worktree
 | Item | Value |
 |---|---|
-| Worktree | `D:\Campus_Ai-ca-08` (`git worktree add -b feature/ca-08-ai-career-intelligence D:/Campus_Ai-ca-08 4bbc8eb`) |
+| Worktree | `<worktrees-dir>\Campus_Ai-ca-08` (`git worktree add -b feature/ca-08-ai-career-intelligence <worktrees-dir>/Campus_Ai-ca-08 4bbc8eb` — historical example; supply your own local path) |
 | Branch | `feature/ca-08-ai-career-intelligence` (no upstream) |
 | Base | `4bbc8eb` "docs(ca-07): close placement recruitment phase" = HEAD of `feature/ca-07-placement-recruitment` (verified; the CA-07 worktree is clean at the same commit) |
 | Venvs | `backend/.venv` and `ai-worker/.venv` created in this worktree with `uv sync --frozen` |
-| Other worktrees | `D:\Campus_Ai`, `D:\Campus_Ai-tenant-hardening`, `D:\Campus_Ai-mock-interview`, `D:\Campus_Ai-ca-04…07` — not modified |
+| Other worktrees | `<repo-root>`, `<worktrees-dir>\Campus_Ai-tenant-hardening`, `<worktrees-dir>\Campus_Ai-mock-interview`, `<worktrees-dir>\Campus_Ai-ca-04…07` — not modified |
 
 ## 2. Gap analysis (read-only inspection of `4bbc8eb`)
 | Area | Existing before CA-08 | Gap closed by CA-08 |

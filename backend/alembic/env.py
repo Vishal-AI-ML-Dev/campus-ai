@@ -33,8 +33,10 @@ config = context.config
 
 # Inject the real DB URL from settings. Escape '%' so ConfigParser does not
 # treat it as interpolation (passwords can contain '%').
-# Migrations run DDL, so they need the OWNER role. Use MIGRATION_DATABASE_URL
-# (Supabase `postgres`) when set; otherwise fall back to DATABASE_URL (the
+# Migrations run DDL, so they need the role that OWNS the application objects.
+# On staging that is `campus_owner`; Supabase's `postgres` is only for
+# administrative backups and read-only checks (see deploy/README.md).
+# Use MIGRATION_DATABASE_URL when set; otherwise fall back to DATABASE_URL (the
 # app runtime role, e.g. for local SQLite tests).
 _migration_url = settings.MIGRATION_DATABASE_URL or settings.DATABASE_URL
 config.set_main_option(

@@ -13,11 +13,11 @@ no push, no PR, no merge, no deployment.
 ## 1. Git and worktree
 | Item | Value |
 |---|---|
-| Worktree | `D:\Campus_Ai-ca-04` (new; created with `git worktree add -b feature/ca-04-institute-administration D:\Campus_Ai-ca-04 2c6b93c`) |
+| Worktree | `<worktrees-dir>\Campus_Ai-ca-04` (new; created with `git worktree add -b feature/ca-04-institute-administration <worktrees-dir>\Campus_Ai-ca-04 2c6b93c` — historical example; supply your own local path) |
 | Branch | `feature/ca-04-institute-administration` (no upstream) |
 | Base | `2c6b93c` = HEAD of `feature/ca-03-account-password` ("docs: close CA-03 with verification evidence"), as instructed (CA-03 is not on `origin/main`) |
 | Local commits | `d8dadb1` backend, `e4c1b1e` tests, `5ff244f` frontend, plus a docs commit (this file). No upstream; not pushed |
-| Other worktrees | `D:\Campus_Ai-mock-interview` (CA-03 branch, 8 owner entries untouched), `D:\Campus_Ai`, `D:\Campus_Ai-tenant-hardening` — not modified (the CA-01 worktree was only read with `git status`/`git diff`) |
+| Other worktrees | `<worktrees-dir>\Campus_Ai-mock-interview` (CA-03 branch, 8 owner entries untouched), `<repo-root>`, `<worktrees-dir>\Campus_Ai-tenant-hardening` — not modified (the CA-01 worktree was only read with `git status`/`git diff`) |
 | Protected files | `backend/scripts/reset_password.py`, owner `CLAUDE.md` edit, `.claude/`, `docker-compose.override.yml`, `frontend/AGENTS.md` (read from the CA-03 worktree only), Mock Interview Phase 7/8/9 handoffs, `.env*`, `ai-worker/qdrant_data/` — not touched; no `.env` value read |
 
 ## 2. Owner decisions taken in this session (2026-11-29)

@@ -1,75 +1,141 @@
-# CampusAI — Project State (product level)
+# CampusAI — Project State
 
-**Last updated:** 2026-12-02 (CA-10 closed by the owner with documented limitations — `docs/SESSION_HANDOFF_CA-10.md` §12; CA-09 closed by the owner with documented limitations — `docs/SESSION_HANDOFF_CA-09.md` §14; CA-08 closed by the owner with documented limitations — `docs/SESSION_HANDOFF_CA-08.md` §20; CA-07 closed by the owner with documented limitations — `docs/SESSION_HANDOFF_CA-07.md` §18; CA-06 closed by the owner with documented limitations — `docs/SESSION_HANDOFF_CA-06.md` §17; CA-05 closed by the owner — `docs/SESSION_HANDOFF_CA-05.md` §15; CA-04 closed 2026-11-30; CA-03 closed 2026-11-29).
+**Snapshot date:** 2026-12-25. **Code:** `feature/student-approval` at `13b5378`; `main` at `b4684dc` has the same content.
 
-This file records the **phase execution status** of the master roadmap (`docs/ROADMAP.md`). It does not repeat other
-documents:
-- Release source of truth (Git history, test evidence, blockers B-1…B-8, owner decisions, gates):
-  `docs/CAMPUSAI_UNIFIED_RELEASE_HANDOFF.md` — its "Last verified 2026-11-25" Git and test facts are historical
-  (see "Baseline" below for what changed since).
-- AI Mock Interview subsystem state (its own historical Phases 1–10): `docs/mock-interview/PROJECT_STATE.md`.
-- Feature status by module and flag: root `README.md` §4. Known gaps: `docs/KNOWN_ISSUES.md`.
+**In one line:** the code through Milestone 2 is merged to `main`; CampusAI is deployed to staging and usable there. The backend build is
+confirmed as `b4684dc`; the exact commits of the Vercel frontend and the AI worker are **not verified**.
+**CampusAI is not production-ready**, and no institute pilot has been approved.
 
-## Official phase naming
-All CampusAI-wide phases use the permanent `CA-` prefix, **CA-00 … CA-11** (mapping from the earlier "Phase 0 /
-10–20" numbers in `docs/ROADMAP.md`). The Mock Interview subsystem's historical "Phase 1–10" numbering is a separate
-scheme and is not renamed; **`CA-10` = Analytics, Communication & Platform Optimization**, not Mock Interview Phase 10.
+This page is the short current status. Update it at the end of each session. Related documents:
 
-## Execution status
-
-| Phase | Status |
+| For | Read |
 |---|---|
-| CA-00 — Project Foundation & Documentation | Existing baseline and documentation audit available (two read-only audits, 2026-11-29) |
-| CA-01 — Multi-Tenant Security & Isolation | **CLOSED (Owner Accepted with Documented Limitations)**, 2026-12-02. Worktree `D:\Campus_Ai-ca-01`, branch `feature/ca-01-multi-tenant-security-isolation` from `acec1a7`; deferred tenant-hardening work ported (original worktree preserved). New flag `TENANT_ACTIVE_ENFORCEMENT_ENABLED` (off by default). Local closure only — not pushed, not merged, not deployed; not production readiness or pilot acceptance. Still outstanding: GitHub Actions remote CI (unverified until an approved push), hosted Qdrant access and `campus-uploads` bucket privacy gates (KNOWN_ISSUES G1, G2), worker/Linux/Redis, Playwright and other checks (handoff §7). `docs/SESSION_HANDOFF_CA-01.md` §10 |
-| CA-02 — Pilot Readiness & Release Acceptance | **Deferred by owner** |
-| CA-03 — Account & Password Management | **CLOSED (Owner Accepted with Documented Limitations)**, 2026-11-29. CA-03.1–CA-03.6 accepted; CA-03.7 lockout, CA-03.8 forgot-password email (pending an email provider), CA-03.9 session management / logout everywhere DEFERRED. Flags default off. Committed locally on `feature/ca-03-account-password` (`8155947` backend, `ffaf9c7` tests, `3b78b4b` frontend, `a5fb4fc` docs, plus a docs-only closure commit); not pushed, no PR, not merged, not deployed. Evidence (chronology): full backend suite 878 passed / 0 failed / 34 skipped, `tests_pg_api` 247 passed / 2 skipped, Postgres RLS 34 passed — all **before** the final login-vs-reset fix; **after** it: targeted backend regression 85 passed, SQLite concurrency 11 passed, Postgres lock 5 passed. Migration up/down/up on disposable PostgreSQL 16 passed; frontend unit 230 passed, tsc passed, lint 0 errors (2 existing warnings); browser workflows A–D 40/40 and E 12/12 before the final fixes. Not rerun after the final fix: full backend / Postgres API / RLS suites, browser workflows; Playwright smoke not run; 2 Redis tests skipped — accepted by the owner. `docs/SESSION_HANDOFF_CA-03.md` §18 |
-| CA-04 — Institute Administration & Academic Structure | **CLOSED (Owner Accepted with Documented Limitations)**, 2026-11-30. Worktree `D:\Campus_Ai-ca-04`, branch `feature/ca-04-institute-administration` from CA-03 HEAD `2c6b93c`, local commits `d8dadb1` backend, `e4c1b1e` tests, `5ff244f` frontend, `c8568c4` docs + a docs-only closure commit. CA-04.1–.10 and .12–.15 VERIFIED; CA-04.11 IMPLEMENTED — ENFORCEMENT DEFERRED TO CA-05. Accepted limitations: teacher access not yet restricted to assigned sections (→ CA-05), OQ-1 inactive-institute login (security / pilot-readiness concern), legacy Users/Departments pages 50-row limit, no UI undo for a wrong promotion, pre-existing missing `ix_departments_code`. Flags `INSTITUTE_ADMIN_ENABLED` / `NEXT_PUBLIC_INSTITUTE_ADMIN_ENABLED` default off. Migration `c4a7e1d2b3f5` (8 RLS tables + nullable columns). Final suites: backend 920 passed / 0 failed / 34 skipped; `tests_pg_api` 253 passed / 2 skipped; PG RLS + isolation 54 passed (+4 rerun); PG migration up/down/up passed; frontend unit 246/246, tsc clean, ESLint 0 errors (2 existing warnings); browser smoke 4/4 (44 pages) + CA-04 browser workflow 2/2; long suites run sequentially in chunks, every chunk exit 0. Not pushed, no PR, not merged, not deployed. `docs/SESSION_HANDOFF_CA-04.md` |
-| CA-05 — Teaching & Classroom Management | **CLOSED (Owner Accepted with Documented Limitations)**, 2026-11-30 (`docs/SESSION_HANDOFF_CA-05.md` §15). Accepted limitations: enforcement only with the flag on (mappings must be verified first); storage verified on a local disposable Supabase Storage server, not hosted; full suites not rerun after the final corrections. Commits `c12fad4`, `9824790`, `41f8953`, `5116370`, `a1fb016`, `5f09eb7` + closure docs commit; not pushed/merged/deployed. History: after the owner's acceptance corrections (commit `a1fb016`): teacher student list always scoped to assigned sections (feature on), legacy resubmission never erases a grade (feature off too; history + audited grade events), CA-05.7 verified against a local disposable Supabase Storage server (live test 2/2); targeted tests SQLite 29 + 50, PG 53 passed / 2 skipped (Redis); full suites not rerun (instructed). Original record: Worktree `D:\Campus_Ai-ca-05`, branch `feature/ca-05-teaching-classroom` from CA-04 HEAD `220f987`, local commits `c12fad4` backend, `9824790` tests, `41f8953` frontend + a docs commit. CA-05.1–.6 and .8–.15 VERIFIED (CA-04.11 teacher-to-section authorization now enforced); CA-05.7 attachments IMPLEMENTED (verification later done, see above). Owner decisions: graded submissions locked unless the teacher allows one resubmission (history kept); results draft → published by assigned teacher or admin; leave/OD decided by teachers of the student's section; flags `TEACHING_CLASSROOM_ENABLED` + `TEACHING_CLASSROOM_TENANT_IDS` (empty = no institute) / `NEXT_PUBLIC_TEACHING_CLASSROOM_ENABLED`, default off; deploy files registered (approved). Migration `d5e8f2a4c6b7` (5 RLS tables + defaulted columns). Final suites: backend 979 collected → 945 passed / 0 failed / 34 skipped; `tests_pg_api` 258 → 256 passed / 2 skipped (both passed afterwards on a disposable Redis); PG RLS + isolation 54 passed; PG migration up/down/up with data passed; frontend unit 264/264, tsc clean, ESLint 0 errors (2 existing warnings); browser smoke 4/4 (44 pages) + CA-05 workflows 4/4 + CA-04 workflow 2/2. Not pushed, no PR, not merged, not deployed. `docs/SESSION_HANDOFF_CA-05.md` |
-| CA-06 — Student Experience & Lifecycle | **CLOSED (Owner Accepted with Documented Limitations)**, 2026-11-30 (`docs/SESSION_HANDOFF_CA-06.md` §17). Accepted limitations S1–S8 (`docs/KNOWN_ISSUES.md`): in-app reminders only, doubts reused (teacher scoping open), interview/offer-expiry items deferred to CA-07, no subject-wise attendance, no Indic résumé fonts, no dedicated export/PDF rate limit, inherited legacy assignment-route institute check; full suites not re-run after the e2e-only commit `d3f5f9c`. Worktree `D:\Campus_Ai-ca-06`, branch `feature/ca-06-student-experience` from CA-05 closure HEAD `8ab18ef`; local commits `fec19c9` backend, `c41a669` tests, `f931406` frontend, `d3f5f9c` e2e spec fix, `81a1a03` docs + a docs-only closure commit. CA-06.1–.26 VERIFIED except: .10 delivery (scheduled/e-mail) DEFERRED (in-app reminders verified), .12 doubts reused unchanged, .15 interview/offer-expiry notifications DEFERRED to CA-07, .5 subject-wise attendance not available (data model), .23 interview schedules not available (CA-07). Owner decisions: `fpdf2` + bundled DejaVu fonts; new RLS table `student_profiles` for the only student-editable fields; flags `STUDENT_EXPERIENCE_ENABLED` + `STUDENT_EXPERIENCE_TENANT_IDS` (empty = no institute) / `NEXT_PUBLIC_STUDENT_EXPERIENCE_ENABLED`, default off; flagged portfolio records editable back to pending, verified locked. Migration `e6f9a3b5d7c8` (1 RLS table). Final suites (sequential): backend 1034 → 998 passed / 0 failed / 36 skipped; `tests_pg_api` 263 → 261 passed / 2 skipped (Redis); PG RLS + isolation 54 passed; PG migration up/down/up with data passed; frontend unit 285/285, tsc clean, ESLint 0 errors (2 existing warnings); browser smoke 4/4 (44 pages), CA-06 workflows 3/3, CA-05 4/4, CA-04 2/2 (two first-run failures were a test-repeatability bug and a seed error, §11.2); manual API acceptance 16/16. Limitations S1–S8 (`docs/KNOWN_ISSUES.md`). Not pushed, no PR, not merged, not deployed. `docs/SESSION_HANDOFF_CA-06.md` |
-| CA-07 — Placement & Recruitment Management | **CLOSED (Owner Accepted with Documented Limitations)**, 2026-12-01 (`docs/SESSION_HANDOFF_CA-07.md` §18). 12 modules (companies, recruiters, drives, eligibility, applications, shortlisting, interview rounds, feedback/results, offers + expiry, in-app notifications, placement records, dashboards/reports). Worktree `D:\Campus_Ai-ca-07`, branch `feature/ca-07-placement-recruitment` from CA-06 closure HEAD `85d9f7e`; first submission `441e96c`…`b451bff`; owner-approved correction round (policies A–G: TPO/admin revocation with reason, cancelled records, one accepted offer + TPO-approved upgrade, rejection guard, institute time zone default Asia/Kolkata, read-only HOD and principal without packages) in `8c8ebfd` backend, `d647b71` tests, `50e51ea` frontend, `45465f7` access guard + spec fixes, + docs. Migration `a3c5e7f9b1d2` (additive; after `f8b2c4d6e1a3`). Flags unchanged, default off (`PLACEMENT_RECRUITMENT_ENABLED` + `PLACEMENT_RECRUITMENT_TENANT_IDS` empty / `NEXT_PUBLIC_PLACEMENT_RECRUITMENT_ENABLED`; needs Placement Hub v2). Evidence (handoff §17.6): one clean full backend run at `50e51ea` **1038 passed / 0 failed / 0 errors / 36 skipped** (1074 collected, 1:52:11) — the earlier "1022 passed" figure combined re-runs and is withdrawn; `tests_pg_api` 268 passed / 2 skipped (Redis); PG RLS + isolation 55 passed; migration check passed; frontend unit 304/304, tsc clean, ESLint 0 errors; browser smoke 4/4, CA-07 2/2 (×2), CA-04 2/2, CA-05 4/4 on re-run (one intermittent failure, P15, not CA-07 code), CA-06 3/3, mocked recruiter/offers 10/10. Full backend run was at `50e51ea`; `45465f7` is frontend-only and later commits are docs-only (not re-run on the final HEAD). Resolved during CA-07: P2, P6, P8, P9; accepted open limitations P1, P3–P5, P7, P10–P15 (`docs/KNOWN_ISSUES.md`). Flags off by default, allow-list empty, no institute enabled. Not pushed, no PR, not merged, not deployed. `docs/SESSION_HANDOFF_CA-07.md` §17–§18 |
-| CA-08 — AI Career Intelligence & RAG Engineering | **CLOSED — Owner Accepted with Documented Limitations** (2026-12-01; handoff §20). Worktree `D:\Campus_Ai-ca-08`, branch `feature/ca-08-ai-career-intelligence` from `4bbc8eb`; local commits only (see handoff §14). Modules A–N implemented; real Groq `openai/gpt-oss-120b` (now the default `GROQ_MODEL`, owner decision) verified locally on synthetic data for mentor, résumé wording and ATS advice (handoff §17–§18); claim-level citation verification (R22, verified with limitations; marker-removal defect found by the acceptance audit fixed in handoff §19), Redis queue path (R20; Linux `worker.py` outstanding) and worker privacy suite (R16) verified; backend suite ≈ 7 min (was ≈ 2 h); Gemini and staging not verified (R1); evidence in handoff §10–§11, §17–§19 (backend 1 116 passed / 41 skipped / 0 failed; worker 179 passed / 6 skipped / 0 failed; frontend unit 319 passed; R22 unit 19 passed; CA-08 focused 77 passed / 5 skipped; live worker 1 passed; Postgres row-security 34 passed; Postgres API 272 passed / 2 skipped; TypeScript clean; ESLint 0 errors (2 existing warnings)). Open accepted limitations R22 (heuristic), R24, R25, R20/R1 staging; five pilot gates in `docs/KNOWN_ISSUES.md`. Flags off by default, allow-list empty, no institute enabled. Migration `b7d9f1a3c5e8` (additive, 8 FORCE-RLS tables). Limitations R1–R26 (`docs/KNOWN_ISSUES.md`). Not pushed, no PR, not merged, not deployed. `docs/SESSION_HANDOFF_CA-08.md` |
-| CA-09 — AI Mock Interview & Assessment Platform | **CLOSED — Owner Accepted with Documented Limitations** (2026-12-02; `docs/SESSION_HANDOFF_CA-09.md` §14). Worktree `D:\Campus_Ai-ca-09`, branch `feature/ca-09-ai-mock-interview-assessment` from CA-08 closure `420ac89`; final code `7006e97`. The ten roadmap items were already implemented by the Mock Interview subsystem; CA-09 verified them on the integrated baseline and fixed M1 (finish/abandon lost update). Owner-ordered corrections resolved: **M5** (separate per-session AI-processing consent with an auditable record, `/company/jd-skills` action-level acknowledgement, declined consent blocks all AI processing, daily and institute monthly quota only for started interviews) and **M7** (30-minute pending-interview expiry). Migration `c2e4a6b8d0f1` (additive, RLS). Final evidence on `7006e97`: `tests_pg_api` 279 collected / 277 passed / 2 skipped (Redis); full backend 1 203 collected / 1 156 passed / 47 skipped; Playwright 9/0/0; frontend unit 323 passed; tsc clean; ESLint 0 errors; Postgres RLS 40/40 in the earlier recorded run (§13.7, not re-run on `7006e97`; no schema change since). Accepted, still open: M2/R25 (no live AI), M3 (real devices), M4 (coding gates, 24 draft problems), M6 (informational), M8 (unopened expired rows stay `setup` but do not count). Flags off, allow-lists empty, no institute enabled. Not pushed/merged/deployed |
-| CA-10 — Analytics, Communication & Platform Optimization | **CLOSED — Owner Accepted with Documented Limitations** (2026-12-02; `docs/SESSION_HANDOFF_CA-10.md` §12). Worktree `D:\Campus_Ai-ca-10`, branch `feature/ca-10-analytics-communication-optimization` from CA-09 closure `045d118`; local commits `625d2d0` … `55801e3` + a docs-only closure commit. All ten roadmap items implemented. Owner decisions Q1–Q4: new read-only HOD/principal grants (2 FORCE-RLS tables, migration `d4f6a8c0e2b3`, additive), legacy pages hidden + documented (nothing deleted), no scheduler (CA-02), notifications for verification decisions / leave-OD submitted + staff cancellation / sign-up approved. Flags `ANALYTICS_COMMUNICATION_ENABLED` + `ANALYTICS_COMMUNICATION_TENANT_IDS` (empty) / `NEXT_PUBLIC_ANALYTICS_COMMUNICATION_ENABLED`, default off; no institute enabled. final evidence: full backend 1 241 collected / 1 189 passed / 0 failed / 52 skipped; `tests_pg_api` 283 / 281 passed / 2 skipped (both passed with a disposable Redis); Postgres RLS 45 passed / 0 skipped; migration up/down/up passed; frontend unit 344 passed; tsc clean; ESLint 0 errors (2 existing warnings); Playwright `e2e/oversight.spec.ts` **9 passed / 0 failed / 0 skipped, twice on fresh databases**; no product code changed during final verification (test-only `cc463fa`, docs `55801e3`). Accepted limitations A1–A10 still open (`docs/KNOWN_ISSUES.md`). Not pushed, no PR, not merged, not deployed |
-| CA-11 — Extended College Department Management | **FUTURE SCOPE** (not started) |
+| Open, resolved and unverified issues | [KNOWN_ISSUES.md](KNOWN_ISSUES.md) |
+| Phases, scope and next priorities | [ROADMAP.md](ROADMAP.md) |
+| Milestone 2 settings, staging evidence, decisions | [MILESTONE_2_RELEASE.md](MILESTONE_2_RELEASE.md) |
+| Release, migration and recovery procedure | [deploy/README.md](../deploy/README.md) |
+| Feature flags by module | [README.md, section 4](../README.md#4-feature-status) |
 
-## Next-session starting point
-**CA-09 — AI Mock Interview & Assessment Platform is CLOSED — Owner Accepted with Documented Limitations (2026-12-02)**
-(`docs/SESSION_HANDOFF_CA-09.md` §14). M1, M5 and M7 are resolved; M2/R25, M3, M4, M6 and M8 are accepted limitations, **not resolved**.
-**CA-08** is CLOSED (2026-12-01, `docs/SESSION_HANDOFF_CA-08.md` §20). The CA-08 pilot gates are **still outstanding** before enabling
-any institute: R25, R20 (Linux worker + Redis on staging), R24, R1 and the deployment/security acceptance checks (`docs/KNOWN_ISSUES.md`).
-**CA-10 — Analytics, Communication & Platform Optimization is CLOSED — Owner Accepted with Documented Limitations (2026-12-02)** (`docs/SESSION_HANDOFF_CA-10.md` §12); limitations A1–A10 remain open. No next phase has been authorized: any further phase needs separate owner approval. CA-01 is **CLOSED — Owner Accepted with Documented Limitations (2026-12-02)**, local closure only; its pilot gates
-(remote CI, Qdrant access, `campus-uploads` privacy — KNOWN_ISSUES G1, G2) remain outstanding. CA-02 remains **deferred**
-(not started); the CA-01 gates and CA-02 must be addressed before a real college pilot; CA-11 is **future scope**. The CampusAI project as a whole is **not complete**. Nothing has been
-pushed, merged or deployed for any phase.
+**How facts are labelled**
+- **Repository:** checked in the code, migrations or Git history.
+- **Staging, owner-confirmed:** seen by the owner on staging, or shown in output the owner supplied.
+- **Staging, checked:** read-only requests sent to staging without signing in, 2026-12-24.
+- **Recorded:** a test result written down when it was run; not repeated for this snapshot.
+- **Not verified:** nobody has confirmed it. Do not treat it as true or false.
 
-## Baseline (inspected 2026-11-29)
-- **Release baseline:** `origin/main` = `9a11af7` (merge of PR #3, `fix/frontend-ui-stability`; PRs #1–#3 merged
-  2026-11-26 … 2026-11-28). GitHub CI results not verified locally (`gh` CLI unavailable).
-- **Worktrees (all preserved):**
-  - `D:\Campus_Ai-mock-interview` — was `fix/frontend-ui-stability` @ `e9a34de`; since the CA-03 session on
-    **`feature/ca-03-account-password`** from `origin/main` `9a11af7` (CA-03 committed locally in 5 commits, no upstream; owner files uncommitted). Owner
-    changes: modified `backend/scripts/reset_password.py`; untracked `.claude/`, `docker-compose.override.yml`,
-    `docs/mock-interview/PHASE_7/8/9_MASTER_HANDOFF.md`, `frontend/AGENTS.md`. The 2026-11-29 docs (`docs/ROADMAP.md`,
-    `docs/PROJECT_STATE.md`, `docs/KNOWN_ISSUES.md`, `docs/SESSION_HANDOFF_CA-03.md`) are now committed on the CA-03
-    branch; the `CLAUDE.md` edit stays uncommitted.
-  - `D:\Campus_Ai-tenant-hardening` — `fix/tenant-section-hardening` @ `9a11af7`, uncommitted CA-01 work. Ported by hand into the CA-01 branch on 2026-12-02; this worktree stays preserved and untouched.
-  - `D:\Campus_Ai` — original protected checkout, `feature/student-approval` @ `7f99e0b`.
-- **Alembic:** 62 revisions, head `f3a5c7e9b1d2` on `origin/main`. CA-03 branch (local): 63 revisions, head
-  `b8d4f6a2c1e3` (`users.must_change_password`, `password_changed_at`, `token_version`). CA-04 branch (local): 64
-  revisions, head `c4a7e1d2b3f5`.
-- **CA-04 worktree:** `D:\Campus_Ai-ca-04` — `feature/ca-04-institute-administration` from `2c6b93c` (CA-03 HEAD).
-- **CA-05 worktree:** `D:\Campus_Ai-ca-05` — `feature/ca-05-teaching-classroom` from `220f987` (CA-04 HEAD). Alembic:
-  65 revisions, head `d5e8f2a4c6b7`. It has no backend venv of its own (Python ran from the CA-03 worktree's venv) and
-  its own `frontend/node_modules` (`npm ci`).
-- **Last recorded full backend run:** 835 passed / 0 failed / 34 skipped (2026-11-25, release handoff §4). PostgreSQL
-  and RLS suite results are historical runs only.
+## Current facts
 
-## CA-00 audit outputs (delivered in session, 2026-11-29, read-only)
-1. Feature inventory & test-coverage audit.
-2. Product gap discovery audit: 72 gaps (8 MUST, 27 SHOULD, 26 NICE, 11 FUTURE) plus 9 redundancy findings. The MUST
-   items are listed in `docs/KNOWN_ISSUES.md`. Both audits were delivered as chat reports; this file and
-   `KNOWN_ISSUES.md` are their only repository record.
+| Fact | Value | Basis |
+|---|---|---|
+| Migrations in the code | 74 revisions, one head: `a7c9e1f3b5d8` | Repository |
+| Backend | 46 router modules; 5 user roles, plus a separate CampusAI operator | Repository |
+| Local branches | CA-01 and CA-03 to CA-10 are all merged into this code | Repository |
+| CI on `b4684dc` | All 10 jobs passed. The dependency audit job only reports; it does not fail on advisories | Recorded, GitHub, 2026-12-24 |
+| Deployed backend commit | `b4684dc` (reported by `/version`) | Staging, owner-confirmed, 2026-12-25 |
+| Vercel frontend | Available: public pages load and login works. Exact deployed commit: **not verified** | Staging, checked and owner-confirmed, 2026-12-24; no commit evidence |
+| AI worker | Exact deployed commit: **not verified**. The backend's readiness check does not contact it | No evidence |
+| Staging migrations | `current` for that commit, so `a7c9e1f3b5d8` | Staging, owner-confirmed, 2026-12-25 |
+| Staging migration run, 2026-12-24 | All 12 migrations applied; 55 existing tables compared, 0 rows missing, 0 changed; final result SUCCESS ([details](MILESTONE_2_RELEASE.md#staging-outcome-2026-12-24-and-2026-12-25)) | User-confirmed execution output; not independently reverified |
+| Login and logout on staging | Work; login confirmed with an admin account. Other roles: not recorded | Staging, owner-confirmed, 2026-12-24 and 2026-12-25 |
+| Redis on staging | Disabled; jobs run inside the web process | Staging, owner-confirmed, 2026-12-25 |
+| Which feature flags are on in staging | — | **Not verified** |
+| Production environment | None recorded | Repository |
 
-## Protected resources
-`.env` files (values never read), `docker-compose.override.yml` (never opened), `ai-worker/qdrant_data/` (never
-touched), `backend/scripts/reset_password.py` (owner changes), `D:\Campus_Ai`, `D:\Campus_Ai-tenant-hardening`.
+## Completed
+
+"Completed" means built, with automated tests, and merged. It does **not** mean proven on staging or approved for a pilot.
+
+**On by default**
+- Core campus work: academics, attendance, assignments, gradebook, timetable, leave, doubts, announcements, notifications.
+- Existing placement drives, applications, offers and recruiter access.
+- AI mentor, résumé, ATS and evidence scoring, behind recorded AI consent.
+- Sign-out ends the access token. A deactivated institute gets no new sign-ins, and open sessions end after 30 minutes.
+
+**Built, off by default** (most also need the institute on an allow-list)
+
+| Module | Phase record |
+|---|---|
+| Password management | [CA-03](SESSION_HANDOFF_CA-03.md) |
+| Institute administration | [CA-04](SESSION_HANDOFF_CA-04.md) |
+| Teaching and classroom | [CA-05](SESSION_HANDOFF_CA-05.md) |
+| Student experience | [CA-06](SESSION_HANDOFF_CA-06.md) |
+| Placement Hub and recruitment | [CA-07](SESSION_HANDOFF_CA-07.md) |
+| AI career intelligence and document search | [CA-08](SESSION_HANDOFF_CA-08.md) |
+| AI mock interview | [CA-09](SESSION_HANDOFF_CA-09.md) |
+| Oversight, reports and quotas | [CA-10](SESSION_HANDOFF_CA-10.md) |
+| Reviewed institute onboarding, Smart Timetable | [Milestone 2](MILESTONE_2_RELEASE.md) |
+
+Institute isolation work: [CA-01](SESSION_HANDOFF_CA-01.md).
+
+## Partially verified
+
+| Area | Confirmed | Still not verified |
+|---|---|---|
+| Staging as a whole | Public pages load; routes refuse unsigned requests; login and logout work | Signed-in pages, including those that use the new tables; each role's workflow |
+| Staging migration | User-confirmed execution output: SUCCESS, and every check in the script passed. Login works; readiness reports `current` | An independent check of the staging database; all table permissions; the new tables in signed-in use |
+| Institute isolation | Automated tests, including Postgres suites in CI | Two real institutes on staging (data, files, AI answers) |
+| Qdrant | A request without a key was refused; `career_kb` exists | Search for institute documents on staging; its collection does not exist yet |
+| AI features | Groq mentor, résumé and ATS wording, locally on synthetic data (CA-08) | Live AI on the current staging build; live mock interviews; Gemini |
+| Backup | Two staging backups restored locally with no differences | A backup procedure in this repository tested against staging; any restore into a hosted project |
+| Mock interview voice and video | Unit tests and a simulated camera | Real devices, screen readers, Hindi/Hinglish speech |
+
+## Pending
+
+- Storage bucket on staging: the check failed for the bucket name entered. Name, privacy and size limit are unknown.
+- A repeatable staging backup method, and a lock timeout for migrations.
+- Confirm whether Render deploys automatically, so that code cannot go live before its migrations again.
+- Linux job worker with Redis on staging; `TRUSTED_PROXY_HOPS` measured on the host.
+- Clear message on the login page for a 429 answer.
+- Account lockout, forgot-password e-mail, session list and "log out everywhere" (deferred in CA-03).
+- CA-02 (pilot readiness) is **deferred by the owner**; CA-11 is future scope.
+
+## Blocked
+
+| Item | Waiting for |
+|---|---|
+| Public launch or pilot | Privacy notice, terms of use, institute data agreement |
+| AI for real students | Approved AI notice wording; provider terms on data use, retention and region; verified free-tier limits |
+| Scheduled backups | Owner decision D7: destination, retention, key custody |
+| E-mail alerts, reminders, forgot-password | An e-mail provider; there is also no scheduler |
+| Coding interviews | Human review of all 24 draft problems; security gates G2–G5 |
+| Student code execution | The same security gates. `code-runner/` is not connected |
+| Face attendance | Disabled; consent, retention and legal review not done |
+| Pilot | Named institute, contact person and acceptance criteria |
+
+## Recorded test evidence
+
+Separate runs; do not add them together.
+
+| Run | Result | Limits |
+|---|---|---|
+| GitHub CI, `b4684dc`, 2026-12-24 | 10 of 10 jobs passed | Browser tests are not in CI |
+| Backend full suite, local, 2026-12-23 | 1,326 passed, 0 failed | Milestone 2 code, before the 2026-12-24 observability fix |
+| Frontend unit tests, local, 2026-12-23 | 422 passed; types clean; 0 lint errors | Same |
+| Browser tests (Playwright), local, 2026-11-30 to 2026-12-02 | Passed in the CA-04 to CA-10 phases ([runs per file](../frontend/e2e/README.md#recorded-runs-history)) | Older code, before Milestones 1 and 2; not on staging |
+| Migration rehearsal on a restored staging copy, 2026-12-24 | 12 migrations; no existing row changed | Local database |
+
+Not run on the current code: the older browser suites, live AI, load tests on hosted services, real devices. Evidence for
+each phase is in its handoff.
+
+## Next session: start here
+
+1. Read, in this order: [CLAUDE.md](../CLAUDE.md), this page, and the entry of the module you work on in [MODULES.md](MODULES.md).
+   Before changing a subsystem, also read the documents that `CLAUDE.md` lists for it under "What to read". For a release:
+   [deploy/README.md](../deploy/README.md), this page and [KNOWN_ISSUES.md](KNOWN_ISSUES.md).
+2. Check `git status`, the branch and the worktrees. Do not touch uncommitted owner files.
+3. Confirm the exact task with the owner. **No next phase has been authorized.**
+
+**Protected:** `.env` files and any `docker-compose.override.yml` (never open), `ai-worker/qdrant_data/` (never touch), the
+other `<worktrees-dir>\Campus_Ai-*` worktrees, and the two private staging backups.
+
+## History
+
+- **2026-11-25:** release candidate frozen; its [release handoff](CAMPUSAI_UNIFIED_RELEASE_HANDOFF.md) is a snapshot of that day.
+- **2026-11-29 to 2026-12-02:** CA-03 to CA-10 and CA-01 closed, each "Owner Accepted with Documented Limitations".
+- **2026-12-23:** Milestones 1 and 2 committed.
+- **2026-12-24:** merged to `main` (pull request #4) and deployed; login failed because the migrations had not run; the owner
+  ran the 12 migrations and login worked again.
+
+The CA-00 audits of 2026-11-29 found 72 product gaps; the 8 "must" items are tracked in [KNOWN_ISSUES.md](KNOWN_ISSUES.md).
+The earlier version of this page, with full per-phase commits, worktrees and test counts, is in Git: `git show 13b5378:docs/PROJECT_STATE.md`.
+The Mock Interview's own Phases 1–10 are a separate numbering: [its state document](mock-interview/PROJECT_STATE.md).

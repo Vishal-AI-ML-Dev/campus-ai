@@ -6,9 +6,9 @@
 
 One deployment serves many institutes, with each institute's data isolated inside PostgreSQL by Row-Level Security. FastAPI backend, separate FastAPI AI service (LangGraph mentor, RAG over Qdrant, résumé/ATS, evidence scoring, mock-interview engine), Next.js frontend, automated tests and a public free-tier staging demo.
 
-[![Live Demo](https://img.shields.io/badge/Live_Demo-Public_staging_(older_build)-6D28D9?style=flat-square)](https://campus-ai-staging.vercel.app)
-![Status](https://img.shields.io/badge/status-local_release_candidate_%C2%B7_not_production--ready-F59E0B?style=flat-square)
-![Backend tests](https://img.shields.io/badge/backend_full_suite-835_passed_%C2%B7_34_skipped_%C2%B7_0_failed_(local)-22C55E?style=flat-square)
+[![Live Demo](https://img.shields.io/badge/Live_Demo-Public_staging-6D28D9?style=flat-square)](https://campus-ai-staging.vercel.app)
+![Status](https://img.shields.io/badge/status-on_staging_%C2%B7_not_production--ready-F59E0B?style=flat-square)
+![CI](https://img.shields.io/badge/CI-10_of_10_jobs_passed_(b4684dc,_2026--12--24)-22C55E?style=flat-square)
 ![License](https://img.shields.io/badge/license-not_yet_chosen-lightgrey?style=flat-square)
 
 ![Python](https://img.shields.io/badge/Python-3.13-3776AB?style=flat-square&logo=python&logoColor=white)
@@ -23,13 +23,13 @@ One deployment serves many institutes, with each institute's data isolated insid
 
 </div>
 
-> **Release status (2026-11-25): NOT production-ready.** The unified code
-> (campus platform + AI Mock Interview + placement management + AI governance)
-> exists on the **local** feature branch `feature/ai-mock-interview`. It has
-> **not** been pushed, opened as a PR, merged or deployed. GitHub CI has never
-> run on it, there has been no staging deployment, and no live AI provider calls
-> have been made against it. The public demo still runs an **older build** from
-> `main`. Section 5 lists the test evidence and its limits.
+> **Status (2026-12-25): on staging and usable, NOT production-ready.** The
+> code through Milestone 2 is merged to `main` (`b4684dc`). The staging backend
+> runs that commit, and its database migrations are current. Login and logout
+> were confirmed there. Many signed-in workflows, isolation between two
+> institutes on the hosted system, file storage and live AI are **not yet
+> verified** on staging. Current status:
+> [`docs/PROJECT_STATE.md`](docs/PROJECT_STATE.md).
 
 > **Reviewer TL;DR:** Five role dashboards (student, teacher, TPO, admin,
 > recruiter) in one multi-tenant app. Tenant isolation is enforced **by
@@ -41,7 +41,8 @@ One deployment serves many institutes, with each institute's data isolated insid
 > and token caps apply when `AI_GOVERNANCE_ENABLED=true`, which **production
 > startup requires**. All of this sits under a **₹0/month, free-tier-only** AI
 > policy. New features ship
-> behind flags that default **off**.
+> behind flags that default **off**; three safety gates default **on**: institute
+> deactivation, AI consent and the AI circuit breaker.
 
 ---
 
@@ -98,10 +99,14 @@ The five roles are defined in `backend/app/models/enums.py`.
 | **Student** | Timetable, assignments, attendance, study hub, doubts, leave/OD, ECA, skill/project claims with evidence, AI mentor, résumé builder + ATS, placement drives/applications/offers, internships, AI Mock Interview *(flagged)* |
 | **Teacher** | Assignments, gradebook, attendance, study materials, doubts, **verifying** student skills and projects, faculty placement campaigns *(flagged)* |
 | **TPO** | Placement drives, applications, offers, internships, placement analytics, recruiter invites; Placement Hub, campaigns, filtered analytics and CSV export *(flagged)*; interview company profiles *(flagged)* |
-| **Admin** | Institute setup, departments, users and roles, bulk CSV import, invitations, audit log, analytics; AI Mock Interview operations console and company profiles *(flagged; admin edits, TPO can view)* |
+| **Admin** | Institute setup *(full version flagged)*, departments, users and roles, bulk CSV import, invitations, audit log, analytics; AI Mock Interview operations console and company profiles *(flagged; admin edits, TPO can view)* |
 | **Recruiter** | Invited access to candidates and offers for their institute |
 
 *(flagged)* = behind a feature flag that defaults **off** (Section 4).
+
+A **CampusAI operator** is separate from these roles. Operators review institute
+applications *(flagged)* and read website messages. They can be created only
+with a server script that uses the database owner role.
 
 ---
 
@@ -134,8 +139,8 @@ flowchart LR
 
 | Layer | Implementation |
 |---|---|
-| **Frontend** | `frontend/` Next.js 16 / React 19 / TypeScript (read `frontend/AGENTS.md` first). Pages in `src/app/dashboard/<feature>/page.tsx`, panels and API helpers in `src/components/<feature>/`. Same-origin `/v1` proxy in `src/proxy.ts`. Feature build flags `NEXT_PUBLIC_*`, all default off |
-| **Backend** | `backend/` FastAPI, SQLAlchemy 2, Alembic. 37 router modules in `backend/app/routers/`, registered once in `FEATURE_ROUTERS` (`backend/main.py`) and mounted at `/v1` plus deprecated unversioned aliases. Tenant routers use `Depends(apply_tenant_guc)` |
+| **Frontend** | `frontend/` Next.js 16 / React 19 / TypeScript. Pages in `src/app/dashboard/<feature>/page.tsx`, panels and API helpers in `src/components/<feature>/`. Same-origin `/v1` proxy in `src/proxy.ts`. Feature build flags `NEXT_PUBLIC_*`, all default off |
+| **Backend** | `backend/` FastAPI, SQLAlchemy 2, Alembic. 46 router modules in `backend/app/routers/`, registered once in `FEATURE_ROUTERS` (`backend/main.py`) and mounted at `/v1` plus deprecated unversioned aliases. Tenant routers use `Depends(apply_tenant_guc)` |
 | **AI service** | `ai-worker/` FastAPI + LangChain/LangGraph; one provider factory `ai-worker/llm.py`; interview engine in `ai-worker/interview/`. **Stateless**: only the backend calls it (`X-Worker-Token`, via `backend/ai_client.py`); the backend owns all persistence |
 | **Database** | PostgreSQL with RLS: tenant tables carry `tenant_id` + `ENABLE/FORCE ROW LEVEL SECURITY` + a `tenant_isolation` policy on `app.current_tenant_id`; runtime role `app_user` is `NOBYPASSRLS` (production refuses a bypassing role). Models also run on SQLite for the offline test suite |
 | **Auth** | JWT access + rotating single-use refresh tokens (stored as SHA-256 digests; reuse revokes the family) in `httpOnly` cookies or Bearer; bcrypt; CSRF origin check on every unsafe method; staging gate token |
@@ -172,15 +177,22 @@ machine-enforced**.
 
 | Stage | Implementation | Boundary / trade-off |
 |---|---|---|
-| **Content** | Curated career knowledge base (`ai-worker/kb.py`, versioned) | Small, hand-written corpus; no user documents are indexed |
+| **Content** | Curated career knowledge base (`ai-worker/kb.py`, versioned) | Small, hand-written corpus. Institute documents are indexed only by the flagged AI career intelligence module, in a separate collection |
 | **Indexing** | Re-indexed only when `KB_VERSION` changes | Document-level chunks, not token windows |
 | **Embeddings** | fastembed `all-MiniLM-L6-v2` (ONNX, 384 dimensions) inside the AI service | No external embedding API |
 | **Vector store** | Qdrant collection `career_kb`, cosine similarity | Required for the mentor |
 | **Retrieval** | Top 3 chunks per question | No reranking, hybrid search or query rewriting |
 
-No retrieval-quality or hallucination benchmark has been run.
+This table describes the default mentor. The flagged AI career intelligence
+module adds document upload, institute-scoped search and citation checks
+([CA-08 record](docs/SESSION_HANDOFF_CA-08.md)). Its retrieval was evaluated only
+on a small synthetic dataset; there is no systematic hallucination benchmark.
 
 ### AI Governance (shared by every AI path)
+
+- **Consent:** mentor, résumé, ATS and evidence scoring need the student's
+  recorded, revocable consent (`AI_CONSENT_REQUIRED`, on by default). Interviews
+  ask for their own consent per session.
 
 - **Kill switches, always checked:** `AI_KILL_SWITCH` and per-feature
   `AI_DISABLED_FEATURES` are checked on every AI path, even when governance is
@@ -235,10 +247,13 @@ mid-job. The claim then stays `pending`; the teacher's decision is unaffected.
   `backend/uploads.py`: CSV import is limited to **2 MB** and images (face
   enrolment, class photo) to **8 MB**. Résumé and other files go **directly to
   storage through signed upload URLs** (`backend/app/routers/files.py`). Those
-  have an extension allow-list but **no verified server-side size limit**.
+  have an extension allow-list, and the API refuses a declared size over **25 MB**.
+  Only the storage bucket's own limit can enforce the real size, and that limit is
+  **not verified** on staging.
 - **Known gap (staging schema, read-only check, November 2026):** 8 of 39
   tables there lacked forced RLS; for those, isolation depends on application
-  filtering. Tables added since follow the RLS template.
+  filtering. Tables added since follow the RLS template. The hosted check has not
+  been repeated since the December migrations.
 
 There has been **no independent external audit or penetration test**.
 
@@ -298,93 +313,105 @@ There has been **no independent external audit or penetration test**.
 
 ## 4. Feature Status
 
-Status words: **Active** (in the code path with no flag) · **Flagged off**
-(implemented locally, behind a flag that defaults off) · **Disabled**
-(deliberately off for this release). Deployment status for all features: Section 7.
+**Active** = works without a flag. **Off by default** = built, with automated
+tests, behind a flag that defaults off. **Disabled** = deliberately not
+available. "Built" does not mean proven on staging: which flags are on there is
+not verified. What is and is not confirmed:
+[`docs/PROJECT_STATE.md`](docs/PROJECT_STATE.md).
 
-### Campus management (existing platform)
+Backend flags ending in `_ENABLED` usually have a matching `…_TENANT_IDS`
+allow-list and a frontend build flag `NEXT_PUBLIC_…`. An empty allow-list means
+**no institutes** are enabled, with one exception:
 
-| Feature | Status |
-|---|---|
-| Academics, departments, timetable, calendar, announcements, assignments, gradebook, attendance, study materials, doubts, ECA, leave/OD, internships, notifications, people/users, institute, tenants, audit, analytics | Active |
-| Bulk CSV user import, invitations (hashed invite tokens), student self-registration with admin approval | Active |
-| Institute administration & academic structure (CA-04: profile correction, institute settings, academic years/terms, batches, department/section/subject archival, faculty mappings, enrolment/promotion/graduation history, reports, CSV/XLSX exports) | **Flagged off**: `INSTITUTE_ADMIN_ENABLED` + `NEXT_PUBLIC_INSTITUTE_ADMIN_ENABLED`; CA-04 **closed** (owner accepted with documented limitations; CA-04.11 enforcement → CA-05); branch `feature/ca-04-institute-administration`, not on `main` (`docs/SESSION_HANDOFF_CA-04.md`) |
-| Teaching & classroom management (CA-05: teacher-to-assigned-section authorization, teacher workspace, attendance correction/audit, assignment lifecycle with deadlines and late policy, validated submission attachments, grading with audited corrections, graded-submission protection, result draft/publish/correction, section announcements, leave/OD section authority, classroom reports) | **Flagged off**: `TEACHING_CLASSROOM_ENABLED` + `TEACHING_CLASSROOM_TENANT_IDS` (empty = no institute) + `NEXT_PUBLIC_TEACHING_CLASSROOM_ENABLED`; CA-05 **closed** (owner accepted with documented limitations: enforcement only with the flag on; attachments verified on a local Supabase Storage server, not hosted); branch `feature/ca-05-teaching-classroom`, not on `main` (`docs/SESSION_HANDOFF_CA-05.md`) |
-| Student experience & lifecycle (CA-06: own profile fields, academic profile, student home dashboard, published-only academic progress, attendance history, assignment buckets, marks & feedback with history, computed reminders, notification centre, study materials search, leave/OD decision history, edits of own non-verified portfolio records, verified portfolio, placement & offer tracker, résumé PDF, personal data export) | **Flagged off**: `STUDENT_EXPERIENCE_ENABLED` + `STUDENT_EXPERIENCE_TENANT_IDS` (empty = no institute) + `NEXT_PUBLIC_STUDENT_EXPERIENCE_ENABLED`; CA-06 **closed (owner accepted with documented limitations)**; branch `feature/ca-06-student-experience`, not on `main` (`docs/SESSION_HANDOFF_CA-06.md`) |
-| Placement & recruitment management (CA-07: company master + verification/activation, recruiter records with invite-only portal logins, company-linked drives with job details and edit locks, academic-status eligibility + apply-time snapshot, interview rounds, schedules with conflict detection, attendance, results publication/correction, TPO-issued offers with expiry in the institute time zone, TPO/admin offer revocation and approved upgrades (one accepted offer), final placement records, de-duplicated in-app notifications + delivery log, read-only HOD and principal reports without individual packages) | **Flagged off**: `PLACEMENT_RECRUITMENT_ENABLED` + `PLACEMENT_RECRUITMENT_TENANT_IDS` (empty = no institute; also needs Placement Hub v2 on) + `NEXT_PUBLIC_PLACEMENT_RECRUITMENT_ENABLED`; CA-07 **closed (owner accepted with documented limitations)**; branch `feature/ca-07-placement-recruitment`, not on `main` (`docs/SESSION_HANDOFF_CA-07.md`) |
-| AI career intelligence & RAG (CA-08: recorded, revocable AI consent; institute knowledge documents - PDF/DOCX/PPTX/TXT/MD upload, extraction, chunking, background indexing into a tenant-isolated Qdrant collection with local fastembed embeddings; grounded AI career mentor with validated citations, grounding labels and post-generation checks; evidence-based proof score; skill gap, readiness indicators and editable roadmaps; structured résumé builder with AI wording suggestions that need confirmation, templates and PDF; deterministic, explained ATS analysis with optional labelled AI advice; content-free usage view) | **Flagged off**: `AI_CAREER_INTELLIGENCE_ENABLED` + `AI_CAREER_INTELLIGENCE_TENANT_IDS` (empty = no institute) + worker `CAREER_INTELLIGENCE_ENABLED` + `NEXT_PUBLIC_AI_CAREER_INTELLIGENCE_ENABLED`; CA-08 **implemented, awaiting owner review**; real LLM provider path not verified (no credentials); branch `feature/ca-08-ai-career-intelligence`, not on `main` (`docs/SESSION_HANDOFF_CA-08.md`) |
-| Account & password management (CA-03: self-service change, admin reset with one-time temporary password, forced first-login change, 12-char / 72-byte policy, `token_version` session invalidation, audit) | **Flagged off**: `PASSWORD_MANAGEMENT_ENABLED` + `NEXT_PUBLIC_PASSWORD_MANAGEMENT_ENABLED`; branch `feature/ca-03-account-password`, not on `main` yet (`docs/SESSION_HANDOFF_CA-03.md`) |
-| Face attendance (`face`, `face-attendance`, `face-enroll`) | **Disabled**: worker `FACE_ENABLED` defaults to `false` (fail-closed); disabled for this release; untested |
+> **Exception: `AI_MOCK_INTERVIEW_TENANT_IDS`.** When mock interviews are enabled
+> (`AI_MOCK_INTERVIEW_ENABLED`), an empty list makes the feature available to
+> **all institutes**. Preserve this exception when configuring or changing feature
+> flags: to limit mock interviews to some institutes, fill in the list before
+> switching the feature on.
+
+### Campus management
+
+| Feature | Flag | Status |
+|---|---|---|
+| Academics, departments, timetable, calendar, announcements, assignments, gradebook, attendance, study materials, doubts, ECA, leave/OD, internships, notifications, users, audit, analytics | none | Active |
+| Bulk CSV user import, invitations (hashed tokens), student self-registration with admin approval | none | Active |
+| Deactivated institute: no new sign-ins, open sessions end after 30 minutes | `TENANT_ACTIVE_ENFORCEMENT_ENABLED` | **On by default** (safety gate) |
+| Password change, admin reset, forced first change, 12-character minimum | `PASSWORD_MANAGEMENT_ENABLED` | Off by default ([CA-03](docs/SESSION_HANDOFF_CA-03.md)) |
+| Institute administration: profile corrections, years and terms, batches, faculty mapping, promotion, reports and exports | `INSTITUTE_ADMIN_ENABLED` (no allow-list) | Off by default ([CA-04](docs/SESSION_HANDOFF_CA-04.md)) |
+| Teaching and classroom: assigned sections, attendance correction, deadlines, attachments, grade protection, result publication | `TEACHING_CLASSROOM_ENABLED` | Off by default ([CA-05](docs/SESSION_HANDOFF_CA-05.md)) |
+| Student experience: academic progress, reminders in the app, portfolio, résumé PDF, data export | `STUDENT_EXPERIENCE_ENABLED` | Off by default ([CA-06](docs/SESSION_HANDOFF_CA-06.md)) |
+| Oversight: read-only HOD and principal dashboards, reports, exports, audit search, quotas | `ANALYTICS_COMMUNICATION_ENABLED` | Off by default ([CA-10](docs/SESSION_HANDOFF_CA-10.md)) |
+| Reviewed onboarding: institutes apply, a CampusAI operator decides | `INSTITUTE_REVIEW_ENABLED` (no allow-list, no build flag) | Off by default; public signup stays open until it is on ([Milestone 2](docs/MILESTONE_2_RELEASE.md)) |
+| Smart Timetable: a substitute teacher for one lecture on one date | `SMART_TIMETABLE_ENABLED` | Off by default ([Milestone 2](docs/MILESTONE_2_RELEASE.md)) |
+| Face attendance | worker `FACE_ENABLED` | **Disabled.** Access control and institute separation have automated tests; face recognition itself (real model, real photos) is not verified |
 
 ### AI career tools
 
-| Feature | Status |
-|---|---|
-| AI mentor (LangGraph RAG, SSE streaming, verified-only profile) | Active; governed |
-| Résumé builder + ATS score | Active; governed |
-| Skill/project evidence scoring (advisory; the teacher decides) | Active; governed |
+| Feature | Flag | Status |
+|---|---|---|
+| AI mentor, résumé builder, ATS score, skill/project evidence scoring (advisory; the teacher decides) | `AI_CONSENT_REQUIRED` (on by default) | Active; consent needed; governed |
+| AI career intelligence: institute documents, grounded mentor with citations, readiness, roadmaps, structured résumé | `AI_CAREER_INTELLIGENCE_ENABLED`; worker `CAREER_INTELLIGENCE_ENABLED` | Off by default. Groq tried locally on synthetic data; staging and Gemini not verified ([CA-08](docs/SESSION_HANDOFF_CA-08.md)) |
 
-### AI Mock Interview (Phases 1–8)
+### AI Mock Interview
 
 | Feature | Flag(s) | Status |
 |---|---|---|
-| Text HR + technical interview, evaluation report, history | backend `AI_MOCK_INTERVIEW_ENABLED` + `AI_MOCK_INTERVIEW_TENANT_IDS`; worker `MOCK_INTERVIEW_ENABLED`; frontend `NEXT_PUBLIC_MOCK_INTERVIEW_ENABLED` | Flagged off; no live LLM run on this tree |
-| Voice interview (browser Web Speech; no server audio) | `AI_MOCK_INTERVIEW_VOICE_ENABLED` | Flagged off; real-device tests not done |
-| Video interview (browser-only camera preview; no recording, upload or storage) | `AI_MOCK_INTERVIEW_VIDEO_ENABLED` + `…_VIDEO_TENANT_IDS`; `NEXT_PUBLIC_MOCK_INTERVIEW_VIDEO_ENABLED` | Flagged off; real-device checklist (24 rows) not done |
-| Coding round, **review-only** (editor, AI hints/feedback, never a score; **no code executed**) | `AI_MOCK_INTERVIEW_CODING_ENABLED` + `…_CODING_TENANT_IDS`, `AI_MOCK_INTERVIEW_CODING_AI_ENABLED`; worker `MOCK_INTERVIEW_CODING_ENABLED`; `NEXT_PUBLIC_MOCK_INTERVIEW_CODING_ENABLED` | Flagged off; all 24 problems are drafts awaiting human review |
-| Company interview profiles | `AI_MOCK_INTERVIEW_COMPANY_ENABLED`; worker `MOCK_INTERVIEW_COMPANY_ENABLED` | Flagged off |
-| Operations console, quotas, usage ledger, alerts | `AI_MOCK_INTERVIEW_OPS_ENABLED`; `NEXT_PUBLIC_MOCK_INTERVIEW_OPS_ENABLED` | Flagged off |
-| Student code execution (`code-runner/`, Docker + gVisor) | none (not connected) | **Disabled**: standalone and unconnected; Phase 8 security gates G2–G5 not passed |
+| Text HR + technical interview, evaluation report, history | backend `AI_MOCK_INTERVIEW_ENABLED` + `AI_MOCK_INTERVIEW_TENANT_IDS`; worker `MOCK_INTERVIEW_ENABLED`; frontend `NEXT_PUBLIC_MOCK_INTERVIEW_ENABLED` | Off by default; never run against a live AI provider |
+| Voice interview (browser Web Speech; no server audio) | `AI_MOCK_INTERVIEW_VOICE_ENABLED` | Off by default; real devices not tested |
+| Video interview (browser-only camera preview; no recording, upload or storage) | `AI_MOCK_INTERVIEW_VIDEO_ENABLED` + `…_VIDEO_TENANT_IDS`; `NEXT_PUBLIC_MOCK_INTERVIEW_VIDEO_ENABLED` | Off by default; real devices not tested |
+| Coding round, **review-only** (AI hints and feedback, never a score; **no code executed**) | `AI_MOCK_INTERVIEW_CODING_ENABLED` + `…_CODING_TENANT_IDS`, `AI_MOCK_INTERVIEW_CODING_AI_ENABLED`; worker `MOCK_INTERVIEW_CODING_ENABLED`; `NEXT_PUBLIC_MOCK_INTERVIEW_CODING_ENABLED` | Off by default; all 24 problems are drafts awaiting human review |
+| Company interview profiles | `AI_MOCK_INTERVIEW_COMPANY_ENABLED`; worker `MOCK_INTERVIEW_COMPANY_ENABLED` | Off by default |
+| Operations console, quotas, usage ledger, alerts | `AI_MOCK_INTERVIEW_OPS_ENABLED`; `NEXT_PUBLIC_MOCK_INTERVIEW_OPS_ENABLED` | Off by default |
+| Student code execution (`code-runner/`, Docker + gVisor) | none (not connected) | **Disabled**; security gates G2–G5 not passed |
 
 ### Placement and recruiter workflows
 
 | Feature | Flag | Status |
 |---|---|---|
-| Placement drives, applications, offers, recruiter invites, recruiter candidate/offer views, placement analytics | none | Active |
-| Placement Hub v2: placement core, bulk shortlist/reject, withdrawal, academic CSV/XLSX import, faculty campaigns (completion status only), TPO dashboard, filtered analytics, audited CSV export, links to mock-interview preparation | `PLACEMENT_MANAGEMENT_ENABLED` + `PLACEMENT_MANAGEMENT_TENANT_IDS` (empty = none) | Flagged off. Legacy pages and the Hub coexist; which one to keep is an open owner decision |
+| Placement drives, applications, offers, recruiter invites and views, placement analytics | none | Active |
+| Placement Hub: bulk actions, withdrawal, academic import, faculty campaigns, dashboards, audited export | `PLACEMENT_MANAGEMENT_ENABLED` | Off by default. [Comparison with the existing drives](docs/MILESTONE_2_RELEASE.md#placement-existing-drives-or-placement-hub) |
+| Recruitment: verified companies, interview rounds, offers with expiry, placement records, read-only HOD and principal reports | `PLACEMENT_RECRUITMENT_ENABLED` (needs the Hub) | Off by default ([CA-07](docs/SESSION_HANDOFF_CA-07.md)) |
 
-### Platform operations (Phase 10)
+### Platform operations
 
 | Feature | Flag | Status |
 |---|---|---|
 | AI governance on every AI path | `AI_GOVERNANCE_ENABLED` (+ platform caps) | Off in code; **required in production** |
 | Kill switch / per-feature disable | `AI_KILL_SWITCH`, `AI_DISABLED_FEATURES` | Default: nothing killed |
-| Content-free client error reports | `CLIENT_ERROR_REPORTING_ENABLED`, `NEXT_PUBLIC_CLIENT_ERROR_REPORTING_ENABLED` | Flagged off |
-| Encrypted DB + Storage backup / restore scripts | n/a (`scripts/backup/`) | Local simulated drill only; real destination is an open decision |
+| Content-free client error reports | `CLIENT_ERROR_REPORTING_ENABLED`, `NEXT_PUBLIC_CLIENT_ERROR_REPORTING_ENABLED` | Off by default |
+| Database + Storage backup and restore scripts | n/a (`scripts/backup/`) | Local drill only; hosted recovery [unverified](docs/mock-interview/runbooks/backup-restore.md) |
 
-Not implemented: platform-operator role and enterprise integrations (open
-scope decision), true multimodal AI.
+Not implemented: e-mail or SMS delivery, a scheduler, enterprise integrations,
+true multimodal AI.
 
 ---
 
 ## 5. Verified Test Evidence
 
-> Each row is a **separate run**. The counts must **not** be added together.
-> All runs were on a local Windows machine with no live AI calls. "Historical"
-> means an earlier tree, before the final review fixes, and **not rerun** on the
-> final tree.
+> Each row is a **separate run**; do not add the counts together. None of these
+> runs used a live AI provider.
 
-| Check | Result | Date / tree | Status |
+| Check | Result | Date / code | Limits |
 |---|---|---|---|
-| **Full backend suite** (SQLite, offline, AI stubbed; run alone) | **835 passed, 0 failed, 34 skipped**, exit 0, ~62 min | 2026-11-25, frozen release candidate (HEAD `12029d6` + uncommitted Phase 10 tree) | **Tested locally** |
-| ↳ the 34 skipped | Opt-in PostgreSQL RLS tests; `RLS_TEST_DATABASE_URL` was not set | same run | Not run in that run |
-| Combined local integration smoke | 411 focused backend tests passed; 77 AI-worker integration tests passed; frontend TypeScript passed | 2026-11-25, after code freeze | **PARTIAL**: local Postgres, Redis, Qdrant and application servers were unavailable, so no live-infrastructure or browser-to-backend check ran |
-| Frontend unit / lint / build | Unit **215/215**; `tsc` clean; lint 0 errors (2 pre-existing warnings in `e2e/smoke.spec.ts`); `next build` OK | 2026-11-25, Phase 10 run (frontend unchanged since) | Historical |
-| PostgreSQL API suite (`tests_pg_api`, as `app_user`) | **245 passed, 0 failed, 0 skipped** | 2026-11-25, Phase 10 run before the findings fixes | **Historical — not rerun on the final tree** |
-| PostgreSQL RLS suites | **34 passed, 0 failed** | same Phase 10 run | **Historical — not rerun on the final tree** |
-| Backup/restore drill, load tests, failure drills | Passed locally with synthetic data and a **stand-in AI worker** | 2026-11-25 | Local simulation only |
-| GitHub Actions CI (`.github/workflows/ci.yml`) | **Never ran** on this branch | n/a | Not tested |
-| Live AI provider calls, staging, real email alerts, real devices/screen readers | **Not done** | n/a | Not tested / blocked |
+| GitHub Actions CI | **10 of 10 jobs passed**: backend, frontend, AI worker, Postgres RLS + API, Compose policy, image builds, dependency audit, secret scan, sandbox scope, sandbox suite | 2026-12-24, `b4684dc` | The dependency audit only reports. Browser tests are not in CI |
+| Full backend suite (SQLite, offline) | **1,326 passed, 0 failed** | 2026-12-23, local, Milestone 2 code | Before the 2026-12-24 observability fix |
+| Frontend | 422 unit tests passed; types clean; 0 lint errors | 2026-12-23, local | Same |
+| Migration rehearsal | 12 migrations on a restored staging copy; no existing row changed | 2026-12-24, local | Not a hosted test |
+| Backup restore | Two staging backups restored with no differences | 2026-12-24, local | One-off tools; not a repository procedure |
+| Load, failure and backup drills | Passed with synthetic data and a **stand-in AI worker** | 2026-11-25, local, older code | Simulation only |
 
-**Final-tree PostgreSQL/RLS validation is pending.** This README does not claim
-that every PostgreSQL/RLS test passes on the final tree.
+**Not tested:** live AI on the current staging build, real devices and screen
+readers, e-mail alerts, load on hosted services. Evidence per phase is in the
+`docs/SESSION_HANDOFF_CA-*.md` files. The November results that used to be
+listed here are in the
+[release handoff](docs/CAMPUSAI_UNIFIED_RELEASE_HANDOFF.md).
 
-### Repository facts (counted 2026-11-25)
+### Repository facts (counted 2026-12-25)
 
 | Metric | Value |
 |---|---|
-| Backend router modules | 37 (`backend/app/routers/*.py`, excluding `__init__.py`) |
-| Alembic migrations | **62** revision files, single head **`f3a5c7e9b1d2`** (AI platform usage ledger, uncommitted) |
+| Backend router modules | 46 (`backend/app/routers/*.py`, excluding `__init__.py`) |
+| Alembic migrations | **74** revisions, single head **`a7c9e1f3b5d8`** |
 | Career knowledge base | Curated, versioned (`ai-worker/kb.py`) |
 
 No production load, latency-percentile, cost or answer-quality figures are claimed.
@@ -396,79 +423,79 @@ No production load, latency-percentile, cost or answer-quality figures are claim
 **URL:** <https://campus-ai-staging.vercel.app>. This is public staging on free
 plans with **synthetic data only**. Do not enter real or personal data.
 
-> **The demo runs an older build from `main`**. It includes none of the AI Mock
-> Interview, Placement Hub v2 or AI governance work described above.
-> The checks below were made on that older build in November 2026.
+The first request after a quiet period can be slow, because the free backend
+sleeps. If login answers 429, wait a minute and try once more.
 
-- The backend answers only requests carrying a secret gate header, which the
-  frontend's server-side proxy adds. Direct calls get **403**.
-- The AI service returns **401** without its token on every route except `/`
-  and `/health`.
-- Staging runs with `ENVIRONMENT=production`: API docs, the OpenAPI schema and
-  `/metrics` return **404**, and cookies are `Secure`.
+**Checked on the current build (2026-12-24 and 2026-12-25)**
 
-**Smoke-tested on the hosted demo (November 2026, older build):** frontend and
-proxy, log-in with a seeded synthetic account, one skill claim scored and left
-`pending`, one mentor question (only verified items named), one résumé version
-and one PDF upload via a signed URL, private storage and tampered-link refusal,
-access checks (403/401/404), face routes returning **503** (disabled). The first
-mentor answer after an idle wake took about **49 s** (backend timeout 60 s).
+- Confirmed by the project owner: login and logout work; the backend reports
+  commit `b4684dc` with migrations current.
+- Checked without signing in: public pages load; protected routes refuse unsigned
+  requests; direct backend calls without the gate header get **403**.
+- Staging runs with `ENVIRONMENT=production`, so API docs, the OpenAPI schema and
+  open `/metrics` are not served and cookies are `Secure`.
 
-**Not tested on the hosted demo:** face attendance, public sign-up, ATS
-scoring, recruiter portal and invites, bulk CSV import, notifications, most
-teacher/TPO/admin workflows, and any load.
+**Not verified on the current build:** signed-in pages beyond login, each role's
+workflow, isolation between two institutes, file upload and storage, AI features,
+and which feature flags are on.
+
+<details>
+<summary>History: checks on the older build (November 2026)</summary>
+
+Frontend and proxy, login with a seeded synthetic account, one skill claim scored
+and left `pending`, one mentor question (only verified items named), one résumé
+version and one PDF upload via a signed URL, private storage and tampered-link
+refusal, access checks (403/401/404), face routes returning **503** (disabled).
+The AI service returned **401** without its token on every route except `/` and
+`/health`. The first mentor answer after an idle wake took about **49 s** (backend
+timeout 60 s). Not repeated since.
+</details>
 
 ---
 
 ## 7. Limitations, Disabled Features & Open Work
 
-**Release status by category**
+The full, current list is in [`docs/KNOWN_ISSUES.md`](docs/KNOWN_ISSUES.md) and the
+priorities are in [`docs/ROADMAP.md`](docs/ROADMAP.md). The main points:
 
-| Category | Items |
-|---|---|
-| **Committed locally** (not pushed) | Phases 1–9 of the Mock Interview/placement work and Phase 5 D3 (latest commit `12029d6`) |
-| **Implemented locally, uncommitted** | Phase 10 production readiness (AI governance, config templates + policy check, CI workflow, monitoring, backup/restore, staging-verify and load scripts), `FACE_ENABLED` fail-closed, mentor breaker precheck |
-| **Tested locally** | Full backend suite on the final tree (835/0/34); integration smoke (PARTIAL) |
-| **Tested only in historical runs** | Frontend unit/lint/build; PostgreSQL API and RLS suites; AI-worker full suite |
-| **Not tested** | GitHub CI; live AI providers; staging; real devices, screen readers and accessibility matrix; real email alert delivery; real backup restore |
-| **Blocked by external access or owner approval** | Push/PR/merge, staging deployment and migration; provider free-limit and "no billing method" verification (caps); backup destination/retention/key custody (D7); monitoring accounts and alert e-mail; provider and hosting terms (OQ-3, OQ-5); `main` push / auto-deploy policy (OQ-6); Langfuse for non-interview AI (D9); platform-operator scope (OQ-1); legacy vs v2 placement pages; Phase 8 gates G2–G5 and human security acceptance |
+**Blocking a pilot or public launch**
 
-**Release blockers still open:** AI caps not derived from verified provider
-limits; dependency advisories (including `python-jose`/`ecdsa`, no fixed
-version) awaiting review; GitHub CI never run; staging not running this code
-(new mandatory env must be set **before** any redeploy, or both services refuse
-to start; migration `f3a5c7e9b1d2` applied nowhere real); email alerts, backup
-destination and live-AI runs unverified; Phase 8 security gates incomplete.
+- No privacy notice, terms of use or institute data agreement.
+- AI provider terms and free-tier limits not confirmed; AI features not checked
+  live on staging.
+- No scheduled backup or approved destination; restoring into a new hosted
+  project is unverified.
+- Dependency advisories (including `python-jose`/`ecdsa`) await review.
+- No pilot institute or acceptance criteria.
 
-**Deliberately disabled for this release**
+**Deliberately disabled**
 
 - **Student code execution:** no code is executed anywhere.
 - **Face recognition:** `FACE_ENABLED=false`. Face embeddings are biometric data
   and would need consent, retention rules and legal review.
-- **All new feature flags** default off; enabling one for an institute is an
-  owner decision.
+- **New feature flags** default off; enabling one for an institute is an owner
+  decision.
 
-**Pilot limitations** (acceptable only if the owner accepts them in writing):
-process-local concurrency limit and replay cache (single backend process); no
-Redis on the free tier, so in-process jobs are lost on restart and rate limits
-apply per instance; free hosting sleeps when idle (cold starts near the 60 s
-worker timeout); mentor streaming counts requests only, not tokens.
+**Limits of the free hosting**
 
-**Public sign-up security is pending.** Institute sign-up and student
-registration are reachable on the demo but have not been tested or hardened for
-public use. This is not verified as fixed. (Student self-registration now
-requires admin approval; that does not cover the rest of the public sign-up
-risk.)
+- Services sleep when idle; Render has answered 429 at its edge.
+- Without Redis, jobs run in the web process and are lost on restart. The
+  concurrency limit, replay cache and rate limits are per process.
+- Mentor streaming counts requests only, not tokens.
 
-**Uploads:** only CSV import (2 MB) and image uploads (8 MB) have
-server-side size limits. Résumé and other signed-URL uploads have **no
-verified server-side size limit** and are checked by extension only. A signed
-download link stays valid until it expires (default 10 minutes, hard cap
-24 h), even if the file is deleted in the meantime.
+**Public signup** stays open unless `INSTITUTE_REVIEW_ENABLED` is on. It has not
+been tested for public use on staging. Student self-registration needs admin
+approval.
 
-**Other:** 24-hour access tokens; `ENVIRONMENT` defaults to `development`, so
-deployments must set it; no license has been chosen yet (default copyright
-applies).
+**Uploads:** CSV import (2 MB) and images (8 MB) are limited on the server. For
+signed-URL uploads the API refuses a declared size over 25 MB, but only the
+bucket's own limit enforces it, and that is not verified. A signed download link
+stays valid until it expires (default 10 minutes, at most 24 hours), even if the
+file is deleted in the meantime.
+
+**Other:** 24-hour access tokens (sign-out ends them early); `ENVIRONMENT`
+defaults to `development`, so deployments must set it; no license has been chosen
+yet (default copyright applies).
 
 ---
 
@@ -502,8 +529,8 @@ or paste their values into issues or logs.
 | `frontend/demo.env.example` | Frontend demo settings |
 | `deploy/prod.env.example` | Production key list (names only; checked by `deploy/check_compose_prod.py`) |
 
-All feature flags (Section 4) default off; leave them off unless you are
-deliberately testing a feature locally.
+Leave feature flags (Section 4) at their defaults unless you are deliberately
+testing a feature locally.
 
 ### Run locally
 
@@ -521,22 +548,22 @@ Demo data: `backend/scripts/seed_demo.py` needs your own `DEMO_SEED_PASSWORD`
 
 ### Database migrations
 
-The API does **not** run migrations on startup. The current chain has 62
-revisions with a single head, `f3a5c7e9b1d2`. Migrations are **additive only**.
+The API does **not** run migrations on startup. The current chain has 74
+revisions with a single head, `a7c9e1f3b5d8`. Migrations are **additive only**.
 
 ```bash
 # Local development database (throwaway) only:
 docker compose run --rm backend alembic upgrade head
 ```
 
-Run Alembic only against a throwaway local database. Production and staging
-migrations use the owner role through the deployment's `migrate` profile and
-need explicit authorization (Section 9).
+Run Alembic only against a throwaway local database. Hosted migrations need
+explicit authorization, run **before** the code is deployed, and follow
+[`deploy/README.md`](deploy/README.md). Never downgrade a hosted database.
 
 ### Running tests
 
 ```bash
-# Backend — full offline suite (SQLite throwaway DB, AI calls stubbed; ~1 h on Windows).
+# Backend — full offline suite (SQLite throwaway DB, AI calls stubbed; about 7 minutes when last recorded).
 # All runs share %TEMP%\campus_ai_test.db: never run two backend pytest processes at once.
 cd backend && uv sync --frozen && uv run pytest
 #   (Windows venv equivalent: .venv/Scripts/python -m pytest)
@@ -562,35 +589,35 @@ cd frontend && npm ci && npx tsc --noEmit && npm run lint && npm run test:unit &
 | PostgreSQL API + RLS suites | `backend/tests_pg_api/`, `backend/tests/test_*rls_postgres.py` (6 files) | Yes (`backend-postgres` job) |
 | Playwright E2E | `frontend/e2e/` | No (needs a running stack and test accounts) |
 
-The workflow is defined but has **never run on GitHub** for this branch.
+CI runs on pull requests and on pushes to the branches listed in
+`.github/workflows/ci.yml`; other branches are not checked until a pull request
+is open. Last recorded result: Section 5.
 
 ---
 
 ## 9. Deployment
 
-**No deployment of this code has happened.** The production template and its
-runbooks are in `deploy/` (see [`deploy/README.md`](deploy/README.md)) and
-`docs/mock-interview/runbooks/`.
+Staging uses Vercel (frontend), Render (backend and AI service), Supabase
+(Postgres and file storage) and Qdrant Cloud. The **backend** runs `b4684dc`
+(owner-confirmed, 2026-12-25). Which commit the Vercel frontend and the AI service
+serve is **not verified**. There is no production environment. The Compose template in `deploy/` has not been used for a deployment.
 
-Required order for any future deployment. Every step needs explicit owner
-authorization.
+**The only current release and recovery procedure is
+[`deploy/README.md`](deploy/README.md).** Every step needs explicit owner
+authorization. In short:
 
-1. Set the new mandatory environment **first**: backend `AI_GOVERNANCE_ENABLED`
-   with `AI_PLATFORM_DAILY_REQUEST_MAX` / `AI_PLATFORM_DAILY_TOKEN_MAX`; worker
-   `LLM_TIMEOUT_SECONDS` and `LLM_MAX_RETRIES`; `FACE_ENABLED=false`. Without
-   them, both services refuse to start in production.
-2. Validate the Compose/env policy: `deploy/check_compose_prod.py` reads the
-   resolved Compose config as JSON on stdin. Use a **synthetic** env file
-   (`deploy/make_synthetic_env.py`) and see `deploy/README.md`.
-3. Take a verified backup, then run the additive migrations with the owner role
-   (`migrate` profile) and verify `app_user` grants and RLS. **This comes before
-   the new code:** the running version ignores the added columns, but the new
-   version cannot serve sign-in without them.
-4. Deploy with every feature flag **off**. `/health/ready` answers 503 with
-   `migrations: behind` if step 3 was missed; do not route traffic until it is 200.
-5. Run `scripts/ops/staging_verify.py` against staging.
-6. Enable features per pilot institute only after the relevant gates pass.
-   Roll back by turning flags off; data is kept.
+1. Set new mandatory settings first. Production mode refuses to start without
+   `AI_GOVERNANCE_ENABLED` and its platform caps (backend) and
+   `LLM_TIMEOUT_SECONDS` and `LLM_MAX_RETRIES` (worker).
+2. Back up, and prove that the backup restores.
+3. Run the migrations and verify them.
+4. **Only then** deploy the code. `/health/ready` must answer 200; 503 with
+   `migrations: behind` means step 3 was missed. On 2026-12-24 the code went first
+   and login failed until the migrations had run.
+5. Smoke-test, then turn features on per institute after their gates pass.
+
+If something fails, fix forward or redeploy the previous code. **Never downgrade a
+hosted database.**
 
 **Vercel deploys every push to `main`.** Nothing is pushed to `main` without
 explicit owner approval.
@@ -607,19 +634,51 @@ code-runner/          Standalone Docker + gVisor runner (NOT connected to the ba
 packages/campus_obs/  Canonical observability modules synced into backend and ai-worker
 deploy/               Production Compose template, env key template, policy checker
 scripts/              Backup/restore, CI Postgres setup, load harness, ops verification, observability sync
-docs/                 Release handoff and AI Mock Interview state, specs and runbooks
-.github/workflows/    CI workflow (not yet run for this branch)
+docs/                 Status, issues, roadmap, phase records, Mock Interview specs and runbooks
+.github/workflows/    CI workflow
 docker-compose.yml    Local development stack (development only)
 ```
 
+### Documentation index
+
+**Start here**
+
 | Document | Purpose |
 |---|---|
-| [`docs/CAMPUSAI_UNIFIED_RELEASE_HANDOFF.md`](docs/CAMPUSAI_UNIFIED_RELEASE_HANDOFF.md) | Release source of truth: Git state, evidence, blockers, owner decisions, roadmap |
-| [`docs/mock-interview/PROJECT_STATE.md`](docs/mock-interview/PROJECT_STATE.md) | Phase-by-phase status and history |
-| [`docs/mock-interview/IMPLEMENTATION_PLAN.md`](docs/mock-interview/IMPLEMENTATION_PLAN.md) | Plan and roadmap |
-| `docs/mock-interview/specs/` | Phase specs, incl. `phase-10-production-readiness.md` (gates, evidence) |
-| `docs/mock-interview/runbooks/` | Operations runbooks (AI governance, alerts, backup/restore) |
-| [`deploy/README.md`](deploy/README.md) | Deployment notes |
+| [`docs/PROJECT_STATE.md`](docs/PROJECT_STATE.md) | Current status: completed, partially verified, pending, blocked |
+| [`docs/KNOWN_ISSUES.md`](docs/KNOWN_ISSUES.md) | Open, unverified and resolved issues |
+| [`docs/ROADMAP.md`](docs/ROADMAP.md) | Next priorities, phases and their scope |
+| [`CLAUDE.md`](CLAUDE.md) | Rules, commands and conventions for working in this repository |
+
+**Architecture and reference**
+
+| Document | Purpose |
+|---|---|
+| [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | System parts, request and sign-in flow, AI, files, jobs, local and deployed setup |
+| [`docs/MODULES.md`](docs/MODULES.md) | Every module: pages, code, tables, roles, flags, tests, staging status, limits |
+| [`docs/DATABASE.md`](docs/DATABASE.md) | Tables, migrations, database roles, institute isolation, backup limits |
+| [`docs/SECURITY.md`](docs/SECURITY.md) | Security controls, how each is proven, known gaps, incident principles |
+| [`docs/DECISIONS.md`](docs/DECISIONS.md) | Decision register: what was decided, why, and the evidence |
+
+**Release and operations**
+
+| Document | Purpose |
+|---|---|
+| [`deploy/README.md`](deploy/README.md) | The current release, migration and recovery procedure; staging facts and database roles |
+| [`docs/MILESTONE_2_RELEASE.md`](docs/MILESTONE_2_RELEASE.md) | Milestone 2 settings, staging outcome, open decisions, staging check script |
+| [`docs/mock-interview/runbooks/`](docs/mock-interview/runbooks/README.md) | Runbooks, including [backup and restore](docs/mock-interview/runbooks/backup-restore.md), [AI governance](docs/mock-interview/runbooks/ai-governance.md), alerts and incidents |
+
+**Modules and components**
+
+| Document | Purpose |
+|---|---|
+| Phase records: [CA-01](docs/SESSION_HANDOFF_CA-01.md), [CA-03](docs/SESSION_HANDOFF_CA-03.md), [CA-04](docs/SESSION_HANDOFF_CA-04.md), [CA-05](docs/SESSION_HANDOFF_CA-05.md), [CA-06](docs/SESSION_HANDOFF_CA-06.md), [CA-07](docs/SESSION_HANDOFF_CA-07.md), [CA-08](docs/SESSION_HANDOFF_CA-08.md), [CA-09](docs/SESSION_HANDOFF_CA-09.md), [CA-10](docs/SESSION_HANDOFF_CA-10.md) | How each module was built, decided and tested |
+| Mock Interview: [architecture](docs/mock-interview/AI_INTERVIEW_ARCHITECTURE.md), [API](docs/mock-interview/API.md), [plan](docs/mock-interview/IMPLEMENTATION_PLAN.md), [specs](docs/mock-interview/specs/) | Design and contracts of the interview module |
+| [`ai-worker/README.md`](ai-worker/README.md), [`backend/scripts/README.md`](backend/scripts/README.md), [`code-runner/README.md`](code-runner/README.md), [`frontend/e2e/README.md`](frontend/e2e/README.md), [`packages/campus_obs/README.md`](packages/campus_obs/README.md) | Component notes (some are older than this page) |
+
+**History:** [release handoff of 2026-11-25](docs/CAMPUSAI_UNIFIED_RELEASE_HANDOFF.md) (owner
+decisions, blockers, gates) and the
+[Mock Interview state document](docs/mock-interview/PROJECT_STATE.md).
 
 ---
 

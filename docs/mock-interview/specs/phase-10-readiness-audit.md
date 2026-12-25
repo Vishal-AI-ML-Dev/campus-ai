@@ -11,7 +11,7 @@
 >    readiness: also the platform-operator role (P7-D2) and enterprise integrations. See the plan's open question OQ-1.
 
 - Date: 2026-11-25
-- Worktree: `D:\Campus_Ai-mock-interview`, branch `feature/ai-mock-interview`, HEAD `a336bb1`
+- Worktree: `<worktrees-dir>\Campus_Ai-mock-interview`, branch `feature/ai-mock-interview`, HEAD `a336bb1`
 - Method: read-only inspection of the repository and docs. Nothing was run against any hosted service, no `.env`
   values were read, `docker-compose.override.yml` was not opened, no file in the repo was changed.
 - Status labels: **IMPL** = implemented in code, **MISSING** = not in repo, **RISK** = exists but has a known
