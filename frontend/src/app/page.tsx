@@ -1,7 +1,7 @@
 /**
  * Campus AI - public Home / landing page (compact version).
  *
- * Header -> hero -> how it works (Verify / Build / Place) -> product tour ->
+ * Header -> hero -> how it works (Build / Practice / Verify / Place) -> product tour ->
  * five product areas (compact, details under "What's included") -> roles ->
  * trust (responsible AI + data and access) -> FAQ -> final CTA -> footer.
  *
@@ -124,8 +124,21 @@ function HeroPreview() {
 				</div>
 				<div className="grid gap-3 p-4 sm:p-5">
 					<div className="rounded-xl border border-slate-200 p-4 dark:border-white/10">
+						<p className="text-xs font-semibold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">1 · Build</p>
+						<p className="mt-2 text-sm font-semibold text-slate-900 dark:text-white">Skill: Python · Hands-on project</p>
+						<p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Develop practical skills through projects and hands-on work.</p>
+					</div>
+					<div className="rounded-xl border border-slate-200 p-4 dark:border-white/10">
 						<div className="flex items-center justify-between gap-3">
-							<p className="text-xs font-semibold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">1 · Verify</p>
+							<p className="text-xs font-semibold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">2 · Practice</p>
+							<StatusBadge status="in-testing" />
+						</div>
+						<p className="mt-2 text-sm font-semibold text-slate-900 dark:text-white">Mock interviews</p>
+						<p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Improve job readiness through mock interviews, aptitude tests, and communication practice.</p>
+					</div>
+					<div className="rounded-xl border border-slate-200 p-4 dark:border-white/10">
+						<div className="flex items-center justify-between gap-3">
+							<p className="text-xs font-semibold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">3 · Verify</p>
 							<span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-800 dark:bg-emerald-400/10 dark:text-emerald-300">
 								Verified by teacher
 							</span>
@@ -134,22 +147,14 @@ function HeroPreview() {
 						<p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Evidence: project repository link · AI score is advisory only</p>
 					</div>
 					<div className="rounded-xl border border-slate-200 p-4 dark:border-white/10">
-						<p className="text-xs font-semibold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">2 · Build</p>
-						<p className="mt-2 text-sm font-semibold text-slate-900 dark:text-white">Résumé from verified records</p>
-						<div aria-hidden="true" className="mt-3 space-y-2">
-							<div className="h-2 w-11/12 rounded-full bg-slate-200 dark:bg-white/10" />
-							<div className="h-2 w-4/5 rounded-full bg-slate-200 dark:bg-white/10" />
-						</div>
-					</div>
-					<div className="rounded-xl border border-slate-200 p-4 dark:border-white/10">
 						<div className="flex items-center justify-between gap-3">
-							<p className="text-xs font-semibold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">3 · Place</p>
+							<p className="text-xs font-semibold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">4 · Place</p>
 							<span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-medium text-indigo-700 dark:bg-indigo-400/10 dark:text-indigo-300">
 								Eligible to apply
 							</span>
 						</div>
 						<p className="mt-2 text-sm font-semibold text-slate-900 dark:text-white">Sample drive · Software Engineer</p>
-						<p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Criteria set by the placement team: minimum CGPA and attendance</p>
+						<p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Criteria set by the placement team, including minimum CGPA and attendance</p>
 					</div>
 				</div>
 			</div>
@@ -231,8 +236,8 @@ export default function HomePage() {
 			{/* 2. How Campus AI works (compact) */}
 			<section aria-labelledby="how-title" id="how-it-works" className="scroll-mt-20 pb-16 pt-4 sm:pb-20">
 				<div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-					<SectionHeading id="how-title" eyebrow="How Campus AI works" title="Verify. Build. Place." />
-					<ol className="mt-10 grid gap-4 md:grid-cols-3">
+					<SectionHeading id="how-title" eyebrow="How Campus AI works" title="Build. Practice. Verify. Place." />
+					<ol className="mt-10 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
 						{STEPS.map((step, index) => (
 							<li key={step.label} className={`${card} p-5`}>
 								<div className="flex items-center gap-3">
@@ -240,9 +245,10 @@ export default function HomePage() {
 										{index + 1}
 									</span>
 									<h3 className="text-lg font-semibold text-slate-950 dark:text-white">{step.label}</h3>
-									<span className="text-sm text-slate-500 dark:text-slate-400">· {step.title}</span>
+									{step.status ? <StatusBadge status={step.status} className="ml-auto" /> : null}
 								</div>
-								<p className="mt-3 text-sm leading-6 text-slate-600 dark:text-slate-400">{step.text}</p>
+								<p className="mt-3 text-sm font-medium text-slate-900 dark:text-white">{step.title}</p>
+								<p className="mt-1 text-sm leading-6 text-slate-600 dark:text-slate-400">{step.text}</p>
 							</li>
 						))}
 					</ol>

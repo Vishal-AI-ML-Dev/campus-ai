@@ -99,9 +99,12 @@ describe("structure", () => {
 			],
 		)
 	})
-	it("has Verify -> Build -> Place", () => {
-		assert.deepEqual(STEPS.map((s) => s.label), ["Verify", "Build", "Place"])
-		assert.match(STEPS[0].text, /teacher decides/i)
+	it("has Build -> Practice -> Verify -> Place", () => {
+		assert.deepEqual(STEPS.map((s) => s.label), ["Build", "Practice", "Verify", "Place"])
+		assert.doesNotMatch(STEPS[0].text, /r[ée]sum[ée]/i)
+		assert.equal(STEPS[1].status, item("AI mock interviews (text)").status)
+		assert.match(STEPS[2].text, /teacher decides/i)
+		assert.match(read("src/app/page.tsx"), /title="Build\. Practice\. Verify\. Place\."/)
 	})
 	it("covers all six roles", () => {
 		assert.deepEqual(
@@ -159,6 +162,18 @@ describe("compact homepage", () => {
 		assert.match(p, /title="AI assists\. People decide\."/)
 		assert.match(p, /\{DATA_ACCESS_NOTE\}/)
 		assert.match(p, /sample data/)
+	})
+	it("shows the sample student profile as Build -> Practice -> Verify -> Place", () => {
+		const p = page()
+		const hero = p.slice(p.indexOf("function HeroPreview"), p.indexOf("function RolePoints"))
+		assert.deepEqual([...hero.matchAll(/>(\d · \w+)</g)].map((m) => m[1]), ["1 · Build", "2 · Practice", "3 · Verify", "4 · Place"])
+		const stage = (from, to) => hero.slice(hero.indexOf(from), to ? hero.indexOf(to) : undefined)
+		assert.doesNotMatch(stage("1 · Build", "2 · Practice"), /r[ée]sum[ée]/i)
+		// Mock interviews are not offered yet, so the stage must carry the status label.
+		assert.match(stage("2 · Practice", "3 · Verify"), /<StatusBadge status="in-testing" \/>/)
+		assert.match(stage("3 · Verify", "4 · Place"), /Verified by teacher[\s\S]*AI score is advisory only/)
+		assert.match(stage("4 · Place"), /Criteria set by the placement team/)
+		assert.match(hero, /not a real student/)
 	})
 	it("removes only the two duplicate FAQ questions", () => {
 		assert.equal(FAQ.length, 7)

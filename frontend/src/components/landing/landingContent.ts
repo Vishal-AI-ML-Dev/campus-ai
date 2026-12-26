@@ -54,18 +54,30 @@ export const LANDING_NAV: NavLink[] = [
 	{ label: "Contact", href: "/contact" },
 ]
 
-export type Step = { label: string; title: string; text: string }
+export type Step = {
+	label: string
+	title: string
+	text: string
+	/** Set when the stage relies on a feature that is not generally available. */
+	status?: FeatureStatus
+}
 
 export const STEPS: Step[] = [
+	{
+		label: "Build",
+		title: "Skills through real work",
+		text: "Students develop practical skills through projects and hands-on work, and record both in their profile.",
+	},
+	{
+		label: "Practice",
+		title: "Ready for the job",
+		text: "Improve job readiness through mock interviews, aptitude tests, and communication practice.",
+		status: "in-testing",
+	},
 	{
 		label: "Verify",
 		title: "Records people can trust",
 		text: "Students add evidence for skills and projects and teachers verify each one. AI may suggest an advisory score; the teacher decides.",
-	},
-	{
-		label: "Build",
-		title: "A profile that grows with the student",
-		text: "Verified records feed the student's profile, résumé builder and ATS keyword check.",
 	},
 	{
 		label: "Place",
